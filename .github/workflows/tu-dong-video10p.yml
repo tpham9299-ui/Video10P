@@ -67,6 +67,8 @@ jobs:
       danh_sach_chunk: ${{ steps.xuat_output.outputs.danh_sach_chunk }}
       chi_tao_kich_ban: ${{ steps.xuat_output.outputs.chi_tao_kich_ban }}
       tieu_de: ${{ steps.xuat_output.outputs.tieu_de }}
+      thoi_luong_giay: ${{ steps.xuat_output.outputs.thoi_luong_giay }}
+      ti_le_anh_ai: ${{ steps.xuat_output.outputs.ti_le_anh_ai }}
       che_do: ${{ steps.che_do.outputs.che_do }}
 
     steps:
@@ -132,7 +134,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
           GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS || 'gemini-2.5-flash,gemini-2.5-flash-lite,gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
-          GEMINI_IMAGE_MODELS: ${{ vars.GEMINI_IMAGE_MODELS || 'gemini-2.5-flash-image,imagen-3.0-generate-002,gemini-2.0-flash-exp-image-generation' }}
+          GEMINI_IMAGE_MODELS: ${{ secrets.GEMINI_IMAGE_MODELS || vars.GEMINI_IMAGE_MODELS || 'gemini-nano-banana-2.1,gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-3-pro-image,gemini-2.5-flash-image' }}
           TTS_VOICE: ${{ vars.TTS_VOICE || 'vi-VN-NamMinhNeural' }}
           TTS_VOICE_NGUOI_DAN: ${{ vars.TTS_VOICE_NGUOI_DAN || 'vi-VN-NamMinhNeural' }}
           TTS_VOICE_NHAN_VAT: ${{ vars.TTS_VOICE_NHAN_VAT || 'vi-VN-NamMinhNeural' }}
@@ -196,6 +198,8 @@ jobs:
               fh.write(f"chi_tao_kich_ban={'true' if meta.get('chiTaoKichBan') else 'false'}\n")
               tieu_de = " ".join(str(meta.get("tieuDe") or "").split())
               fh.write(f"tieu_de={tieu_de}\n")
+              fh.write(f"thoi_luong_giay={round(float(meta.get('thoiLuongGiay') or 0.0), 1)}\n")
+              fh.write(f"ti_le_anh_ai={round(float(meta.get('tiLeAnhAi') or 0.0), 1)}\n")
           PY
 
       - name: Tai len artifact trung gian gon nhe (retention 1 ngay)
@@ -490,6 +494,8 @@ jobs:
           SLUG: ${{ needs.chuan-bi.outputs.slug }}
           TIEU_DE: ${{ needs.ghep-va-luu.outputs.tieu_de_youtube || needs.chuan-bi.outputs.tieu_de }}
           LINK_VIDEO: ${{ needs.ghep-va-luu.outputs.link_video }}
+          THOI_LUONG_GIAY: ${{ needs.chuan-bi.outputs.thoi_luong_giay }}
+          TI_LE_ANH_AI: ${{ needs.chuan-bi.outputs.ti_le_anh_ai }}
           KQ_CHUAN_BI: ${{ needs.chuan-bi.result }}
           KQ_RENDER: ${{ needs.render-song-song.result }}
           KQ_GHEP: ${{ needs.ghep-va-luu.result }}
@@ -523,6 +529,12 @@ jobs:
               chi_tiet = "; ".join(f"{k}: {v}" for k, v in ket_qua.items() if v not in ("success", "skipped"))
               loi = (chi_tiet or "Workflow khong hoan tat thanh cong") + f" (xem log: {e('RUN_URL', '')})"
 
+          def so_thuc(gia_tri):
+              try:
+                  return round(float(gia_tri), 1)
+              except (TypeError, ValueError):
+                  return 0.0
+
           slug = e("SLUG", "")
           payload = {
               "loai": "callback_10p",
@@ -533,6 +545,8 @@ jobs:
               "slug": slug,
               "che_do": e("CHE_DO", ""),
               "trang_thai": trang_thai,
+              "thoi_luong_giay": so_thuc(e("THOI_LUONG_GIAY", "")),
+              "ti_le_anh_ai": so_thuc(e("TI_LE_ANH_AI", "")),
               "run_url": e("RUN_URL", ""),
               "link_video": e("LINK_VIDEO", ""),
               "loi": loi,

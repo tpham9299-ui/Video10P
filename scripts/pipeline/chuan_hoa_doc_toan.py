@@ -35,6 +35,17 @@ TU_DIEN_PHAT_AM_MAC_DINH: dict[str, str] = {
     "Évariste Galois": "Ê-va-rít Ga-loa",
     "Evariste Galois": "Ê-va-rít Ga-loa",
     "Galois": "Ga-loa",
+    "Joseph Fourier": "Giô-dép Phu-ri-ê",
+    "Siméon Denis Poisson": "Xi-mê-ông Đơ-ni Poa-xông",
+    "Simeon Denis Poisson": "Xi-mê-ông Đơ-ni Poa-xông",
+    "Poisson": "Poa-xông",
+    "Augustin-Louis Cauchy": "Ô-gút-xtanh Lu-i Cô-si",
+    "Cauchy": "Cô-si",
+    "Sainte-Pélagie": "Xanh Pê-la-gi",
+    "Sainte-Pelagie": "Xanh Pê-la-gi",
+    "École Polytechnique": "Ê-côn Pô-li-tếch-ních",
+    "Ecole Polytechnique": "Ê-côn Pô-li-tếch-ních",
+    "Louis-le-Grand": "Lu-i Lơ-Grăng",
     "Isaac Newton": "Ai-dắc Niu-tơn",
     "Newton": "Niu-tơn",
     "Leibniz": "Lai-bơ-nít",
@@ -210,6 +221,111 @@ def _chuyen_phan_so(match: re.Match[str]) -> str:
     return f"{tu} phần {mau}"
 
 
+_CHU_SO_VIET: tuple[str, ...] = (
+    "không",
+    "một",
+    "hai",
+    "ba",
+    "bốn",
+    "năm",
+    "sáu",
+    "bảy",
+    "tám",
+    "chín",
+)
+
+_DON_VI_SAU_SO_KHONG_PHAI_NAM = (
+    r"năm|tháng|ngày|giờ|phút|giây|km|m|mét|cm|mm|kg|gam|lần|người|trang|cuốn|"
+    r"quyển|tờ|đồng|xu|franc|euro|usd|đô|bảng|phần|độ|cây\s+số|dặm|tấn|lít"
+)
+
+
+def doc_nam_4_chu_so_tieng_viet(nam: int) -> str:
+    """
+    Chuyen nam 4 chu so (1000..2999) thanh cach doc tieng Viet tu nhien cho Edge TTS
+    (VD: 1823 -> 'một nghìn tám trăm hai mươi ba', 1831 -> 'một nghìn tám trăm ba mươi mốt',
+    1805 -> 'một nghìn tám trăm linh năm', 2000 -> 'hai nghìn').
+    """
+    if not (1000 <= nam <= 2999):
+        return str(nam)
+    nghin = nam // 1000
+    tram = (nam % 1000) // 100
+    chuc = (nam % 100) // 10
+    don_vi = nam % 10
+
+    phan: list[str] = [f"{_CHU_SO_VIET[nghin]} nghìn"]
+    if tram == 0 and chuc == 0 and don_vi == 0:
+        return phan[0]
+
+    phan.append(f"{_CHU_SO_VIET[tram]} trăm")
+    if chuc == 0 and don_vi == 0:
+        return " ".join(phan)
+
+    if chuc == 0:
+        phan.append(f"linh {_CHU_SO_VIET[don_vi]}")
+    elif chuc == 1:
+        if don_vi == 0:
+            phan.append("mười")
+        elif don_vi == 5:
+            phan.append("mười lăm")
+        else:
+            phan.append(f"mười {_CHU_SO_VIET[don_vi]}")
+    else:
+        phan.append(f"{_CHU_SO_VIET[chuc]} mươi")
+        if don_vi == 1:
+            phan.append("mốt")
+        elif don_vi == 4:
+            phan.append("tư")
+        elif don_vi == 5:
+            phan.append("lăm")
+        elif don_vi != 0:
+            phan.append(_CHU_SO_VIET[don_vi])
+
+    return " ".join(phan)
+
+
+def chuan_hoa_nam_4_chu_so_tts(van_ban: str) -> str:
+    """
+    Chuan hoa cac nam 4 chu so trong van ban TTS (VD: 'năm 1823' -> 'năm một nghìn tám trăm hai mươi ba',
+    '1831' -> 'một nghìn tám trăm ba mươi mốt') de Edge TTS khong doc nham thanh 'muoi tam tram'
+    hay 'mot tam ba muoi mot'. Chi ap dung cho chuoi TTS, KHONG thay doi phu de hien thi.
+    """
+    if not van_ban:
+        return ""
+
+    s = van_ban
+
+    # 1. Truong hop ro rang co tu "năm" ngay phia truoc (VD: "năm 1823", "Năm 1000", "năm 2025")
+    def _thay_co_tu_nam(match: re.Match[str]) -> str:
+        tu_nam = match.group(1)
+        so = int(match.group(2))
+        if 1000 <= so <= 2099:
+            return f"{tu_nam} {doc_nam_4_chu_so_tieng_viet(so)}"
+        return match.group(0)
+
+    s = re.sub(
+        r"\b(năm|Năm|NĂM)\s+(\d{4})(?!\d)",
+        _thay_co_tu_nam,
+        s,
+    )
+
+    # 2. Truong hop nam 4 chu so dung doc lap (1100..2099), tranh so luong (vd "1000 năm", "1729 đồng")
+    #    va tranh ma so / bien so ("số 1729", "biển số 1729", "phẩy 1414")
+    pat_doc_lap = re.compile(
+        r"(?<!\d)(?<!\.)(?<!phẩy\s)(?<!số\s)(?<!Số\s)(?<!taxi\s)(?<!mã\s)"
+        r"\b(1[1-9]\d{2}|20\d{2})\b"
+        r"(?!\s*(?:" + _DON_VI_SAU_SO_KHONG_PHAI_NAM + r")\b)",
+        flags=re.UNICODE,
+    )
+
+    def _thay_nam_doc_lap(match: re.Match[str]) -> str:
+        so = int(match.group(1))
+        return doc_nam_4_chu_so_tieng_viet(so)
+
+    s = pat_doc_lap.sub(_thay_nam_doc_lap, s)
+    return s
+
+
 def chuan_hoa_doc_toan(
     van_ban: str,
     tu_dien_phat_am: dict[str, str] | None = None,
@@ -324,6 +440,20 @@ def chuan_hoa_doc_toan(
     s = re.sub(r"(\d+(?:[.,]\d+)?)\s*%", r"\1 phần trăm", s)
     s = re.sub(r"(\d+(?:[.,]\d+)?)\s*°", r"\1 độ", s)
 
+    # 8b. Ngay/thang dang dd/mm/yyyy hoac thang mm/yyyy truoc khi xu ly phan so
+    s = re.sub(
+        r"\b(?:ngày\s+)?(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})\b",
+        r"ngày \1 tháng \2 năm \3",
+        s,
+        flags=re.IGNORECASE,
+    )
+    s = re.sub(
+        r"\btháng\s+(\d{1,2})\s*/\s*(\d{4})\b",
+        r"tháng \1 năm \2",
+        s,
+        flags=re.IGNORECASE,
+    )
+
     # 9. Phan so (p/q, 3/4, 22/7, 1/2...) - tranh ngay thang dd/mm/yyyy
     s = re.sub(
         r"(?<![\w/])([a-zA-Z]|\d{1,4})\s*/\s*([a-zA-Z]|\d{1,4})(?![\w/])",
@@ -337,6 +467,9 @@ def chuan_hoa_doc_toan(
 
     # 11. So thap phan (3.14 -> 3 phẩy 14, 1,414 -> 1 phẩy 414)
     s = re.sub(r"(?<!\d)(\d+)[.,](\d+)(?!\d)", r"\1 phẩy \2", s)
+
+    # 11b. Chuan hoa nam 4 chu so sang tieng Viet tu nhien cho Edge TTS (v3.6)
+    s = chuan_hoa_nam_4_chu_so_tts(s)
 
     # 12. Cac toan tu ASCII trong bieu thuc (=>, ->, =, +)
     s = s.replace("=>", " suy ra ")

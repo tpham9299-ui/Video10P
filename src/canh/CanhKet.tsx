@@ -2,13 +2,20 @@ import React from 'react';
 import { interpolate, useCurrentFrame } from 'remotion';
 import type { BangMau, Canh, NhanVatTrongCanh, ThongTinNhanVat } from '../kieu_dai';
 import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
-import { locDaoCuKhongTrungLap } from '../boicanh/moi_truong_logic';
+import {
+  chuanHoaBoiCanhTheoNguCanh,
+  locDaoCuKhongTrungLap,
+  trichVanBanNguCanhCanh,
+} from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import { giaiTrangThaiNhanVatTrongCanh } from '../nhanvat/dien_xuat';
 import { DaoCu } from '../daocu/DaoCu';
 import { MayQuayDong } from '../vfx/MayQuayDong';
 import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
-import { VUNG_END_SCREEN_YOUTUBE } from './ke_chuyen_v35_logic';
+import {
+  lamSachChuDeEndScreen,
+  VUNG_END_SCREEN_YOUTUBE,
+} from './ke_chuyen_v35_logic';
 
 type Props = {
   canh: Canh;
@@ -43,16 +50,29 @@ export const CanhKet: React.FC<Props> = ({
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
-  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat);
+  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat, canh);
+  const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
+    canh.boiCanh,
+    trichVanBanNguCanhCanh(canh),
+  );
 
   const nhipMuiTen = Math.sin(frame * 0.16) * 8;
   const { khungTrai, khungPhai, vungMascotGiua } = VUNG_END_SCREEN_YOUTUBE;
-  const nhanTrai = (canh.endScreen?.khungTraiNhan || 'TẬP TOÁN HỌC LIÊN QUAN').trim();
-  const nhanPhai = (canh.endScreen?.khungPhaiNhan || 'DANH SÁCH PHÁT ĐỀ XUẤT').trim();
-  const loiDanXemTiep = (
-    canh.endScreen?.loiDanXemTiep ||
-    'Bấm chọn 1 câu chuyện Toán học hấp dẫn ở hai bên để xem tiếp nhé!'
-  ).trim();
+  const nhanTrai = lamSachChuDeEndScreen(
+    canh.endScreen?.khungTraiNhan,
+    tieuDeVideo,
+    'STORY MATH • TẬP TIẾP THEO',
+  );
+  const nhanPhai = lamSachChuDeEndScreen(
+    canh.endScreen?.khungPhaiNhan,
+    tieuDeVideo,
+    'STORY MATH • DANH SÁCH PHÁT',
+  );
+  const loiDanXemTiep = lamSachChuDeEndScreen(
+    canh.endScreen?.loiDanXemTiep,
+    tieuDeVideo,
+    'Khám phá thêm những câu chuyện Toán học kỳ thú trên kênh Story Math!',
+  );
 
   // O che do End-Screen: uu tien Mascot dung giua khung hinh (x=960) de khong bi 2 khung End-Screen che mat
   const danhSachNhanVat: NhanVatTrongCanh[] = (() => {
@@ -288,7 +308,7 @@ export const CanhKet: React.FC<Props> = ({
         hud={lopHud}
       >
         <BoiCanhHoatHinh
-          loai={canh.boiCanh}
+          loai={boiCanhHieuLuc}
           thoiTiet={canh.thoiTiet}
           vatTheXungQuanh={canh.vatTheXungQuanh}
           bienSoXe={canh.bienSoXe}

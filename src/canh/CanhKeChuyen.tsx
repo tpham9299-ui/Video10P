@@ -2,7 +2,12 @@ import React from 'react';
 import { useCurrentFrame } from 'remotion';
 import type { BangMau, Canh, ThongTinNhanVat } from '../kieu_dai';
 import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
-import { locDaoCuKhongTrungLap } from '../boicanh/moi_truong_logic';
+import {
+  chuanHoaBoiCanhTheoNguCanh,
+  locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
+  trichVanBanNguCanhCanh,
+} from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import { giaiTrangThaiNhanVatTrongCanh } from '../nhanvat/dien_xuat';
 import { DaoCu } from '../daocu/DaoCu';
@@ -24,8 +29,14 @@ export const CanhKeChuyen: React.FC<Props> = ({
 }) => {
   const frame = useCurrentFrame();
   const thoiLuong = Math.max(1, canh.denFrame - canh.tuFrame);
-  const danhSachNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong);
-  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat);
+  const danhSachNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong).map((nv) =>
+    locVatCamTayHopLy(nv, canh),
+  );
+  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachNhanVat, canh);
+  const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
+    canh.boiCanh,
+    trichVanBanNguCanhCanh(canh),
+  );
 
   // Clean Cinema UI (v3.0): khong ghim hop tieu de hay GOC BINH LUAN co dinh len khung hinh
   const lopHud = canh.cauHoiTuongTac ? (
@@ -50,7 +61,7 @@ export const CanhKeChuyen: React.FC<Props> = ({
         hud={lopHud}
       >
         <BoiCanhHoatHinh
-          loai={canh.boiCanh}
+          loai={boiCanhHieuLuc}
           thoiTiet={canh.thoiTiet}
           vatTheXungQuanh={canh.vatTheXungQuanh}
           bienSoXe={canh.bienSoXe}

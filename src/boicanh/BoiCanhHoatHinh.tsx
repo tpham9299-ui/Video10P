@@ -25,6 +25,7 @@ import {
   LangQueAnDoADong,
   NhaCoPhongSinh,
   PhongBenhVien,
+  PhongGiamCo,
   PhongThiNghiemCo,
   PhongTroBepLua,
   SanTruongCoDien,
@@ -1661,6 +1662,8 @@ export const BoiCanhHoatHinh: React.FC<BoiCanhHoatHinhProps> = ({
         return <SanTruongCoDien frame={frame} px={px} laHoangHon={thoiTiet === 'hoang_hon'} />;
       case 'phong_thi_nghiem_co':
         return <PhongThiNghiemCo frame={frame} px={px} />;
+      case 'phong_giam_co':
+        return <PhongGiamCo frame={frame} px={px} />;
       case 'khong_gian_vu_tru_toan':
         return <KhongGianVuTruToan frame={frame} px={px} />;
       case 'lang_que_an_do_a_dong':

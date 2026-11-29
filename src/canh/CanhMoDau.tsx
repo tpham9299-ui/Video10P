@@ -2,7 +2,12 @@ import React from 'react';
 import { interpolate, useCurrentFrame } from 'remotion';
 import type { BangMau, Canh, ThongTinNhanVat } from '../kieu_dai';
 import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
-import { locDaoCuKhongTrungLap } from '../boicanh/moi_truong_logic';
+import {
+  chuanHoaBoiCanhTheoNguCanh,
+  locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
+  trichVanBanNguCanhCanh,
+} from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import { giaiTrangThaiNhanVatTrongCanh } from '../nhanvat/dien_xuat';
 import { DaoCu } from '../daocu/DaoCu';
@@ -25,7 +30,9 @@ export const CanhMoDau: React.FC<Props> = ({
 }) => {
   const frame = useCurrentFrame();
   const thoiLuong = Math.max(1, canh.denFrame - canh.tuFrame);
-  const danhSachNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong);
+  const danhSachNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong).map((nv) =>
+    locVatCamTayHopLy(nv, canh),
+  );
   // The mo man giay da hien 2.8s dau (84 frame) roi truot/mo bien mat sach se (Clean Cinema UI v3.0)
   const doMoVao = interpolate(frame, [2, 16], [0, 1], {
     extrapolateLeft: 'clamp',
@@ -46,7 +53,11 @@ export const CanhMoDau: React.FC<Props> = ({
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         });
-  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat);
+  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachNhanVat, canh);
+  const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
+    canh.boiCanh,
+    trichVanBanNguCanhCanh(canh),
+  );
 
   const lopHud =
     doMoTieuDe > 0.01 ? (
@@ -143,7 +154,7 @@ export const CanhMoDau: React.FC<Props> = ({
         hud={lopHud}
       >
         <BoiCanhHoatHinh
-          loai={canh.boiCanh}
+          loai={boiCanhHieuLuc}
           thoiTiet={canh.thoiTiet}
           vatTheXungQuanh={canh.vatTheXungQuanh}
           bienSoXe={canh.bienSoXe}

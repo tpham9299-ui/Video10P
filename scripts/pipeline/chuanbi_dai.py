@@ -32,9 +32,10 @@ from scripts.pipeline.tao_kich_ban_10p import (
 )
 
 MAC_DINH_VOICE = "vi-VN-NamMinhNeural"
-MAC_DINH_VOICE_NHAN_VAT = "vi-VN-HoaiMyNeural"
-MAC_DINH_VOICE_BINH_LUAN_HAI = "vi-VN-HoaiMyNeural"
-MAC_DINH_RATE = "+0%"
+MAC_DINH_VOICE_NU = "vi-VN-HoaiMyNeural"
+MAC_DINH_VOICE_NHAN_VAT = "vi-VN-NamMinhNeural"
+MAC_DINH_VOICE_BINH_LUAN_HAI = "vi-VN-NamMinhNeural"
+MAC_DINH_RATE = "+10%"
 MAC_DINH_PITCH = "+0Hz"
 MAC_DINH_FPS = 30
 NGHI_GIUA_CANH_GIAY = 0.25
@@ -49,16 +50,124 @@ RMS_NGUONG_IM_LANG = 0.008
 RMS_SAN_CHUAN_HOA = 0.08
 
 VAI_NOI_HOP_LE: tuple[str, ...] = ("nguoi_dan", "nhan_vat", "binh_luan_hai")
+KIEU_PHAT_NGON_HOP_LE: tuple[str, ...] = ("dan_chuyen", "doi_thoai")
+CAM_XUC_GIONG_HOP_LE: tuple[str, ...] = (
+    "hook",
+    "hai_huoc",
+    "kich_tinh",
+    "bi_an",
+    "tram_lang",
+    "giai_thich",
+    "binh_thuong",
+)
+ID_MASCOT_KENH = "mascot_pi"
 
-# Ho so giong on dinh phan biet ro rang cao do/toc do tung nhan vat voi nguoi dan chuyen (vi-VN-NamMinhNeural, +0%, +0Hz)
+# Dieu bien prosody Edge TTS theo cam xuc tung cau/canh cho Nguoi Dan Chuyen & Mascot (v3.6)
+PROSODY_THEO_CAM_XUC: dict[str, dict[str, str]] = {
+    "hook": {"rate": "+14%", "pitch": "+4Hz"},
+    "hai_huoc": {"rate": "+14%", "pitch": "+4Hz"},
+    "kich_tinh": {"rate": "+14%", "pitch": "+4Hz"},
+    "bi_an": {"rate": "-2%", "pitch": "-3Hz"},
+    "tram_lang": {"rate": "-2%", "pitch": "-3Hz"},
+    "giai_thich": {"rate": "+8%", "pitch": "+1Hz"},
+    "binh_thuong": {"rate": "+8%", "pitch": "+1Hz"},
+}
+
+# Ho so giong nhan vat nam/nu cho canh doi thoai (v3.6):
+# CAM TUYET DOI gan giong nu vi-VN-HoaiMyNeural cho nhan vat nam lich su!
+HO_SO_GIONG_NAM_TRE: dict[str, str] = {
+    "voice": "vi-VN-NamMinhNeural",
+    "rate": "+12%",
+    "pitch": "+6Hz",
+}
+HO_SO_GIONG_NAM_LON_TUOI: dict[str, str] = {
+    "voice": "vi-VN-NamMinhNeural",
+    "rate": "-2%",
+    "pitch": "-7Hz",
+}
+HO_SO_GIONG_NU_MAC_DINH: dict[str, str] = {
+    "voice": "vi-VN-HoaiMyNeural",
+    "rate": "+4%",
+    "pitch": "+2Hz",
+}
 HO_SO_GIONG_NHAN_VAT: tuple[dict[str, str], ...] = (
-    {"voice": "vi-VN-HoaiMyNeural", "rate": "-3%", "pitch": "+2Hz"},
-    {"voice": "vi-VN-NamMinhNeural", "rate": "-6%", "pitch": "-7Hz"},
-    {"voice": "vi-VN-HoaiMyNeural", "rate": "+6%", "pitch": "+7Hz"},
-    {"voice": "vi-VN-NamMinhNeural", "rate": "+5%", "pitch": "+6Hz"},
+    {"voice": "vi-VN-NamMinhNeural", "rate": "+12%", "pitch": "+6Hz"},
+    {"voice": "vi-VN-NamMinhNeural", "rate": "-2%", "pitch": "-7Hz"},
+    {"voice": "vi-VN-NamMinhNeural", "rate": "+5%", "pitch": "-3Hz"},
+    {"voice": "vi-VN-NamMinhNeural", "rate": "+10%", "pitch": "+3Hz"},
 )
 
-# Cau hinh mac dinh theo vai noi (co the ghi de bang bien moi truong trong .env)
+_TU_KHOA_NHAN_VAT_NU: tuple[str, ...] = (
+    "hypatia",
+    "ada lovelace",
+    "lovelace",
+    "emmy noether",
+    "noether",
+    "sophie germain",
+    "germain",
+    "kovalevskaya",
+    "mirzakhani",
+    "katherine johnson",
+    "grace hopper",
+    "agnesi",
+    "chatelet",
+    "châtelet",
+    "nữ thần",
+    "namagiri",
+    "cô giáo",
+    "cô ",
+    "bà ",
+    "mẹ ",
+    "chị ",
+    "nữ ",
+    "phụ nữ",
+    "quý bà",
+    "công chúa",
+    "nữ hoàng",
+)
+
+_TU_KHOA_NHAN_VAT_NAM_TRE: tuple[str, ...] = (
+    "galois",
+    "evariste",
+    "évariste",
+    "abel",
+    "ramanujan",
+    "học sinh",
+    "sinh viên",
+    "thiếu niên",
+    "cậu bé",
+    "chàng trai",
+    "trẻ",
+)
+
+_TU_KHOA_NHAN_VAT_NAM_LON_TUOI: tuple[str, ...] = (
+    "fourier",
+    "poisson",
+    "cauchy",
+    "kronecker",
+    "hardy",
+    "littlewood",
+    "hilbert",
+    "euler",
+    "gauss",
+    "newton",
+    "leibniz",
+    "fermat",
+    "archimedes",
+    "pythagoras",
+    "euclid",
+    "laplace",
+    "lagrange",
+    "legendre",
+    "giáo sư",
+    "viện sĩ",
+    "hiệu trưởng",
+    "giám khảo",
+    "thầy giáo",
+    "trưởng lão",
+)
+
+# Cau hinh mac dinh theo vai noi (v3.6: KHOA DUY NHAT vi-VN-NamMinhNeural cho nguoi_dan & binh_luan_hai)
 CAU_HINH_VAI_MAC_DINH: dict[str, dict[str, str]] = {
     "nguoi_dan": {
         "env_voice": "TTS_VOICE_NGUOI_DAN",
@@ -73,15 +182,15 @@ CAU_HINH_VAI_MAC_DINH: dict[str, dict[str, str]] = {
         "env_rate": "TTS_RATE_NHAN_VAT",
         "env_pitch": "TTS_PITCH_NHAN_VAT",
         "voice": MAC_DINH_VOICE_NHAN_VAT,
-        "rate": "-2%",
-        "pitch": "+1Hz",
+        "rate": "+12%",
+        "pitch": "+6Hz",
     },
     "binh_luan_hai": {
         "env_voice": "TTS_VOICE_BINH_LUAN_HAI",
         "env_rate": "TTS_RATE_BINH_LUAN_HAI",
         "env_pitch": "TTS_PITCH_BINH_LUAN_HAI",
         "voice": MAC_DINH_VOICE_BINH_LUAN_HAI,
-        "rate": "+6%",
+        "rate": "+14%",
         "pitch": "+4Hz",
     },
 }
@@ -107,55 +216,204 @@ def _cong_hz(base: str, delta: str) -> str:
     return f"+{tong}Hz" if tong >= 0 else f"{tong}Hz"
 
 
+def xac_dinh_kieu_phat_ngon(canh: dict[str, Any]) -> str:
+    """
+    Phan tach ro 2 loai phat ngon trong canh (v3.6):
+    - 'dan_chuyen' (mac dinh): loi ke ngoi thu 3 & Mascot Giao Su Pi.
+    - 'doi_thoai': nhan vat noi truc tiep (luotThoai[], boCuc='doi_thoai', loaiCanh='doi_thoai', vaiNoi='nhan_vat').
+    """
+    raw = str(canh.get("kieuPhatNgon") or "").strip().lower()
+    if raw in KIEU_PHAT_NGON_HOP_LE:
+        return raw
+    luot = canh.get("luotThoai")
+    if isinstance(luot, list) and any(isinstance(lt, dict) and str(lt.get("noiDung") or "").strip() for lt in luot):
+        return "doi_thoai"
+    bo_cuc = str(canh.get("boCuc") or "").strip().lower()
+    loai_canh = str(canh.get("loaiCanh") or "").strip().lower()
+    vai_noi = str(canh.get("vaiNoi") or "").strip().lower()
+    if bo_cuc == "doi_thoai" or loai_canh == "doi_thoai" or vai_noi == "nhan_vat":
+        return "doi_thoai"
+    return "dan_chuyen"
+
+
+def suy_luan_cam_xuc_giong(
+    canh: dict[str, Any],
+    tam_trang_hoi: str | None = None,
+    la_mo_dau_tap: bool = False,
+) -> str:
+    """
+    Suy luan cam xuc giong doc TTS cho prosody rate/pitch (v3.6):
+    - hook / hai_huoc / kich_tinh -> rate='+14%', pitch='+4Hz'
+    - bi_an / tram_lang -> rate='-2%', pitch='-3Hz'
+    - giai_thich / binh_thuong -> rate='+8%', pitch='+1Hz'
+    """
+    raw = str(canh.get("camXucGiong") or "").strip().lower()
+    if raw in CAM_XUC_GIONG_HOP_LE:
+        return raw
+
+    bo_cuc = str(canh.get("boCuc") or "").strip().lower()
+    loai_canh = str(canh.get("loaiCanh") or "").strip().lower()
+    vai_noi = str(canh.get("vaiNoi") or "").strip().lower()
+    thoi_tiet = str(canh.get("thoiTiet") or "").strip().lower()
+    tam_trang = str(tam_trang_hoi or "").strip().lower()
+    goc_quay = str((canh.get("mayQuay") or {}).get("gocQuay") or "").strip().lower() if isinstance(canh.get("mayQuay"), dict) else ""
+
+    if bo_cuc == "mo_dau" or la_mo_dau_tap:
+        return "hook"
+    if (
+        bo_cuc in ("hai_huoc", "phan_ung_cam")
+        or bool(canh.get("ngatNhacPunchline"))
+        or vai_noi == "binh_luan_hai"
+        or co_loi_binh_hai_huoc(canh)
+    ):
+        return "hai_huoc"
+    if bo_cuc == "bao_chi_co" or goc_quay == "can_mat_kich_tinh" or tam_trang == "kich_tinh":
+        return "kich_tinh"
+    if bo_cuc == "ket_thuc" or tam_trang == "tram_lang":
+        return "tram_lang"
+    if tam_trang == "bi_an" or thoi_tiet == "ban_dem":
+        return "bi_an"
+    if bo_cuc in ("giai_thich_toan", "dong_thoi_gian", "ban_do_hanh_trinh") or loai_canh in ("giang_toan", "tuong_tac_khan_gia"):
+        return "giai_thich"
+    return "binh_thuong"
+
+
+def xac_dinh_gioi_tinh_nhan_vat(
+    nv_info: dict[str, Any] | None,
+    nhan_vat_id: str = "",
+) -> str:
+    """
+    Xac dinh gioi tinh nhan vat ('nam' | 'nu') cho TTS doi thoai (v3.6).
+    Chi tra ve 'nu' khi co co gioiTinh='nu' hoac ten/id thuc su la nhan vat nu.
+    Mac dinh la 'nam' de CAM gan giong nu HoaiMyNeural cho nhan vat nam lich su.
+    """
+    if isinstance(nv_info, dict):
+        gt = str(nv_info.get("gioiTinh") or "").strip().lower()
+        if gt in ("nu", "nữ", "female", "f"):
+            return "nu"
+        if gt in ("nam", "male", "m"):
+            return "nam"
+
+    chuoi_kt = f" {nhan_vat_id} {str((nv_info or {}).get('ten') or '')} ".lower()
+    if any(kw in chuoi_kt for kw in _TU_KHOA_NHAN_VAT_NU):
+        return "nu"
+    return "nam"
+
+
+def xac_dinh_nhom_tuoi_giong(
+    nv_info: dict[str, Any] | None,
+    nhan_vat_id: str = "",
+    canh_nv: dict[str, Any] | None = None,
+) -> str:
+    """Phan loai nhom tuoi giong cho nhan vat nam ('tre' | 'lon_tuoi' | 'trung_nien')."""
+    do_tuoi = str(
+        (canh_nv or {}).get("doTuoi")
+        or (nv_info or {}).get("doTuoi")
+        or ""
+    ).strip().lower()
+    if do_tuoi in ("thieu_nien", "so_sinh"):
+        return "tre"
+    if do_tuoi == "gia":
+        return "lon_tuoi"
+
+    chuoi_kt = f"{nhan_vat_id} {str((nv_info or {}).get('ten') or '')}".lower()
+    if any(kw in chuoi_kt for kw in _TU_KHOA_NHAN_VAT_NAM_TRE):
+        return "tre"
+    if any(kw in chuoi_kt for kw in _TU_KHOA_NHAN_VAT_NAM_LON_TUOI):
+        return "lon_tuoi"
+
+    co_rau = str((canh_nv or {}).get("coRau") or (nv_info or {}).get("coRau") or "").strip().lower()
+    kieu_toc = str((canh_nv or {}).get("kieuToc") or (nv_info or {}).get("kieuToc") or "").strip().lower()
+    if co_rau in ("rau_bac_dai", "rau_quai_non") or kieu_toc == "toc_bac_dai":
+        return "lon_tuoi"
+
+    return "trung_nien"
+
+
 def lay_cau_hinh_giong_theo_vai(
     vai_noi: str | None,
     env_cfg: dict[str, str] | None = None,
     voice_mac_dinh: str | None = None,
     rate_mac_dinh: str = MAC_DINH_RATE,
     pitch_mac_dinh: str = MAC_DINH_PITCH,
+    cam_xuc: str | None = None,
 ) -> tuple[str, str, str]:
     """
-    Anh xa vaiNoi (nguoi_dan | nhan_vat | binh_luan_hai) sang (voice, rate, pitch).
-    Neu kich ban cu khong co nhan vaiNoi -> fallback 100% ve TTS_VOICE/rate/pitch mac dinh.
+    Anh xa vaiNoi sang (voice, rate, pitch) theo chuan khoa giong v3.6:
+    - KHOA CUNG vi-VN-NamMinhNeural cho Nguoi Dan Chuyen (nguoi_dan) & binh_luan_hai & Mascot,
+      TUYET DOI khong tu y dao sang giong nu HoaiMyNeural o cac cau dan chuyen.
+    - Dieu bien prosody theo cam_xuc khi duoc chi dinh.
     """
     cfg = env_cfg if env_cfg is not None else {}
-    voice_fallback = (voice_mac_dinh or "").strip() or cfg.get("TTS_VOICE", "").strip() or MAC_DINH_VOICE
     vai_sach = str(vai_noi or "").strip().lower()
-    if vai_sach not in CAU_HINH_VAI_MAC_DINH:
-        return voice_fallback, rate_mac_dinh, pitch_mac_dinh
+    cam_xuc_sach = str(cam_xuc or "").strip().lower()
 
-    spec = CAU_HINH_VAI_MAC_DINH[vai_sach]
-    env_voice = cfg.get(spec["env_voice"], "").strip()
-    env_rate = cfg.get(spec["env_rate"], "").strip()
-    env_pitch = cfg.get(spec["env_pitch"], "").strip()
+    # Khoa cung giong nam chuan cho moi cau dan chuyen / binh luan / mac dinh
+    if vai_sach in ("", "nguoi_dan", "binh_luan_hai"):
+        voice_kq = MAC_DINH_VOICE
+        if cam_xuc_sach in PROSODY_THEO_CAM_XUC:
+            pr = PROSODY_THEO_CAM_XUC[cam_xuc_sach]
+            return voice_kq, pr["rate"], pr["pitch"]
+        if vai_sach == "binh_luan_hai":
+            env_rate = cfg.get("TTS_RATE_BINH_LUAN_HAI", "").strip()
+            env_pitch = cfg.get("TTS_PITCH_BINH_LUAN_HAI", "").strip()
+            return (
+                voice_kq,
+                env_rate or PROSODY_THEO_CAM_XUC["hai_huoc"]["rate"],
+                env_pitch or PROSODY_THEO_CAM_XUC["hai_huoc"]["pitch"],
+            )
+        env_rate = cfg.get("TTS_RATE_NGUOI_DAN", "").strip()
+        env_pitch = cfg.get("TTS_PITCH_NGUOI_DAN", "").strip()
+        return (
+            voice_kq,
+            env_rate or rate_mac_dinh,
+            env_pitch or pitch_mac_dinh,
+        )
 
-    if vai_sach == "nguoi_dan":
-        voice_kq = (voice_mac_dinh or "").strip() or env_voice or cfg.get("TTS_VOICE", "").strip() or spec["voice"]
-    else:
-        voice_kq = env_voice or spec["voice"]
-
-    rate_delta = env_rate or spec["rate"]
-    pitch_delta = env_pitch or spec["pitch"]
-    rate_kq = _cong_phan_tram(rate_mac_dinh, rate_delta)
-    pitch_kq = _cong_hz(pitch_mac_dinh, pitch_delta)
-    return voice_kq, rate_kq, pitch_kq
+    # Truong hop vaiNoi='nhan_vat' khong truyen nhan_vat_id -> dung profile nam tre an toan (khong gan HoaiMy)
+    env_rate = cfg.get("TTS_RATE_NHAN_VAT", "").strip()
+    env_pitch = cfg.get("TTS_PITCH_NHAN_VAT", "").strip()
+    return (
+        MAC_DINH_VOICE,
+        env_rate or HO_SO_GIONG_NAM_TRE["rate"],
+        env_pitch or HO_SO_GIONG_NAM_TRE["pitch"],
+    )
 
 
 def lay_cau_hinh_giong_nhan_vat(
     nhan_vat_id: str,
     danh_sach_nv: list[dict[str, Any]] | None = None,
     env_cfg: dict[str, str] | None = None,
-    rate_mac_dinh: str = MAC_DINH_RATE,
+    rate_mac_dinh: str = "+0%",
     pitch_mac_dinh: str = MAC_DINH_PITCH,
+    canh_nv: dict[str, Any] | None = None,
 ) -> tuple[str, str, str]:
     """
-    Gan giong Edge TTS on dinh & phan biet ro rang cho tung nhan vat (khac Nguoi dan chuyen
-    va khac nhau giua cac nhan vat trong cung canh doi thoai luotThoai[]).
+    Gan giong Edge TTS cho nhan vat trong canh doi thoai theo gioi tinh & do tuoi (v3.6):
+    - Mascot Giao Su Pi (mascot_pi): khoa cung vi-VN-NamMinhNeural, rate='+10%', pitch='+0Hz'.
+    - Nhan vat nu (gioiTinh='nu' hoac ten nu): vi-VN-HoaiMyNeural.
+    - Nhan vat nam tre (vd Galois): vi-VN-NamMinhNeural, rate='+12%', pitch='+6Hz'.
+    - Nhan vat nam lon tuoi / giao su (vd Fourier, Poisson): vi-VN-NamMinhNeural, rate='-2%', pitch='-7Hz'.
+    - CAM TUYET DOI gan giong nu HoaiMyNeural cho nhan vat nam lich su.
     """
     cfg = env_cfg if env_cfg is not None else {}
     nv_sach = re.sub(r"[^a-zA-Z0-9_]+", "_", str(nhan_vat_id or "").strip().lower()).strip("_")
 
-    # Cho phep ghi de rieng qua .env: TTS_VOICE_NHAN_VAT_<ID>, TTS_RATE_NHAN_VAT_<ID>, TTS_PITCH_NHAN_VAT_<ID>
+    # Mascot Giao Su Pi: khoa cung giong nguoi dan chuyen vi-VN-NamMinhNeural (+10%, +0Hz)
+    if nv_sach in (ID_MASCOT_KENH, "giao_su_pi", "mascot"):
+        return MAC_DINH_VOICE, MAC_DINH_RATE, MAC_DINH_PITCH
+
+    # Tim thong tin nhan vat trong danhSachNhanVat
+    nv_info: dict[str, Any] | None = None
+    chi_so: int | None = None
+    if isinstance(danh_sach_nv, list):
+        for idx, item in enumerate(danh_sach_nv):
+            if isinstance(item, dict) and str(item.get("id") or "").strip().lower() == str(nhan_vat_id or "").strip().lower():
+                chi_so = idx
+                nv_info = item
+                break
+
+    # Cho phep ghi de rieng theo ID qua .env: TTS_VOICE_NHAN_VAT_<ID>, TTS_RATE_NHAN_VAT_<ID>, TTS_PITCH_NHAN_VAT_<ID>
     if nv_sach:
         khoa_up = nv_sach.upper()
         env_v = cfg.get(f"TTS_VOICE_NHAN_VAT_{khoa_up}", "").strip()
@@ -163,27 +421,45 @@ def lay_cau_hinh_giong_nhan_vat(
         env_p = cfg.get(f"TTS_PITCH_NHAN_VAT_{khoa_up}", "").strip()
         if env_v or env_r or env_p:
             return (
-                env_v or MAC_DINH_VOICE_NHAN_VAT,
-                _cong_phan_tram(rate_mac_dinh, env_r or "+0%"),
-                _cong_hz(pitch_mac_dinh, env_p or "+0Hz"),
+                env_v or MAC_DINH_VOICE,
+                env_r or MAC_DINH_RATE,
+                env_p or MAC_DINH_PITCH,
             )
 
-    chi_so: int | None = None
-    if isinstance(danh_sach_nv, list):
-        for idx, item in enumerate(danh_sach_nv):
-            if isinstance(item, dict) and str(item.get("id") or "").strip().lower() == str(nhan_vat_id or "").strip().lower():
-                chi_so = idx
-                break
+    gioi_tinh = xac_dinh_gioi_tinh_nhan_vat(nv_info, nhan_vat_id)
+    nhom_tuoi = xac_dinh_nhom_tuoi_giong(nv_info, nhan_vat_id, canh_nv=canh_nv)
+
+    if gioi_tinh == "nu":
+        if nhom_tuoi == "tre":
+            return MAC_DINH_VOICE_NU, "+8%", "+4Hz"
+        if nhom_tuoi == "lon_tuoi":
+            return MAC_DINH_VOICE_NU, "-2%", "-3Hz"
+        return (
+            HO_SO_GIONG_NU_MAC_DINH["voice"],
+            HO_SO_GIONG_NU_MAC_DINH["rate"],
+            HO_SO_GIONG_NU_MAC_DINH["pitch"],
+        )
+
+    # Nhan vat nam: KHOA vi-VN-NamMinhNeural, phan biet ro rang theo do tuoi & ho so
+    if nhom_tuoi == "tre":
+        return (
+            HO_SO_GIONG_NAM_TRE["voice"],
+            HO_SO_GIONG_NAM_TRE["rate"],
+            HO_SO_GIONG_NAM_TRE["pitch"],
+        )
+    if nhom_tuoi == "lon_tuoi":
+        return (
+            HO_SO_GIONG_NAM_LON_TUOI["voice"],
+            HO_SO_GIONG_NAM_LON_TUOI["rate"],
+            HO_SO_GIONG_NAM_LON_TUOI["pitch"],
+        )
+
     if chi_so is None:
         digest = hashlib.sha256((nv_sach or "nhan_vat").encode("utf-8")).digest()
         chi_so = digest[0] % len(HO_SO_GIONG_NHAN_VAT)
 
     ho_so = HO_SO_GIONG_NHAN_VAT[chi_so % len(HO_SO_GIONG_NHAN_VAT)]
-    return (
-        ho_so["voice"],
-        _cong_phan_tram(rate_mac_dinh, ho_so["rate"]),
-        _cong_hz(pitch_mac_dinh, ho_so["pitch"]),
-    )
+    return ho_so["voice"], ho_so["rate"], ho_so["pitch"]
 
 
 def tinh_nghi_nhip_hai_luot_thoai(
@@ -344,25 +620,69 @@ def xac_dinh_cau_hinh_tts_canh(
     rate_mac_dinh: str = MAC_DINH_RATE,
     pitch_mac_dinh: str = MAC_DINH_PITCH,
     nghi_truoc_punchline: float = NGHI_TRUOC_PUNCHLINE_GIAY,
+    danh_sach_nv: list[dict[str, Any]] | None = None,
+    tam_trang_hoi: str | None = None,
+    la_mo_dau_tap: bool = False,
 ) -> dict[str, Any]:
     """
-    Xac dinh tron bo tham so TTS cho 1 canh:
-    - voice, rate, pitch theo vaiNoi (hoac fallback TTS_VOICE neu canh cu khong co vaiNoi).
-    - nghiDauGiay > 0 truoc canh co KhungLoiBinhHaiHuoc hoac vaiNoi='binh_luan_hai' de tao nhip punchline tu nhien.
+    Xac dinh tron bo tham so TTS cho 1 canh theo chuan khoa giong & prosody v3.6:
+    - kieuPhatNgon == 'dan_chuyen': KHOA CUNG vi-VN-NamMinhNeural + dieu bien prosody theo camXucGiong.
+    - kieuPhatNgon == 'doi_thoai': phan giong theo gioi tinh / do tuoi nhan vat dang noi (cam HoaiMy cho nam).
+    - nghiDauGiay > 0 truoc canh co KhungLoiBinhHaiHuoc / ngatNhacPunchline / vaiNoi='binh_luan_hai'.
     """
+    kieu_phat_ngon = xac_dinh_kieu_phat_ngon(canh)
+    cam_xuc = suy_luan_cam_xuc_giong(canh, tam_trang_hoi=tam_trang_hoi, la_mo_dau_tap=la_mo_dau_tap)
     vai_raw = str(canh.get("vaiNoi") or "").strip().lower()
-    vai_hop_le = vai_raw if vai_raw in VAI_NOI_HOP_LE else ""
-    voice_c, rate_c, pitch_c = lay_cau_hinh_giong_theo_vai(
-        vai_noi=vai_hop_le or None,
-        env_cfg=env_cfg,
-        voice_mac_dinh=voice_mac_dinh,
-        rate_mac_dinh=rate_mac_dinh,
-        pitch_mac_dinh=pitch_mac_dinh,
-    )
-    can_nghi_punchline = co_loi_binh_hai_huoc(canh) or vai_hop_le == "binh_luan_hai"
+    vai_hop_le = vai_raw if vai_raw in VAI_NOI_HOP_LE else ("nhan_vat" if kieu_phat_ngon == "doi_thoai" else "nguoi_dan")
+
+    if kieu_phat_ngon == "doi_thoai":
+        nv_list = canh.get("nhanVat") if isinstance(canh.get("nhanVat"), list) else []
+        nguoi_noi_id = str(canh.get("nguoiDangNoi") or "").strip()
+        canh_nv_chon: dict[str, Any] | None = None
+        if nguoi_noi_id:
+            canh_nv_chon = next(
+                (nv for nv in nv_list if isinstance(nv, dict) and str(nv.get("id") or "").strip() == nguoi_noi_id),
+                None,
+            )
+        if canh_nv_chon is None:
+            canh_nv_chon = next((nv for nv in nv_list if isinstance(nv, dict) and nv.get("dangNoi")), None)
+        if canh_nv_chon is None and nv_list and isinstance(nv_list[0], dict):
+            canh_nv_chon = nv_list[0]
+        if not nguoi_noi_id and canh_nv_chon is not None:
+            nguoi_noi_id = str(canh_nv_chon.get("id") or "").strip()
+
+        if nguoi_noi_id:
+            voice_c, rate_c, pitch_c = lay_cau_hinh_giong_nhan_vat(
+                nhan_vat_id=nguoi_noi_id,
+                danh_sach_nv=danh_sach_nv,
+                env_cfg=env_cfg,
+                canh_nv=canh_nv_chon,
+            )
+        else:
+            voice_c, rate_c, pitch_c = lay_cau_hinh_giong_theo_vai(
+                vai_noi="nhan_vat",
+                env_cfg=env_cfg,
+                voice_mac_dinh=voice_mac_dinh,
+                rate_mac_dinh=rate_mac_dinh,
+                pitch_mac_dinh=pitch_mac_dinh,
+            )
+    else:
+        # Dan chuyen / Mascot Giao Su Pi: KHOA CUNG vi-VN-NamMinhNeural + prosody cam xuc
+        voice_c, rate_c, pitch_c = lay_cau_hinh_giong_theo_vai(
+            vai_noi=vai_hop_le if vai_hop_le in ("nguoi_dan", "binh_luan_hai") else "nguoi_dan",
+            env_cfg=env_cfg,
+            voice_mac_dinh=voice_mac_dinh,
+            rate_mac_dinh=rate_mac_dinh,
+            pitch_mac_dinh=pitch_mac_dinh,
+            cam_xuc=cam_xuc,
+        )
+
+    can_nghi_punchline = co_loi_binh_hai_huoc(canh) or vai_hop_le == "binh_luan_hai" or bool(canh.get("ngatNhacPunchline"))
     nghi_dau = round(max(0.0, float(nghi_truoc_punchline)), 3) if can_nghi_punchline else 0.0
     return {
         "vaiNoi": vai_hop_le,
+        "kieuPhatNgon": kieu_phat_ngon,
+        "camXucGiong": cam_xuc,
         "voice": voice_c,
         "rate": rate_c,
         "pitch": pitch_c,
@@ -679,6 +999,24 @@ def tinh_bien_do_rms_tu_pcm(
     return ket_qua
 
 
+def _la_tep_audio_giai_ma_duoc(duong_dan_audio: Path) -> bool:
+    """Kiem tra nhanh header tep audio (khong goi ffmpeg) de tranh log nhieu voi fixture gia/tep hong."""
+    try:
+        with open(duong_dan_audio, "rb") as fh:
+            dau = fh.read(12)
+    except OSError:
+        return False
+    if len(dau) < 4:
+        return False
+    if dau[:3] == b"ID3":
+        return True
+    if dau[0] == 0xFF and (dau[1] & 0xE0) == 0xE0:  # MPEG audio frame sync
+        return True
+    if dau[:4] in (b"RIFF", b"OggS", b"fLaC"):
+        return True
+    return len(dau) >= 8 and dau[4:8] == b"ftyp"  # MP4/M4A
+
+
 def trich_xuat_bien_do_rms(
     duong_dan_audio: Path,
     fps: int = MAC_DINH_FPS,
@@ -689,6 +1027,13 @@ def trich_xuat_bien_do_rms(
     Giai ma file audio thanh PCM s16le 16kHz mono bang ffmpeg roi tinh mang bien do RMS [0.0..1.0] theo tung frame.
     Tra ve [] an toan neu file khong giai ma duoc (de frontend tu dong fallback lip-sync tat dinh).
     """
+    if not _la_tep_audio_giai_ma_duoc(duong_dan_audio):
+        # Fixture test (vd b"FAKE_MP3_...") hoac tep hong: bo qua ffmpeg de log CI sach, 1 dong ro rang
+        print(
+            f"[RMS][BO QUA] {duong_dan_audio.name}: khong phai tep audio hop le "
+            "(thieu header ID3/MPEG/RIFF/OGG/FLAC/MP4) -> fallback lip-sync tat dinh."
+        )
+        return []
     cmd = [
         "ffmpeg",
         "-v",
@@ -706,7 +1051,11 @@ def trich_xuat_bien_do_rms(
     res = subprocess.run(cmd, capture_output=True, check=False)
     if res.returncode != 0 or not res.stdout:
         loi_str = res.stderr.decode("utf-8", errors="replace").strip() if res.stderr else ""
-        print(f"[CANH BAO] Khong trich xuat duoc RMS cho {duong_dan_audio.name}: {loi_str or 'khong co du lieu PCM'}")
+        dong_dau = next((d.strip() for d in loi_str.splitlines() if d.strip()), "")
+        print(
+            f"[CANH BAO] Khong trich xuat duoc RMS cho {duong_dan_audio.name}: "
+            f"{dong_dau[:200] or 'khong co du lieu PCM'}"
+        )
         return []
     return tinh_bien_do_rms_tu_pcm(
         res.stdout,
@@ -1296,7 +1645,15 @@ def chuan_bi_audio_va_du_lieu_render(
     so_hit_cache = 0
     so_canh_da_luot = 0
 
-    tat_ca_canh = [c for ch in (du_lieu_nhap.get("chuong") or []) for c in (ch.get("canh") or [])]
+    tat_ca_canh_kem_ngu_canh: list[tuple[dict[str, Any], str | None, bool]] = []
+    for idx_ch, ch in enumerate(du_lieu_nhap.get("chuong") or []):
+        if not isinstance(ch, dict):
+            continue
+        tt_hoi = str(ch.get("tamTrangNhac") or "").strip().lower() or None
+        for idx_c, c_item in enumerate(ch.get("canh") or []):
+            if isinstance(c_item, dict):
+                tat_ca_canh_kem_ngu_canh.append((c_item, tt_hoi, idx_ch == 0 and idx_c < 3))
+    tat_ca_canh = [item[0] for item in tat_ca_canh_kem_ngu_canh]
 
     def _goi_tts_generator(muc: dict[str, Any]) -> None:
         assert tts_generator is not None
@@ -1314,7 +1671,7 @@ def chuan_bi_audio_va_du_lieu_render(
         else:
             tts_generator(muc["id"], muc["text"], file_mp3)
 
-    for canh in tat_ca_canh:
+    for canh, tam_trang_hoi, la_mo_dau_tap in tat_ca_canh_kem_ngu_canh:
         canh_id = str(canh["id"])
         raw_luot = canh.get("luotThoai")
         ds_luot_hop_le = [
@@ -1325,8 +1682,14 @@ def chuan_bi_audio_va_du_lieu_render(
 
         if ds_luot_hop_le:
             so_canh_da_luot += 1
+            canh["kieuPhatNgon"] = "doi_thoai"
             thong_ke_vai["doi_thoai_nhieu_luot"] = thong_ke_vai.get("doi_thoai_nhieu_luot", 0) + 1
             meta_luot_list: list[dict[str, Any]] = []
+            nv_trong_canh_map = {
+                str(nv.get("id") or "").strip().lower(): nv
+                for nv in (canh.get("nhanVat") or [])
+                if isinstance(nv, dict) and nv.get("id")
+            }
             for idx_lt, lt in enumerate(ds_luot_hop_le):
                 lt_id = f"{canh_id}_luot_{idx_lt + 1:02d}"
                 nv_id = str(lt.get("nhanVatId") or "")
@@ -1335,8 +1698,7 @@ def chuan_bi_audio_va_du_lieu_render(
                     nhan_vat_id=nv_id,
                     danh_sach_nv=danh_sach_nv,
                     env_cfg=env_cfg,
-                    rate_mac_dinh=rate,
-                    pitch_mac_dinh=pitch,
+                    canh_nv=nv_trong_canh_map.get(nv_id.strip().lower()),
                 )
                 ma_hash_lt = bam_noi_dung_tts(van_ban_lt, v_lt, r_lt, p_lt, nghi_dau_giay=0.0)
                 file_mp3_lt = audio_dir / f"{lt_id}.mp3"
@@ -1406,7 +1768,12 @@ def chuan_bi_audio_va_du_lieu_render(
             voice_mac_dinh=voice,
             rate_mac_dinh=rate,
             pitch_mac_dinh=pitch,
+            danh_sach_nv=danh_sach_nv,
+            tam_trang_hoi=tam_trang_hoi,
+            la_mo_dau_tap=la_mo_dau_tap,
         )
+        canh["kieuPhatNgon"] = cfg_tts["kieuPhatNgon"]
+        canh["camXucGiong"] = cfg_tts["camXucGiong"]
         vai_key = cfg_tts["vaiNoi"] or "mac_dinh"
         thong_ke_vai[vai_key] = thong_ke_vai.get(vai_key, 0) + 1
 
@@ -1621,12 +1988,23 @@ def chuan_bi_audio_va_du_lieu_render(
             )
         thong_ke["boiCanhAi"] = thong_ke_bg
     else:
+        ly_do_tat = (
+            "Co --tat-anh-ai duoc bat."
+            if tat_anh_ai is True
+            else "Che do test offline mock TTS (khong truyen bg_generator/image_http_caller)."
+        )
+        print(
+            f"[BoiCanhAI][SKIP] Bo qua buoc sinh anh nen AI cho tap '{slug}'. "
+            f"Ly do: {ly_do_tat} | So anh AI thanh cong: 0/{thong_ke['tongCanh']} canh (fallback 100% SVG)."
+        )
         thong_ke["boiCanhAi"] = {
             "trangThai": "da_tat",
+            "lyDo": ly_do_tat,
             "tongBoiCanhDocBan": 0,
             "soSinhMoi": 0,
             "soDungCache": 0,
             "soFallbackSvg": 0,
+            "tiLeAnhAi": 0.0,
             "soCanhCoAnhAi": 0,
             "tongCanh": thong_ke["tongCanh"],
         }

@@ -2,7 +2,12 @@ import React from 'react';
 import { useCurrentFrame } from 'remotion';
 import type { BangMau, Canh, ThongTinNhanVat } from '../kieu_dai';
 import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
-import { locDaoCuKhongTrungLap } from '../boicanh/moi_truong_logic';
+import {
+  chuanHoaBoiCanhTheoNguCanh,
+  locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
+  trichVanBanNguCanhCanh,
+} from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import {
   giaiTrangThaiNhanVatTrongCanh,
@@ -32,8 +37,14 @@ export const CanhChiaDoiManHinh: React.FC<Props> = ({
 }) => {
   const frame = useCurrentFrame();
   const thoiLuong = Math.max(1, canh.denFrame - canh.tuFrame);
-  const tatCaNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong);
+  const tatCaNhanVat = giaiTrangThaiNhanVatTrongCanh(canh, frame, thoiLuong).map((nv) =>
+    locVatCamTayHopLy(nv, canh),
+  );
   const { benTrai, benPhai } = chiaNhomNhanVatChiaDoi(tatCaNhanVat);
+  const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
+    canh.boiCanh,
+    trichVanBanNguCanhCanh(canh),
+  );
 
   const traiDangNoi = benTrai.some((nv) => Boolean(nv.dangNoi));
   const phaiDangNoi = benPhai.some((nv) => Boolean(nv.dangNoi));
@@ -45,7 +56,7 @@ export const CanhChiaDoiManHinh: React.FC<Props> = ({
   const zoomPhai =
     batTuDongFocus && phaiDangNoi && !traiDangNoi ? noiSuy(1, 1.08, vaoKhung) : 1;
 
-  const daoCuHopLe = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat);
+  const daoCuHopLe = locDaoCuKhongTrungLap(canh.daoCu, tatCaNhanVat, canh);
 
   const veNuaManHinh = (
     nhom: TrangThaiNhanVatDaGiai[],
@@ -91,7 +102,7 @@ export const CanhChiaDoiManHinh: React.FC<Props> = ({
           }}
         >
           <BoiCanhHoatHinh
-            loai={canh.boiCanh}
+            loai={boiCanhHieuLuc}
             thoiTiet={canh.thoiTiet}
             vatTheXungQuanh={canh.vatTheXungQuanh}
             bienSoXe={canh.bienSoXe}

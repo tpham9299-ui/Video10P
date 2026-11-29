@@ -1,9 +1,17 @@
+import type { NhanVatTrongCanh, ThongTinNhanVat } from '../kieu_dai';
+
 export type ThongSoHopTen = {
   text: string;
   fontSize: number;
   width: number;
   height: number;
 };
+
+/** Vung an toan ngang >= 14% hai bien trai/phai (14.2% cua 1920px = 272px) cho CanhDoiThoai (v3.6) */
+export const SAFE_PADDING_NGANG_TY_LE = 0.142;
+export const SAFE_PADDING_NGANG_PX = Math.ceil(1920 * SAFE_PADDING_NGANG_TY_LE); // 273px (> 14% = 268.8px)
+export const SAFE_X_MIN_DOITHOAI = SAFE_PADDING_NGANG_PX;
+export const SAFE_X_MAX_DOITHOAI = 1920 - SAFE_PADDING_NGANG_PX; // 1647px
 
 const KY_TU_HEP = new Set(
   "ilIjtfr1.,:;!|'íìỉĩịÍÌỈĨỊ()[]",
@@ -89,4 +97,65 @@ export function chiaDongBongBong(
     ketQua.push(dongHienTai);
   }
   return ketQua;
+}
+
+/**
+ * Can chinh toa do X an toan cho nhan vat va the ten (Nameplate) trong CanhDoiThoai (v3.6):
+ * - Bao dam vung an toan >= 14% o ca hai bien trai/phai (x in [273..1647]) cho CA nhan vat lan toan bo hop ten.
+ * - Khong bao gio bi cat chu 'Évariste Galois', 'Joseph Fourier', 'Siméon Denis Poisson' o mep man hinh.
+ */
+export function tinhViTriAnToanDoiThoai<T extends NhanVatTrongCanh>(
+  danhSachNhanVat: readonly T[],
+  banDoNhanVat: Record<string, ThongTinNhanVat>,
+  tiLeCanh = 1.28,
+): T[] {
+  if (danhSachNhanVat.length === 0) {
+    return [];
+  }
+
+  const tinhGioiHanChoNv = (nv: T): { minX: number; maxX: number } => {
+    const ten = banDoNhanVat[nv.id]?.ten ?? '';
+    const hop = tinhThongSoHopTen(ten);
+    const tiLeThuc = tiLeCanh * (nv.tiLe ?? 1);
+    const nuaRongTen = Math.ceil((hop.width * 0.5) * tiLeThuc);
+    const le = Math.max(80, nuaRongTen);
+    const minX = Math.min(820, SAFE_X_MIN_DOITHOAI + le);
+    const maxX = Math.max(1100, SAFE_X_MAX_DOITHOAI - le);
+    return { minX, maxX };
+  };
+
+  const daKep = danhSachNhanVat.map((nv) => {
+    const { minX, maxX } = tinhGioiHanChoNv(nv);
+    const xAnToan = Math.max(minX, Math.min(maxX, nv.x));
+    const diChuyenAnToan =
+      typeof nv.diChuyenDenX === 'number'
+        ? Math.max(minX, Math.min(maxX, nv.diChuyenDenX))
+        : nv.diChuyenDenX;
+    return {
+      ...nv,
+      x: Number(xAnToan.toFixed(1)),
+      ...(typeof diChuyenAnToan === 'number'
+        ? { diChuyenDenX: Number(diChuyenAnToan.toFixed(1)) }
+        : {}),
+    };
+  });
+
+  // Neu co 2 nhan vat dung qua sat nhau (< 360px), dan deu hai ben trong vung an toan
+  if (daKep.length === 2) {
+    const [a, b] = daKep;
+    if (Math.abs(b.x - a.x) < 360) {
+      const laATrai = a.x <= b.x;
+      const gA = tinhGioiHanChoNv(a);
+      const gB = tinhGioiHanChoNv(b);
+      if (laATrai) {
+        a.x = Math.max(gA.minX, Math.min(680, a.x));
+        b.x = Math.min(gB.maxX, Math.max(1240, b.x));
+      } else {
+        b.x = Math.max(gB.minX, Math.min(680, b.x));
+        a.x = Math.min(gA.maxX, Math.max(1240, a.x));
+      }
+    }
+  }
+
+  return daKep;
 }

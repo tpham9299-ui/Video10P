@@ -2,11 +2,13 @@ import type {
   BieuCamTheoMoc,
   Canh,
   HuongNhanVat,
+  KieuPhatNgon,
   LoaiBieuCam,
   LuotThoai,
   NhanVatTrongCanh,
 } from '../kieu_dai';
 import { kepGiaTri } from '../xuong/duong_cong.ts';
+import { ID_MASCOT_KENH } from './mascot_kenh.ts';
 
 export type KetQuaHuongNhin = {
   huongHieuLuc: HuongNhanVat;
@@ -23,7 +25,56 @@ export type TrangThaiNhanVatDaGiai = NhanVatTrongCanh & {
   /** Huong anh mat bo sung tinh tu tuongTacVoi / nguoi dang noi */
   lechNhinX: number;
   lechNhinY: number;
+  /** Kieu phat ngon hieu luc cua canh (v3.6): 'dan_chuyen' | 'doi_thoai' */
+  kieuPhatNgonHieuLuc?: KieuPhatNgon;
+  /** ID nhan vat dang noi hieu luc tai frame (null khi dan_chuyen khong co Mascot) */
+  nguoiDangNoiHieuLuc?: string | null;
 };
+
+/** Kiem tra nhan vat co phai Mascot Giao Su Pi dang dan chuyen truc tiep hay khong */
+export function laMascotDanChuyen(
+  nhanVatId: string,
+  mascotId: string = ID_MASCOT_KENH,
+): boolean {
+  const idSach = (nhanVatId || '').trim().toLowerCase();
+  const mascotSach = (mascotId || ID_MASCOT_KENH).trim().toLowerCase();
+  return (
+    idSach === mascotSach ||
+    idSach === ID_MASCOT_KENH ||
+    idSach === 'giao_su_pi'
+  );
+}
+
+/**
+ * Xac dinh kieu phat ngon hieu luc cua canh (v3.6):
+ * - Uu tien truong kieuPhatNgon neu khai bao ro ('dan_chuyen' | 'doi_thoai').
+ * - Neu chua khai bao: 'doi_thoai' khi co luotThoai[], boCuc='doi_thoai', loaiCanh='doi_thoai' hoac vaiNoi='nhan_vat'.
+ * - Mac dinh: 'dan_chuyen' (loi ke ngoi thu 3).
+ */
+export function xacDinhKieuPhatNgon(
+  canh: Pick<
+    Canh,
+    'kieuPhatNgon' | 'luotThoai' | 'boCuc' | 'loaiCanh' | 'vaiNoi'
+  >,
+): KieuPhatNgon {
+  if (
+    canh.kieuPhatNgon === 'dan_chuyen' ||
+    canh.kieuPhatNgon === 'doi_thoai'
+  ) {
+    return canh.kieuPhatNgon;
+  }
+  if (Array.isArray(canh.luotThoai) && canh.luotThoai.length > 0) {
+    return 'doi_thoai';
+  }
+  if (
+    canh.boCuc === 'doi_thoai' ||
+    canh.loaiCanh === 'doi_thoai' ||
+    canh.vaiNoi === 'nhan_vat'
+  ) {
+    return 'doi_thoai';
+  }
+  return 'dan_chuyen';
+}
 
 /**
  * Tim luot thoai dang hoat dong tai frame cuc bo trong canh.
@@ -174,24 +225,62 @@ export function khuTrungLapNhanVatTrongCanh(
 }
 
 /**
- * Giai trang thai dong cua tat ca nhan vat trong canh tai frame (ho tro day du luotThoai[], bieuCamTheoMoc[], tuongTacVoi, tuong_tac_khan_gia).
- * Giu tuong thich nguoc 100% khi canh khong dung luotThoai/bieuCamTheoMoc.
+ * Giai trang thai dong cua tat ca nhan vat trong canh tai frame (v3.6):
+ * - Neu kieuPhatNgon === 'dan_chuyen' (loi ke ngoi thu 3): KHOA CUNG dangNoi=false cho toan bo nhan vat lich su
+ *   (chi giu bieu cam tinh theo tam trang, tuyet doi khong nhep mieng theo RMS). Chi cho phep Mascot Giao Su Pi
+ *   nhep mieng khi Mascot dang la nguoi dan truc tiep tren khung hinh.
+ * - Neu kieuPhatNgon === 'doi_thoai': CHI duy nhat nhan vat co id === nguoiDangNoi moi duoc nhep mieng theo RMS
+ *   va hien bong bong thoai; cac nhan vat con lai ngam mieng va thuc hien phan ung lang nghe.
  */
 export function giaiTrangThaiNhanVatTrongCanh(
-  canh: Pick<Canh, 'nhanVat' | 'luotThoai' | 'loaiCanh'>,
+  canh: Pick<
+    Canh,
+    | 'nhanVat'
+    | 'luotThoai'
+    | 'loaiCanh'
+    | 'boCuc'
+    | 'vaiNoi'
+    | 'kieuPhatNgon'
+    | 'nguoiDangNoi'
+  >,
   frame: number,
   thoiLuongCanh: number,
+  mascotId: string = ID_MASCOT_KENH,
 ): TrangThaiNhanVatDaGiai[] {
   const ds = khuTrungLapNhanVatTrongCanh(canh.nhanVat);
+  const kieuPhatNgon = xacDinhKieuPhatNgon(canh);
   const coLuotThoai = Boolean(canh.luotThoai && canh.luotThoai.length > 0);
   const luotHienTai = timLuotThoaiTaiFrame(canh.luotThoai, frame);
-  const nguoiDangNoiId =
-    luotHienTai?.nhanVatId ?? ds.find((n) => n.dangNoi)?.id ?? null;
+
+  // Xac dinh duy nhat nguoiDangNoiId hop le theo quy tac v3.6
+  let nguoiDangNoiId: string | null = null;
+  if (kieuPhatNgon === 'doi_thoai') {
+    if (coLuotThoai) {
+      nguoiDangNoiId = luotHienTai?.nhanVatId ?? null;
+    } else if (
+      typeof canh.nguoiDangNoi === 'string' &&
+      canh.nguoiDangNoi.trim().length > 0
+    ) {
+      nguoiDangNoiId = canh.nguoiDangNoi.trim();
+    } else {
+      nguoiDangNoiId = ds.find((n) => Boolean(n.dangNoi))?.id ?? null;
+    }
+  } else {
+    // kieuPhatNgon === 'dan_chuyen': chi cho phep Mascot Giao Su Pi nhep mieng neu dang hien dien
+    const mascotTrenSanKhau = ds.find((n) => laMascotDanChuyen(n.id, mascotId));
+    nguoiDangNoiId = mascotTrenSanKhau ? mascotTrenSanKhau.id : null;
+  }
 
   return ds.map((nv) => {
+    const laMascot = laMascotDanChuyen(nv.id, mascotId);
     const laNguoiNoiLuot = Boolean(
       luotHienTai && luotHienTai.nhanVatId === nv.id,
     );
+    const laNguoiNoiDoiThoai =
+      kieuPhatNgon === 'doi_thoai' &&
+      (coLuotThoai
+        ? laNguoiNoiLuot
+        : nguoiDangNoiId !== null && nv.id === nguoiDangNoiId);
 
     // 1. Giai bieu cam (bieuCamTheoMoc uu tien neu moc moi hon luot thoai, nguoc lai dung luotThoai.bieuCam -> nv.bieuCam)
     const { bieuCam: bieuCamMoc, mocFrameGanNhat } = giaiBieuCamTheoMoc(
@@ -207,27 +296,41 @@ export function giaiTrangThaiNhanVatTrongCanh(
       }
     }
 
-    // 2. Giai hanh dong, dangNoi, bongBongThoai, bienDoAmThanh theo luotThoai[]
+    // 2. Khoa cung dangNoi & bongBongThoai theo kieuPhatNgon (v3.6)
     const hanhDongHieuLuc =
       laNguoiNoiLuot && luotHienTai?.dongTac ? luotHienTai.dongTac : nv.hanhDong;
-    const dangNoiHieuLuc = coLuotThoai ? laNguoiNoiLuot : Boolean(nv.dangNoi);
-    const bongBongThoaiHieuLuc = coLuotThoai
-      ? laNguoiNoiLuot
-        ? luotHienTai?.noiDung
-        : undefined
-      : nv.bongBongThoai;
+
+    const dangNoiHieuLuc =
+      kieuPhatNgon === 'dan_chuyen'
+        ? laMascot && (nv.dangNoi ?? true)
+        : laNguoiNoiDoiThoai;
+
+    const bongBongThoaiHieuLuc =
+      kieuPhatNgon === 'dan_chuyen'
+        ? laMascot
+          ? nv.bongBongThoai
+          : undefined
+        : coLuotThoai
+          ? laNguoiNoiLuot
+            ? luotHienTai?.noiDung
+            : undefined
+          : laNguoiNoiDoiThoai
+            ? nv.bongBongThoai
+            : undefined;
+
     const kieuBongBongHieuLuc =
       laNguoiNoiLuot && luotHienTai?.kieuBongBong
         ? luotHienTai.kieuBongBong
         : nv.kieuBongBong;
-    const bienDoAmThanhHieuLuc =
-      laNguoiNoiLuot && luotHienTai?.bienDoAmThanh
+    const bienDoAmThanhHieuLuc = dangNoiHieuLuc
+      ? laNguoiNoiLuot && luotHienTai?.bienDoAmThanh
         ? luotHienTai.bienDoAmThanh
-        : nv.bienDoAmThanh;
+        : nv.bienDoAmThanh
+      : undefined;
     const frameBatDauThoai =
       laNguoiNoiLuot && luotHienTai ? luotHienTai.batDauFrame : 0;
 
-    // 3. Giai huong mat & anh mat tuong tac
+    // 3. Giai huong mat & anh mat tuong tac (nhan vat con lai trong doi thoai nhin ve nguoi dang noi de lang nghe)
     const huongNhin = tinhHuongNhinTuongTac(
       { ...nv, hanhDong: hanhDongHieuLuc },
       ds,
@@ -250,6 +353,8 @@ export function giaiTrangThaiNhanVatTrongCanh(
       nhinThangOngKinh: huongNhin.nhinThangOngKinh,
       lechNhinX: huongNhin.lechNhinX,
       lechNhinY: huongNhin.lechNhinY,
+      kieuPhatNgonHieuLuc: kieuPhatNgon,
+      nguoiDangNoiHieuLuc: nguoiDangNoiId,
     };
   });
 }

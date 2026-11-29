@@ -977,3 +977,132 @@ export const LangQueAnDoADong: React.FC<BoiCanhMoiProps> = ({ frame, px, laHoang
     </g>
   );
 };
+
+// =============================================================================
+// 23. PHONG GIAM CO / NHA TU THE KY 19 (Sainte-Pelagie, tuong da, song sat, trang lanh, nen ban thao)
+// =============================================================================
+const PhongGiamCoLop1Tinh = React.memo(() => (
+  <g>
+    <defs>
+      <linearGradient id="pgDem" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#0B1220" />
+        <stop offset="100%" stopColor="#1E293B" />
+      </linearGradient>
+    </defs>
+    {/* Bau troi dem ngoai o cua so song sat */}
+    <rect x={720} y={85} width={480} height={280} fill="url(#pgDem)" />
+    {/* Vang trang luoi liem phang khong blur */}
+    <circle cx={1045} cy={175} r={34} fill="#E2E8F0" />
+    <circle cx={1058} cy={166} r={30} fill="#0F172A" />
+    {/* Vai ngoi sao tinh */}
+    {[
+      [810, 155],
+      [865, 198],
+      [930, 148],
+      [985, 224],
+      [1105, 240],
+    ].map(([sx, sy], i) => (
+      <circle key={`pg-s-${i}`} cx={sx} cy={sy} r={2.4} fill="#F8FAFC" fillOpacity={0.78} />
+    ))}
+  </g>
+));
+
+const PhongGiamCoLop2Tinh = React.memo(() => (
+  <g>
+    {/* Tuong da xam toi cua phong giam the ky 19, khoet cua so cao o giua */}
+    <path
+      d="M -240 -100 H 2160 V 740 H -240 Z M 760 120 H 1160 V 335 H 760 Z"
+      fill="#27272A"
+      fillRule="evenodd"
+    />
+    {/* Cac khoi gach da xam tren tuong */}
+    {[
+      [80, 70, 220, 74],
+      [330, 70, 260, 74],
+      [1300, 70, 250, 74],
+      [1580, 70, 240, 74],
+      [160, 180, 240, 76],
+      [430, 180, 210, 76],
+      [1260, 180, 230, 76],
+      [1520, 180, 260, 76],
+      [90, 310, 260, 82],
+      [380, 310, 230, 82],
+      [1320, 310, 250, 82],
+      [1600, 310, 220, 82],
+      [140, 440, 240, 86],
+      [420, 440, 250, 86],
+      [1280, 440, 240, 86],
+      [1560, 440, 250, 86],
+    ].map(([bx, by, bw, bh], i) => (
+      <rect
+        key={`pg-da-${i}`}
+        x={bx}
+        y={by}
+        width={bw}
+        height={bh}
+        rx={4}
+        fill={i % 2 === 0 ? '#334155' : '#3F3F46'}
+        fillOpacity={0.42}
+        stroke="#18181B"
+        strokeWidth={3}
+      />
+    ))}
+    {/* Khung da & 5 thanh song sat cua so nha tu */}
+    <rect x={752} y={112} width={416} height={231} rx={6} fill="none" stroke="#18181B" strokeWidth={14} />
+    {[825, 892, 960, 1028, 1095].map((rx) => (
+      <rect key={`pg-bar-${rx}`} x={rx - 6} y={118} width={12} height={220} fill="#0F172A" stroke="#52525B" strokeWidth={2} />
+    ))}
+    <rect x={758} y={220} width={404} height={11} fill="#0F172A" stroke="#52525B" strokeWidth={2} />
+    {/* Luong anh trang xien phang (KHONG blur) */}
+    <polygon points="764,335 1156,335 1380,725 540,725" fill="#93C5FD" fillOpacity={0.09} />
+    {/* Cua sat nang ben trai phong giam */}
+    <g transform="translate(150, 360)">
+      <rect x={0} y={0} width={210} height={355} rx={6} fill="#18181B" stroke="#09090B" strokeWidth={6} />
+      <rect x={18} y={18} width={174} height={320} rx={4} fill="#27272A" stroke="#3F3F46" strokeWidth={3} />
+      <rect x={54} y={64} width={102} height={58} rx={4} fill="#09090B" stroke="#52525B" strokeWidth={3} />
+      {[78, 105, 132].map((dx) => (
+        <line key={`pg-db-${dx}`} x1={dx} y1={64} x2={dx} y2={122} stroke="#71717A" strokeWidth={4} />
+      ))}
+    </g>
+  </g>
+));
+
+const PhongGiamCoLop3Tinh = React.memo(() => (
+  <g>
+    {/* San da lanh */}
+    <rect x={-180} y={712} width={2280} height={450} fill="#1E293B" />
+    <rect x={-180} y={704} width={2280} height={14} fill="#334155" />
+    {[775, 855, 945, 1040].map((sy) => (
+      <line key={`pg-f-${sy}`} x1={-180} y1={sy} x2={2100} y2={sy} stroke="#0F172A" strokeWidth={3.5} />
+    ))}
+    {/* Ban go nho & xap giay ban thao ben phai (khong che giua san khau) */}
+    <g transform="translate(1540, 682)">
+      <rect x={-160} y={0} width={320} height={22} rx={5} fill="#5C3A21" stroke="#1C1917" strokeWidth={4} />
+      <rect x={-135} y={22} width={20} height={106} fill="#451A03" />
+      <rect x={115} y={22} width={20} height={106} fill="#451A03" />
+      {/* Xap giay ban thao & but long ngong */}
+      <polygon points="-108,0 -18,0 -8,-14 -98,-14" fill="#FEF3C7" stroke="#92400E" strokeWidth={2.5} />
+      <line x1={-76} y1={-7} x2={-32} y2={-7} stroke="#78350F" strokeWidth={2} />
+      <path d="M 10 -4 Q 36 -38 56 -50 Q 44 -20 14 -2 Z" fill="#F8FAFC" stroke="#475569" strokeWidth={2} />
+    </g>
+  </g>
+));
+
+export const PhongGiamCo: React.FC<BoiCanhMoiProps> = ({ frame, px }) => {
+  const nhipAnhSang = 0.08 + 0.025 * Math.sin(frame * 0.14);
+  return (
+    <g>
+      <g transform={`translate(${(px.lop1X * 0.35).toFixed(1)}, ${(px.lop1Y * 0.25).toFixed(1)})`}>
+        <PhongGiamCoLop1Tinh />
+      </g>
+      <g transform={`translate(${(px.lop2X * 0.55).toFixed(1)}, ${(px.lop2Y * 0.4).toFixed(1)})`}>
+        <PhongGiamCoLop2Tinh />
+      </g>
+      <g transform={`translate(${px.lop3X.toFixed(1)}, ${px.lop3Y.toFixed(1)})`}>
+        <PhongGiamCoLop3Tinh />
+        {/* Quang sang nen am phang tren ban ban thao ben phai (khong blur) */}
+        <circle cx={1515} cy={630} r={96} fill="#F59E0B" fillOpacity={nhipAnhSang} />
+      </g>
+    </g>
+  );
+};

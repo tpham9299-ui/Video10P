@@ -3,6 +3,7 @@ import { useCurrentFrame, useVideoConfig } from 'remotion';
 import type {
   AnhSangMoiTruong,
   DoTuoiNhanVat,
+  KieuPhatNgon,
   LoaiBieuCam,
   LoaiPhuKien,
   LoaiVatCamTay,
@@ -31,6 +32,7 @@ import { tinhThongSoHopTen } from './ten_nhan_vat';
 import { BongBongChat } from '../canh/BongBongChat';
 import {
   giaiBieuCamTheoMoc,
+  laMascotDanChuyen,
   tinhHuongNhinTuongTac,
   type TrangThaiNhanVatDaGiai,
 } from './dien_xuat';
@@ -61,6 +63,12 @@ type NguoiQueDongProps = {
   danhSachNhanVatTrongCanh?: readonly NhanVatTrongCanh[];
   /** Thong so anh sang moi truong tu canh (v3.0, neu bo trong tu doc tu AnhSangCanhContext) */
   anhSangMoiTruong?: AnhSangMoiTruong;
+  /** Kieu phat ngon cua canh (v3.6): khoa cung dangNoi=false cho nhan vat lich su khi 'dan_chuyen' */
+  kieuPhatNgon?: KieuPhatNgon;
+  /** ID nhan vat dang noi truc tiep khi kieuPhatNgon='doi_thoai' (v3.6) */
+  nguoiDangNoi?: string | null;
+  /** ID Mascot kenh duoc phep nhep mieng khi dan chuyen (mac dinh 'mascot_pi') */
+  mascotId?: string;
 };
 
 // Chu ky chop mat khong deu tu nhien (co xen nhip chop doi 34 frame)
@@ -1163,6 +1171,9 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
   nhinThangOngKinh: nhinThangProp,
   danhSachNhanVatTrongCanh,
   anhSangMoiTruong: anhSangProp,
+  kieuPhatNgon: kieuPhatNgonProp,
+  nguoiDangNoi: nguoiDangNoiProp,
+  mascotId,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -1223,20 +1234,43 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
     vanTocDiChuyenX = xHienTai - xTruoc;
   }
 
+  // Khoa cung quy tac lip-sync v3.6 ngay trong NguoiQueDong (phong ve kep):
+  // - dan_chuyen: CHI Mascot Giao Su Pi duoc phep nhep mieng; nhan vat lich su KHOA dangNoi = false.
+  // - doi_thoai: CHI nhan vat co id === nguoiDangNoi moi duoc nhep mieng va hien bong bong thoai.
+  const kieuPhatNgonHieuLuc: KieuPhatNgon | undefined =
+    kieuPhatNgonProp ?? daGiai.kieuPhatNgonHieuLuc;
+  const nguoiDangNoiHieuLuc =
+    nguoiDangNoiProp !== undefined ? nguoiDangNoiProp : daGiai.nguoiDangNoiHieuLuc;
+  const laMascot = laMascotDanChuyen(thongTin.id, mascotId);
+  const dangNoiHieuLuc =
+    kieuPhatNgonHieuLuc === 'dan_chuyen'
+      ? laMascot && Boolean(trangThai.dangNoi)
+      : kieuPhatNgonHieuLuc === 'doi_thoai' && nguoiDangNoiHieuLuc !== undefined
+        ? thongTin.id === nguoiDangNoiHieuLuc && Boolean(trangThai.dangNoi)
+        : Boolean(trangThai.dangNoi);
+  const bongBongHieuLuc =
+    kieuPhatNgonHieuLuc === 'dan_chuyen' && !laMascot
+      ? undefined
+      : kieuPhatNgonHieuLuc === 'doi_thoai' &&
+          nguoiDangNoiHieuLuc !== undefined &&
+          thongTin.id !== nguoiDangNoiHieuLuc
+        ? undefined
+        : trangThai.bongBongThoai;
+
   const xuong = tinhKhungXuongCoBan(trangThai.hanhDong, frame, huongHieuLuc, {
-    dangNoi: Boolean(trangThai.dangNoi),
+    dangNoi: dangNoiHieuLuc,
     vanTocDiChuyenX,
     doTuoi,
     tuThe,
   });
 
   // Nhip tho nguc & cu chi tay linh hoat bam bien do RMS khi noi (100% tat dinh)
-  const rmsHienTai = trangThai.dangNoi
+  const rmsHienTai = dangNoiHieuLuc
     ? tinhLipSyncChoFrame(frame, seedId, trangThai.bienDoAmThanh ?? bienDoAmThanh).cuongDo
     : 0;
   const thoNguc = 1 + Math.sin(frame * 0.11 + seedId * 0.13) * 0.024 + rmsHienTai * 0.022;
-  const nhunVaiNoiY = trangThai.dangNoi ? -rmsHienTai * 2.4 : Math.sin(frame * 0.11 + seedId * 0.13) * 0.8;
-  const tayNoiOffsetY = trangThai.dangNoi ? -rmsHienTai * 4.5 : 0;
+  const nhunVaiNoiY = dangNoiHieuLuc ? -rmsHienTai * 2.4 : Math.sin(frame * 0.11 + seedId * 0.13) * 0.8;
+  const tayNoiOffsetY = dangNoiHieuLuc ? -rmsHienTai * 4.5 : 0;
 
   const vaiTraiHieuLuc: Diem2D = {
     x: xuong.vaiTrai.x - 10 * thoNguc,
@@ -1247,7 +1281,7 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
     y: xuong.vaiPhai.y + nhunVaiNoiY,
   };
   const banTayPhaiHieuLuc: Diem2D = {
-    x: xuong.banTayPhai.x + (trangThai.dangNoi ? rmsHienTai * 3.5 * dir : 0),
+    x: xuong.banTayPhai.x + (dangNoiHieuLuc ? rmsHienTai * 3.5 * dir : 0),
     y: xuong.banTayPhai.y + tayNoiOffsetY,
   };
   const banTayTraiHieuLuc: Diem2D = {
@@ -1283,8 +1317,10 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
   const frameBatDauThoai = daGiai.frameBatDauThoai ?? 0;
 
   // Hop nhan ten nhan vat tu co gian + rang buoc luon nam TREN vung phu de (>= 150px tu mep duoi)
+  // va KHONG BAO GIO bi cat o mep trai/phai man hinh ngay ca khi camera zoom
   const hopTen = tinhThongSoHopTen(thongTin.ten);
   const zoomCam = Math.max(1, Number.isFinite(cam.zoom) ? cam.zoom : 1);
+  const panXCam = Number.isFinite(cam.panX) ? cam.panX : 0;
   const panYCam = Number.isFinite(cam.panY) ? cam.panY : 0;
   const gioiHanDuoiManHinh = 1080 - HUD_BOTTOM_SAFE - 10; // 920px (tren han vung phu de 150px)
   const gioiHanDuoiTheGioi = 540 + (gioiHanDuoiManHinh - 540 - panYCam) / zoomCam;
@@ -1292,6 +1328,18 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
     (gioiHanDuoiTheGioi - trangThai.y) / Math.max(0.2, tiLeTong) -
     hopTen.height / 2;
   const viTriTenY = Math.max(-36, Math.min(28, maxLocalTenY));
+
+  const leAnToanMepX = 36;
+  const gioiHanTraiTheGioi = 960 + (leAnToanMepX - 960 - panXCam) / zoomCam;
+  const gioiHanPhaiTheGioi = 960 + (1920 - leAnToanMepX - 960 - panXCam) / zoomCam;
+  const nuaRongTenTheGioi = (hopTen.width * 0.5) * Math.max(0.2, tiLeTong);
+  const minTamTenTheGioi = gioiHanTraiTheGioi + nuaRongTenTheGioi;
+  const maxTamTenTheGioi = gioiHanPhaiTheGioi - nuaRongTenTheGioi;
+  const tamTenTheGioiAnToan =
+    minTamTenTheGioi <= maxTamTenTheGioi
+      ? kepGiaTri(xTong, minTamTenTheGioi, maxTamTenTheGioi)
+      : (gioiHanTraiTheGioi + gioiHanPhaiTheGioi) * 0.5;
+  const viTriTenX = (tamTenTheGioiAnToan - xTong) / Math.max(0.2, tiLeTong);
 
   const huongNhinTongX = xuong.huongNhinX + huongTuongTac.lechNhinX;
   const huongNhinTongY = xuong.huongNhinY + huongTuongTac.lechNhinY;
@@ -1324,11 +1372,11 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
           mauNet,
           mauChuDao,
           mauDa,
-          Boolean(trangThai.dangNoi),
+          dangNoiHieuLuc,
           frame,
           seedId,
           nhinThangOngKinh,
-          trangThai.bienDoAmThanh ?? bienDoAmThanh,
+          dangNoiHieuLuc ? (trangThai.bienDoAmThanh ?? bienDoAmThanh) : undefined,
         )
       ) : (
         <>
@@ -1502,12 +1550,12 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
               bieuCamHieuLuc,
               dir,
               mauNet,
-              Boolean(trangThai.dangNoi),
+              dangNoiHieuLuc,
               frame,
               seedId,
               huongNhinTongX,
               huongNhinTongY,
-              trangThai.bienDoAmThanh ?? bienDoAmThanh,
+              dangNoiHieuLuc ? (trangThai.bienDoAmThanh ?? bienDoAmThanh) : undefined,
               nhinThangOngKinh,
               false,
             )}
@@ -1594,9 +1642,9 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
         </>
       )}
 
-      {/* The ten nhan vat tu co gian theo do dai chuoi & luon nam tren vung phu de */}
+      {/* The ten nhan vat tu co gian theo do dai chuoi & luon nam trong vung an toan ngang/doc */}
       {hopTen.text.length > 0 && (
-        <g transform={`translate(0, ${viTriTenY.toFixed(1)})`}>
+        <g transform={`translate(${viTriTenX.toFixed(1)}, ${viTriTenY.toFixed(1)})`}>
           <rect
             x={-hopTen.width / 2}
             y={-hopTen.height / 2}
@@ -1622,10 +1670,10 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
         </g>
       )}
 
-      {/* Bong bong chat hoat hinh ve net muc dong bo truyen tranh 4 kieu (v3.0) */}
-      {trangThai.bongBongThoai && (
+      {/* Bong bong chat hoat hinh ve net muc dong bo truyen tranh 4 kieu (v3.0 + khoa v3.6) */}
+      {bongBongHieuLuc && (
         <BongBongChat
-          noiDung={trangThai.bongBongThoai}
+          noiDung={bongBongHieuLuc}
           kieu={trangThai.kieuBongBong ?? 'thuong'}
           frameBatDau={frameBatDauThoai}
           nhanVatWorldX={xTong}

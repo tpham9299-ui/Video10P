@@ -3265,6 +3265,17 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
             "env.APPS_SCRIPT_WEBHOOK_URL != ''",
             "secrets.WEBHOOK_SECRET",
             '"loai": "callback_10p"',
+            '"ma_bai":',
+            '"chu_de":',
+            '"trang_thai": trang_thai',
+            '"thoi_luong_giay": so_thuc(e("THOI_LUONG_GIAY", ""))',
+            '"ti_le_anh_ai": so_thuc(e("TI_LE_ANH_AI", ""))',
+            '"link_video": e("LINK_VIDEO", "")',
+            '"run_url": e("RUN_URL", "")',
+            '"loi": loi',
+            "thoi_luong_giay: ${{ steps.xuat_output.outputs.thoi_luong_giay }}",
+            "ti_le_anh_ai: ${{ steps.xuat_output.outputs.ti_le_anh_ai }}",
+            "secrets.GEMINI_IMAGE_MODELS || vars.GEMINI_IMAGE_MODELS",
             "curl -sS -L",
             'Content-Type: application/json',
             "${{ job.status }}",
@@ -6137,6 +6148,258 @@ class TestNangCapV36Offline(unittest.TestCase):
         self.assertEqual(tk["tongCanh"], 2)
         self.assertIn("gemini-2.5-flash-image", tk["modelsDaGoi"])
         self.assertTrue(any("HTTP 404" in m for m in tk["lyDoBoQuaHoacLoi"]))
+        self.assertIn("ti le AI: 0.0%", logs)
+        self.assertIn("ti le fallback SVG: 100.0%", logs)
+        self.assertEqual(tk["tiLeAnhAi"], 0.0)
+
+    def test_v36_kiem_tra_nhanh_model_anh_va_bo_qua_404(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        import base64
+
+        from scripts.pipeline.tao_boi_canh_ai import do_model_anh_kha_dung
+
+        # 1. Danh sach mac dinh moi: khong con model da tat (Imagen 3/4, 2.0 exp)
+        for chet in ("imagen-3.0-generate-002", "gemini-2.0-flash-exp-image-generation", "imagen-4.0-generate-001"):
+            self.assertNotIn(chet, MAC_DINH_IMAGE_MODELS)
+        self.assertEqual(MAC_DINH_IMAGE_MODELS[-1], "gemini-2.5-flash-image")
+
+        # 2. Env GEMINI_IMAGE_MODELS (Secrets/Variables) ghi de mac dinh
+        _, models_env = lay_cau_hinh_anh_ai(
+            duong_dan_env=Path("khong_ton_tai.env"),
+            env_override={"GEMINI_API_KEYS": "k1", "GEMINI_IMAGE_MODELS": "model-anh-tu-chon, gemini-3.1-flash-image"},
+        )
+        self.assertEqual(models_env, ["model-anh-tu-chon", "gemini-3.1-flash-image"])
+
+        # 3. models.list: giu thu tu cau hinh, loai model khong con, tu phat hien them model anh moi
+        trang = {
+            "": json.dumps(
+                {
+                    "models": [
+                        {"name": "models/gemini-3.1-flash-image", "supportedGenerationMethods": ["generateContent"]},
+                        {"name": "models/gemini-flash-latest", "supportedGenerationMethods": ["generateContent"]},
+                        {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                    ],
+                    "nextPageToken": "p2",
+                }
+            ),
+            "p2": json.dumps(
+                {
+                    "models": [
+                        {"name": "models/gemini-2.5-flash-image", "supportedGenerationMethods": ["generateContent"]},
+                        {"name": "models/gemini-9-flash-image", "supportedGenerationMethods": ["generateContent"]},
+                    ]
+                }
+            ),
+        }
+        url_da_goi: list[str] = []
+
+        def fake_get(url: str, timeout: int) -> tuple[int, str]:
+            url_da_goi.append(url)
+            token = url.split("pageToken=")[1].split("&")[0] if "pageToken=" in url else ""
+            return 200, trang[token]
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            models_dung, tt = do_model_anh_kha_dung(
+                ["gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-2.5-flash-image"],
+                ["k_test"],
+                http_get_caller=fake_get,
+            )
+        self.assertEqual(models_dung, ["gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-9-flash-image"])
+        self.assertEqual(tt["modelsBiLoai"], ["gemini-nano-banana-2.1"])
+        self.assertEqual(tt["modelsTuPhatHien"], ["gemini-9-flash-image"])
+        self.assertEqual(len(url_da_goi), 2)
+        self.assertIn("[BoiCanhAI][KIEM TRA MODEL]", buf.getvalue())
+
+        # 4. models.list loi -> giu nguyen cau hinh, khong crash
+        with redirect_stdout(io.StringIO()):
+            models_giu, tt_loi = do_model_anh_kha_dung(
+                ["a-image", "b-image"], ["k"], http_get_caller=lambda u, t: (403, "PERMISSION_DENIED")
+            )
+        self.assertEqual(models_giu, ["a-image", "b-image"])
+        self.assertFalse(tt_loi["daDo"])
+
+        # 5. TrinhTaoBoiCanhAI: do model truoc, model 404 bi bo qua NHANH (1 luot), model sau thanh cong
+        png_b64 = base64.b64encode(TestTaoBoiCanhAIV30Offline._tao_png_bytes((200, 150, 90))).decode("ascii")
+        luot_post: list[str] = []
+
+        def fake_post(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            luot_post.append(url)
+            if "gemini-3.1-flash-image" in url:
+                return 404, '{"error":{"code":404,"status":"NOT_FOUND"}}'
+            self.assertEqual(payload["generationConfig"]["imageConfig"]["aspectRatio"], "16:9")
+            return 200, json.dumps(
+                {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": png_b64}}]}}]}
+            )
+
+        trinh = TrinhTaoBoiCanhAI(
+            api_keys=["k1", "k2"],
+            image_models=["gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-2.5-flash-image"],
+            http_caller=fake_post,
+            http_get_caller=fake_get,
+            sleep_fn=lambda _: None,
+        )
+        with redirect_stdout(io.StringIO()):
+            anh, model_ok, loi = trinh.goi_tao_anh_tho("test prompt")
+            anh2, model_ok2, _ = trinh.goi_tao_anh_tho("test prompt 2")
+        self.assertIsNotNone(anh)
+        self.assertIsNone(loi)
+        self.assertEqual(model_ok, "gemini-2.5-flash-image")
+        self.assertEqual(model_ok2, "gemini-2.5-flash-image")
+        # nano-banana bi loai tu models.list (0 luot), 3.1 404 dung 1 luot roi bi ghi nho, lan 2 khong goi lai
+        self.assertEqual(sum(1 for u in luot_post if "gemini-3.1-flash-image" in u), 1)
+        self.assertFalse(any("nano-banana" in u for u in luot_post))
+        self.assertTrue(any("model_not_listed" in m for m in trinh.nhat_ky_loi))
+
+        # 6. Test truyen http_caller gia ma khong co http_get_caller -> KHONG do mang
+        trinh_khong_do = TrinhTaoBoiCanhAI(api_keys=["k"], image_models=["x-image"], http_caller=fake_post)
+        self.assertFalse(trinh_khong_do._can_kiem_tra_model)
+
+        # 7. Model tu choi imageConfig (400) -> goi lai 1 lan khong kem aspectRatio
+        payload_da_goi: list[dict[str, Any]] = []
+
+        def fake_post_400_image_config(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            payload_da_goi.append(json.loads(json.dumps(payload)))
+            if "imageConfig" in payload["generationConfig"]:
+                return 400, '{"error":{"message":"Invalid JSON payload received. Unknown name \\"imageConfig\\""}}'
+            return 200, json.dumps(
+                {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": png_b64}}]}}]}
+            )
+
+        trinh_400 = TrinhTaoBoiCanhAI(
+            api_keys=["k"], image_models=["gemini-cu-image"], http_caller=fake_post_400_image_config, sleep_fn=lambda _: None
+        )
+        with redirect_stdout(io.StringIO()):
+            anh3, model3, _ = trinh_400.goi_tao_anh_tho("p")
+        self.assertIsNotNone(anh3)
+        self.assertEqual(model3, "gemini-cu-image")
+        self.assertEqual(len(payload_da_goi), 2)
+        self.assertNotIn("imageConfig", payload_da_goi[1]["generationConfig"])
+
+    def test_v36_mo_rong_kich_ban_duoi_600s_toi_da_1_vong_chong_lap(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        from scripts.pipeline.tao_kich_ban_10p import (
+            mo_rong_kich_ban_neu_thieu_thoi_luong,
+            tao_prompt_bo_sung_hoi,
+            uoc_luong_tong_thoi_luong_giay,
+        )
+
+        kb = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=2)
+        for i_ch, ch in enumerate(kb["chuong"]):
+            for i_c, c in enumerate(ch["canh"]):
+                c["id"] = f"canh_{i_ch * 2 + i_c + 1:03d}"
+                c["tieuDeNho"] = f"Sự kiện riêng hồi {i_ch + 1}"
+                c["loiThoai"] = (
+                    f"Hồi {i_ch + 1} cảnh {i_c + 1}: năm 1831 Galois bị giam tại nhà tù Sainte-Pélagie "
+                    "vì bài phát biểu phản đối nhà vua nước Pháp."
+                    if i_ch == 0
+                    else f"Hồi {i_ch + 1} cảnh {i_c + 1} kể diễn biến thú vị tiếp theo của câu chuyện."
+                )
+        truoc = uoc_luong_tong_thoi_luong_giay(kb)
+        self.assertLess(truoc, 600.0)
+
+        class GeminiGia:
+            def __init__(self) -> None:
+                self.prompts: list[str] = []
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> dict[str, Any]:
+                self.prompts.append(prompt)
+                canh = [
+                    {
+                        "boCuc": "ke_chuyen",
+                        "tieuDeNho": f"Giai thoại mới {len(self.prompts)}-{k}",
+                        "loiThoai": " ".join([f"chitiet{len(self.prompts)}x{k}x{w}" for w in range(60)]),
+                    }
+                    for k in range(5)
+                ]
+                # 1 canh lap lai su kien da ke o Hoi 1 -> phai bi loai
+                canh.append(
+                    {
+                        "boCuc": "ke_chuyen",
+                        "tieuDeNho": "Sự kiện riêng hồi 1",
+                        "loiThoai": "Năm 1831 Galois bị giam tại nhà tù Sainte-Pélagie vì bài phát biểu phản đối nhà vua nước Pháp.",
+                    }
+                )
+                return {"canhBoSung": canh}
+
+        gem = GeminiGia()
+        with redirect_stdout(io.StringIO()) as buf:
+            kb_moi, bc = mo_rong_kich_ban_neu_thieu_thoi_luong(kb, gemini=gem)
+        self.assertTrue(bc["daMoRong"])
+        self.assertGreater(bc["soCanhThem"], 0)
+        self.assertLessEqual(len(gem.prompts), 3)  # chi 1 vong, toi da 3 hoi
+        self.assertNotIn(len(kb["chuong"]), bc["hoiDaMoRong"])  # khong dong vao hoi cuoi End-Screen
+        self.assertGreater(bc["thoiLuongSauGiay"], truoc)
+        self.assertIn("[Mo rong][v3.6]", buf.getvalue())
+        # Prompt co khoi chong lap su kien giua cac hoi
+        self.assertTrue(any("CHỐNG LẶP GIỮA CÁC HỒI" in p for p in gem.prompts))
+        # Canh lap su kien Hoi 1 bi loai khi mo rong hoi khac
+        self.assertGreaterEqual(bc["soCanhLoaiDoTrung"], 1)
+        # ID canh duy nhat & frame lien mach
+        ids = [c["id"] for ch in kb_moi["chuong"] for c in ch["canh"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        tat_ca = [c for ch in kb_moi["chuong"] for c in ch["canh"]]
+        for a, b in zip(tat_ca, tat_ca[1:]):
+            self.assertEqual(a["denFrame"], b["tuFrame"])
+
+        # Da du 600s -> khong goi Gemini
+        gem2 = GeminiGia()
+        kb_du = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=16)
+        for ch in kb_du["chuong"]:
+            for c in ch["canh"]:
+                c["loiThoai"] = " ".join(["toán"] * 22)
+        _, bc2 = mo_rong_kich_ban_neu_thieu_thoi_luong(kb_du, gemini=gem2)
+        self.assertFalse(bc2["daMoRong"])
+        self.assertEqual(gem2.prompts, [])
+
+        # Prompt bo sung khong co su kien -> khong chen khoi chong lap
+        p_trong = tao_prompt_bo_sung_hoi(
+            blueprint={"danhSachNhanVat": [{"id": "galois"}]},
+            thong_tin_hoi={"tenChuong": "Hồi 2", "boiCanhChinh": "pho_co_chau_au", "thoiTietChinh": "nang_dep"},
+            canh_hien_co=[],
+            so_tu_hien_tai=100,
+        )
+        self.assertNotIn("CHỐNG LẶP GIỮA CÁC HỒI", p_trong)
+
+    def test_v36_rms_bo_qua_fixture_gia_va_srt_giu_nam_goc(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        from scripts.pipeline.chuanbi_dai import _la_tep_audio_giai_ma_duoc, tao_noi_dung_srt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gia = root / "canh_007.mp3"
+            gia.write_bytes(b"FAKE_MP3_canh_007")
+            id3 = root / "id3.mp3"
+            id3.write_bytes(b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 20)
+            sync = root / "sync.mp3"
+            sync.write_bytes(b"\xff\xfb\x90\x64" + b"\x00" * 20)
+            self.assertFalse(_la_tep_audio_giai_ma_duoc(gia))
+            self.assertTrue(_la_tep_audio_giai_ma_duoc(id3))
+            self.assertTrue(_la_tep_audio_giai_ma_duoc(sync))
+            self.assertFalse(_la_tep_audio_giai_ma_duoc(root / "khong_ton_tai.mp3"))
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(trich_xuat_bien_do_rms(gia, fps=30), [])
+            log = buf.getvalue()
+            self.assertIn("[RMS][BO QUA] canh_007.mp3", log)
+            self.assertNotIn("MPEG audio frames", log)
+
+        # .srt giu nguyen so nam & dau tieng Viet (chuan hoa doc nam chi danh cho TTS)
+        cau = "Năm 1832, Évariste Galois viết vội lá thư cuối cùng."
+        srt = tao_noi_dung_srt(
+            {"chuong": [{"canh": [{"id": "c1", "tuFrame": 0, "denFrame": 150, "loiThoai": cau, "phuDe": [cau]}]}]},
+            fps=30,
+        )
+        self.assertIn("1832", srt)
+        self.assertIn("Évariste", srt)
+        self.assertNotIn("một nghìn tám trăm", srt)
+        self.assertIn("một nghìn tám trăm ba mươi hai", chuan_hoa_doc_toan(cau).lower())
 
 
 def main() -> int:

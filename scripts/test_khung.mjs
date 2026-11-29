@@ -40,7 +40,14 @@ export {
   chuanHoaKhungHinhLienMach,
   kiemTraKhungHinhLienMach,
 } from './src/canh/dieu_phoi_canh.ts';
-export { chiaDongBongBong, tinhThongSoHopTen } from './src/nhanvat/ten_nhan_vat.ts';
+export {
+  SAFE_PADDING_NGANG_PX,
+  SAFE_X_MAX_DOITHOAI,
+  SAFE_X_MIN_DOITHOAI,
+  chiaDongBongBong,
+  tinhThongSoHopTen,
+  tinhViTriAnToanDoiThoai,
+} from './src/nhanvat/ten_nhan_vat.ts';
 export {
   easeInBack,
   easeInOutCubic,
@@ -60,11 +67,13 @@ export {
   tinhLipSyncDuPhong,
 } from './src/nhanvat/lip_sync.ts';
 export {
+  DANH_SACH_CAM_XUC_GIONG,
   DANH_SACH_CO_RAU,
   DANH_SACH_DO_TUOI,
   DANH_SACH_GOC_QUAY,
   DANH_SACH_KIEU_BONG_BONG,
   DANH_SACH_KIEU_PHAN_UNG_CAM,
+  DANH_SACH_KIEU_PHAT_NGON,
   DANH_SACH_KIEU_TOC,
   DANH_SACH_LOAI_ANH_SANG,
   DANH_SACH_LOAI_BOI_CANH,
@@ -84,6 +93,9 @@ export {
 export {
   TOA_DO_BAN_DO_MAC_DINH,
   VUNG_END_SCREEN_YOUTUBE,
+  chonChuDeMinhHoaBaoChi,
+  chuanHoaChuInHoaTiengViet,
+  lamSachChuDeEndScreen,
   tinhBienDoiBaoChiCo,
   tinhTrangThaiHanhTrinh,
   tinhTrangThaiPhanUngCam,
@@ -113,6 +125,7 @@ export {
   tinhLopKhongKhiNenAI,
 } from './src/boicanh/nen_ai_logic.ts';
 export {
+  chuanHoaBoiCanhTheoNguCanh,
   coAnGiuongBenhNen,
   coAnNoiNenPhongSinh,
   coHienNoiTrongPhongSinh,
@@ -120,6 +133,7 @@ export {
   layKhungCuaSoChoBoiCanh,
   layVatTheMacDinhChoBoiCanh,
   locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
   locVatTheHopLeTheoBoiCanh,
   tinhBuomBay,
   tinhGocQuaLac,
@@ -127,13 +141,17 @@ export {
 } from './src/boicanh/moi_truong_logic.ts';
 export {
   tinhBienDoiCamera,
+  tinhCoCanhTheoNhip,
+  tinhLoXoPunchIn6Frame,
   xacDinhNguoiDangNoiTaiFrame,
 } from './src/vfx/dao_dien_camera.ts';
 export {
   giaiBieuCamTheoMoc,
   giaiTrangThaiNhanVatTrongCanh,
   khuTrungLapNhanVatTrongCanh,
+  laMascotDanChuyen,
   tinhHuongNhinTuongTac,
+  xacDinhKieuPhatNgon,
 } from './src/nhanvat/dien_xuat.ts';
 export {
   chiaNhomNhanVatChiaDoi,
@@ -174,8 +192,12 @@ const {
   locMocThoiGianHopLe,
   chuanHoaKhungHinhLienMach,
   kiemTraKhungHinhLienMach,
+  SAFE_PADDING_NGANG_PX,
+  SAFE_X_MAX_DOITHOAI,
+  SAFE_X_MIN_DOITHOAI,
   chiaDongBongBong,
   tinhThongSoHopTen,
+  tinhViTriAnToanDoiThoai,
   easeInBack,
   easeInOutCubic,
   easeOutBack,
@@ -189,11 +211,13 @@ const {
   chonKhauHinhTuBienDo,
   tinhLipSyncChoFrame,
   tinhLipSyncDuPhong,
+  DANH_SACH_CAM_XUC_GIONG,
   DANH_SACH_CO_RAU,
   DANH_SACH_DO_TUOI,
   DANH_SACH_GOC_QUAY,
   DANH_SACH_KIEU_BONG_BONG,
   DANH_SACH_KIEU_PHAN_UNG_CAM,
+  DANH_SACH_KIEU_PHAT_NGON,
   DANH_SACH_KIEU_TOC,
   DANH_SACH_LOAI_ANH_SANG,
   DANH_SACH_LOAI_BOI_CANH,
@@ -211,6 +235,9 @@ const {
   DANH_SACH_TU_THE,
   TOA_DO_BAN_DO_MAC_DINH,
   VUNG_END_SCREEN_YOUTUBE,
+  chonChuDeMinhHoaBaoChi,
+  chuanHoaChuInHoaTiengViet,
+  lamSachChuDeEndScreen,
   tinhBienDoiBaoChiCo,
   tinhTrangThaiHanhTrinh,
   tinhTrangThaiPhanUngCam,
@@ -230,6 +257,7 @@ const {
   tinhTiLeTamKhung,
   tinhKenBurnsNenAI,
   tinhLopKhongKhiNenAI,
+  chuanHoaBoiCanhTheoNguCanh,
   coAnGiuongBenhNen,
   coAnNoiNenPhongSinh,
   coHienNoiTrongPhongSinh,
@@ -237,16 +265,21 @@ const {
   layKhungCuaSoChoBoiCanh,
   layVatTheMacDinhChoBoiCanh,
   locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
   locVatTheHopLeTheoBoiCanh,
   tinhBuomBay,
   tinhGocQuaLac,
   tinhViTriTaxiCo,
   tinhBienDoiCamera,
+  tinhCoCanhTheoNhip,
+  tinhLoXoPunchIn6Frame,
   xacDinhNguoiDangNoiTaiFrame,
   giaiBieuCamTheoMoc,
   giaiTrangThaiNhanVatTrongCanh,
   khuTrungLapNhanVatTrongCanh,
+  laMascotDanChuyen,
   tinhHuongNhinTuongTac,
+  xacDinhKieuPhatNgon,
   chiaNhomNhanVatChiaDoi,
   tinhTrangThaiCauHoiTuongTac,
   tinhDauNhanVatY,
@@ -1946,6 +1979,172 @@ if (!srcThumbV35.includes('anhBoiCanh') || !srcThumbV35.includes('staticFile('))
 }
 console.log(
   '[OK] v3.5 Ke Chuyen Dien Anh: 4 nhac nen da cam xuc, 3 canh moi (BanDo/BaoChi/PhanUngCam), Mascot kenh, End-Screen 2 khung & Thumbnail anh AI pass 100%.',
+);
+
+// 5k. Kiem dinh nang cap v3.6: khoa nhep mieng dan_chuyen vs doi_thoai, 4 co canh + punch-in 6f + shot_reverse_shot, safe padding >=14%, phong_giam_co, bao co co dau, loc coc ca phe & End-Screen Story Math
+if (
+  !DANH_SACH_LOAI_BOI_CANH.includes('phong_giam_co') ||
+  DANH_SACH_LOAI_BOI_CANH.length < 23 ||
+  !DANH_SACH_GOC_QUAY.includes('shot_reverse_shot') ||
+  DANH_SACH_KIEU_PHAT_NGON.length !== 2 ||
+  DANH_SACH_CAM_XUC_GIONG.length !== 7
+) {
+  baoLoi('kieu_dai.ts thieu enum v3.6 (phong_giam_co / shot_reverse_shot / kieuPhatNgon / camXucGiong)');
+}
+if (!srcBoiCanh.includes("case 'phong_giam_co'")) {
+  baoLoi('BoiCanhHoatHinh.tsx thieu nhanh switch cho phong_giam_co');
+}
+
+// 1. Khoa cung dangNoi=false cho nhan vat lich su khi kieuPhatNgon='dan_chuyen', chi cho Mascot Pi nhep mieng
+const nvGaloisDanChuyen = [
+  { id: 'galois', x: 640, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'tram_tu', dangNoi: true, bongBongThoai: 'Khong duoc hien!' },
+  { id: 'poisson', x: 1280, y: 810, huong: 'trai', hanhDong: 'dung_tho', bieuCam: 'can_loi_mat_do', dangNoi: true },
+];
+const kqDanChuyenLichSu = giaiTrangThaiNhanVatTrongCanh(
+  { nhanVat: nvGaloisDanChuyen, kieuPhatNgon: 'dan_chuyen', boCuc: 'ke_chuyen' },
+  30,
+  120,
+);
+if (
+  kqDanChuyenLichSu.some((n) => n.dangNoi === true || n.bongBongThoai !== undefined) ||
+  xacDinhKieuPhatNgon({ boCuc: 'ke_chuyen' }) !== 'dan_chuyen'
+) {
+  baoLoi(`v3.6 dan_chuyen phai khoa cung dangNoi=false cho nhan vat lich su (nhan: ${JSON.stringify(kqDanChuyenLichSu)})`);
+}
+const kqDanChuyenMascot = giaiTrangThaiNhanVatTrongCanh(
+  {
+    nhanVat: [
+      { id: ID_MASCOT_KENH, x: 520, y: 810, huong: 'phai', hanhDong: 'chi_tro_giai_thich', bieuCam: 'vui_tuoi', dangNoi: true },
+      { id: 'galois', x: 1240, y: 810, huong: 'trai', hanhDong: 'dung_tho', bieuCam: 'tram_tu', dangNoi: true },
+    ],
+    kieuPhatNgon: 'dan_chuyen',
+  },
+  25,
+  120,
+);
+if (
+  !laMascotDanChuyen(ID_MASCOT_KENH) ||
+  kqDanChuyenMascot[0].dangNoi !== true ||
+  kqDanChuyenMascot[1].dangNoi !== false
+) {
+  baoLoi('v3.6 dan_chuyen phai cho phep Mascot Giao Su Pi nhep mieng va van khoa nhan vat lich su');
+}
+const kqDoiThoaiKhoa = giaiTrangThaiNhanVatTrongCanh(
+  {
+    nhanVat: nvGaloisDanChuyen,
+    kieuPhatNgon: 'doi_thoai',
+    nguoiDangNoi: 'poisson',
+    boCuc: 'doi_thoai',
+  },
+  30,
+  120,
+);
+if (kqDoiThoaiKhoa[0].dangNoi !== false || kqDoiThoaiKhoa[1].dangNoi !== true) {
+  baoLoi('v3.6 doi_thoai chi cho phep duy nhat nhan vat id === nguoiDangNoi nhep mieng');
+}
+
+// 2. 4 co canh dien anh (toan_canh 1.0->1.06, trung_canh 1.35, can_mat 1.75-1.95 + punch-in 6 frame spring, shot_reverse_shot 1.42) & doi co canh moi 3-5s
+const camToan0 = tinhBienDoiCamera(0, 120, undefined, nvMauDoiThoai, { gocQuay: 'toan_canh' });
+const camToanEnd = tinhBienDoiCamera(120, 120, undefined, nvMauDoiThoai, { gocQuay: 'toan_canh' });
+const camTrung = tinhBienDoiCamera(30, 120, undefined, nvMauDoiThoai, { gocQuay: 'trung_canh' });
+const camCanMatV36 = tinhBienDoiCamera(18, 120, undefined, nvMauDoiThoai, { gocQuay: 'can_mat' }, undefined, undefined, { punchSpring: 1 });
+const camSrsA = tinhBienDoiCamera(30, 120, undefined, nvMauDoiThoai, { gocQuay: 'shot_reverse_shot' }, luotThoaiMau);
+const camSrsB = tinhBienDoiCamera(90, 120, undefined, nvMauDoiThoai, { gocQuay: 'shot_reverse_shot' }, luotThoaiMau);
+if (
+  camToan0.zoom < 1.0 ||
+  camToanEnd.zoom < 1.05 ||
+  camToanEnd.zoom > 1.07 ||
+  Math.abs(camTrung.zoom - 1.35) > 0.04 ||
+  camCanMatV36.zoom < 1.75 ||
+  camCanMatV36.zoom > 1.96 ||
+  Math.abs(camSrsA.zoom - 1.42) > 0.04 ||
+  Math.abs(camSrsB.zoom - 1.42) > 0.04 ||
+  !(camSrsA.panX > 0 && camSrsB.panX < 0)
+) {
+  baoLoi(
+    `v3.6 4 co canh dien anh chua dat nguong (toan=${camToan0.zoom}->${camToanEnd.zoom}, trung=${camTrung.zoom}, can_mat=${camCanMatV36.zoom}, srsA=${JSON.stringify(camSrsA)}, srsB=${JSON.stringify(camSrsB)})`,
+  );
+}
+if (
+  !(tinhLoXoPunchIn6Frame(0) < tinhLoXoPunchIn6Frame(3) && tinhLoXoPunchIn6Frame(6) >= 0.99) ||
+  !srcMayQuay.includes('spring(')
+) {
+  baoLoi('v3.6 punch-in 6 frame bang spring() chua dung');
+}
+const nhipCanh = new Set([
+  tinhCoCanhTheoNhip(10, 360).gocQuay,
+  tinhCoCanhTheoNhip(130, 360).gocQuay,
+  tinhCoCanhTheoNhip(250, 360).gocQuay,
+]);
+if (nhipCanh.size < 2) {
+  baoLoi(`tinhCoCanhTheoNhip phai thay doi co canh linh hoat moi 3-5s (nhan: ${[...nhipCanh].join(',')})`);
+}
+
+// 3. Safe padding >= 14% trong CanhDoiThoai cho ten dai (Evariste Galois, Joseph Fourier, Simeon Denis Poisson)
+if (SAFE_PADDING_NGANG_PX < Math.round(1920 * 0.14) || SAFE_X_MIN_DOITHOAI < 268 || SAFE_X_MAX_DOITHOAI > 1652) {
+  baoLoi(`Safe padding ngang phai >= 14% (269px), nhan ${SAFE_PADDING_NGANG_PX}px`);
+}
+const banDoGalois = {
+  galois: { id: 'galois', ten: 'Évariste Galois', mauThan: '#1A1A1A', mauChuDao: '#2563EB' },
+  fourier: { id: 'fourier', ten: 'Joseph Fourier', mauThan: '#1A1A1A', mauChuDao: '#059669' },
+  poisson: { id: 'poisson', ten: 'Siméon Denis Poisson', mauThan: '#1A1A1A', mauChuDao: '#EA580C' },
+};
+const dsAnToan = tinhViTriAnToanDoiThoai(
+  [
+    { id: 'galois', x: 95, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'poisson', x: 1840, y: 810, huong: 'trai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+  ],
+  banDoGalois,
+  1.28,
+);
+for (const nvAt of dsAnToan) {
+  const hopTen = tinhThongSoHopTen(banDoGalois[nvAt.id].ten);
+  const nuaHop = (hopTen.width / 2) * 1.28;
+  if (nvAt.x - nuaHop < SAFE_PADDING_NGANG_PX - 1 || nvAt.x + nuaHop > 1920 - SAFE_PADDING_NGANG_PX + 1) {
+    baoLoi(`Nameplate "${banDoGalois[nvAt.id].ten}" van cham vung cat mep (x=${nvAt.x}, nuaHop=${nuaHop.toFixed(1)})`);
+  }
+}
+
+// 4. Boi canh phong_giam_co, chan den Hy Lap cho Phap TK19, loc ly_ca_phe, bao co tieng Viet co dau & End-Screen Story Math
+if (
+  chuanHoaBoiCanhTheoNguCanh('bo_bien_hy_lap', 'Galois bị giam tại nhà tù Sainte-Pélagie ở Paris') !== 'phong_giam_co' ||
+  chuanHoaBoiCanhTheoNguCanh('bo_bien_hy_lap', 'Tại Paris thế kỷ 19, Évariste Galois tranh luận với Siméon Denis Poisson') !== 'pho_co_chau_au'
+) {
+  baoLoi('chuanHoaBoiCanhTheoNguCanh chua anh xa nha tu -> phong_giam_co hoac chan den Hy Lap cho Phap TK19');
+}
+const canhNemPhan = {
+  boCuc: 'hai_huoc',
+  loiThoai: 'Galois bực mình ném phấn vào giám khảo giữa cuộc tranh luận!',
+  daoCu: [{ loai: 'tach_tra_nong', x: 800, y: 700 }, { loai: 'bang_den', x: 1200, y: 500 }],
+};
+const nvSauLoc = locVatCamTayHopLy(
+  { id: 'galois', x: 700, y: 810, huong: 'phai', hanhDong: 'ho_het_sung_suong', bieuCam: 'tuc_gian', vatCamTay: 'ly_ca_phe' },
+  canhNemPhan,
+);
+const dcSauLoc = locDaoCuKhongTrungLap(canhNemPhan.daoCu, [nvSauLoc], canhNemPhan);
+if (nvSauLoc.vatCamTay === 'ly_ca_phe' || dcSauLoc.some((d) => d.loai === 'tach_tra_nong')) {
+  baoLoi(`v3.6 phai loai bo ly_ca_phe/tach_tra_nong o canh nem phan/tranh luan (nv=${nvSauLoc.vatCamTay}, dc=${JSON.stringify(dcSauLoc)})`);
+}
+const tieuDeBaoCoDau = chuanHoaChuInHoaTiengViet('Nhà tù Sainte-Pélagie: Évariste Galois gây chấn động!');
+if (
+  tieuDeBaoCoDau !== 'NHÀ TÙ SAINTE-PÉLAGIE: ÉVARISTE GALOIS GÂY CHẤN ĐỘNG!' ||
+  chonChuDeMinhHoaBaoChi({ boiCanh: 'phong_giam_co', loiThoai: 'Trong ngục Sainte-Pélagie' }) !== 'nha_tu' ||
+  chonChuDeMinhHoaBaoChi({ boiCanh: 'giang_duong_dai_hoc', loiThoai: 'Kỳ thi vào École Polytechnique' }) !== 'hoc_vien'
+) {
+  baoLoi(`CanhBaoChiCo v3.6 chua giu dau tieng Viet hoac chon chu de minh hoa dung (tieuDe=${tieuDeBaoCoDau})`);
+}
+const srcBaoChiV36 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhBaoChiCo.tsx'), 'utf8');
+if (!srcBaoChiV36.includes('MinhHoaBaoChiTheoBoiCanh') || !srcBaoChiV36.includes('chuanHoaChuInHoaTiengViet')) {
+  baoLoi('CanhBaoChiCo.tsx phai dung MinhHoaBaoChiTheoBoiCanh va chuanHoaChuInHoaTiengViet');
+}
+if (
+  lamSachChuDeEndScreen('Số máy 1729 — Ramanujan', 'Cuộc đời Évariste Galois', 'STORY MATH • TẬP TIẾP THEO') !== 'STORY MATH • TẬP TIẾP THEO' ||
+  lamSachChuDeEndScreen('Tập về Georg Cantor', 'Cuộc đời Évariste Galois', 'STORY MATH • DANH SÁCH PHÁT') !== 'STORY MATH • DANH SÁCH PHÁT'
+) {
+  baoLoi('lamSachChuDeEndScreen chua go bo chu cung "So may 1729" / Ramanujan / Cantor khoi End-Screen');
+}
+console.log(
+  '[OK] v3.6 Nang Cap Chat Luong: khoa nhep mieng dan_chuyen/doi_thoai, 4 co canh + punch-in 6f spring + shot_reverse_shot, safe padding >=14%, phong_giam_co, bao co co dau + tranh boi canh, loc ly_ca_phe & End-Screen Story Math pass 100%.',
 );
 
 // 6. Quet quy tac cam blur va Math.random() trong src/

@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from 'react';
-import { useCurrentFrame, useVideoConfig } from 'remotion';
+import { spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type {
   AnhSangMoiTruong,
   CauHinhCamera,
@@ -69,8 +69,16 @@ export const MayQuayDong: React.FC<MayQuayDongProps> = ({
   children,
 }) => {
   const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, fps } = useVideoConfig();
   const tong = Math.max(1, thoiLuongCanh ?? durationInFrames);
+
+  // Hieu ung punch-in nhanh 6 frame bang Remotion spring() cho goc quay can_mat (v3.6)
+  const punchSpring6f = spring({
+    frame,
+    fps: Math.max(1, fps),
+    durationInFrames: 6,
+    config: { damping: 14, stiffness: 320, mass: 0.55 },
+  });
 
   const bienDoi = tinhBienDoiCamera(
     frame,
@@ -80,6 +88,7 @@ export const MayQuayDong: React.FC<MayQuayDongProps> = ({
     mayQuay,
     luotThoai,
     daoCu,
+    { fps, punchSpring: punchSpring6f },
   );
 
   return (

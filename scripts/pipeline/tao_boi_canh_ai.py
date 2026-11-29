@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any, Callable
 
@@ -61,11 +62,23 @@ IMAGEN_PREDICT_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict"
 )
 
+GEMINI_IMAGE_MODELS_LIST_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+
+# Thu tu uu tien theo bang deprecations Gemini API (cap nhat 11/2026):
+# - imagen-3.0-generate-002 (tat 10/11/2025), imagen-4.0-* (tat 17/08/2026),
+#   gemini-2.0-flash-exp-image-generation / *-image-preview deu da ngung -> tra HTTP 404.
+# - gemini-2.5-flash-image con chay den 15/03/2027 nen chi giu lam du phong cuoi.
+# Co the doi ma khong sua code qua bien GEMINI_IMAGE_MODELS (.env / GitHub Secrets / Variables).
 MAC_DINH_IMAGE_MODELS: tuple[str, ...] = (
+    "gemini-nano-banana-2.1",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-lite-image",
+    "gemini-3-pro-image",
     "gemini-2.5-flash-image",
-    "imagen-3.0-generate-002",
-    "gemini-2.0-flash-exp-image-generation",
 )
+
+# Gioi han so model tu phat hien them (ngoai danh sach cau hinh) khi do GET /v1beta/models
+SO_MODEL_TU_PHAT_HIEN_TOI_DA = 3
 
 LOAI_ANH_SANG_HOP_LE: tuple[str, ...] = (
     "nang_am",
@@ -172,6 +185,12 @@ MO_TA_BOI_CANH_EN: dict[str, str] = {
         "Traditional historic South Asian village courtyard with warm sandstone pillars, terracotta "
         "tiled roofs, lush banyan and palm trees, clay water jars near walls, and open swept earth ground"
     ),
+    "phong_giam_co": (
+        "19th-century European stone prison cell interior (Sainte-Pelagie style), weathered grey "
+        "stone walls, high barred iron window casting cool slanted moonlight, simple wooden writing "
+        "desk with manuscript sheets and dim candle to one side, heavy iron cell door in background, "
+        "and open flat stone floor"
+    ),
 }
 
 MO_TA_THOI_TIET_EN: dict[str, str] = {
@@ -256,6 +275,7 @@ _BOI_CANH_NOI_THAT_NEN: frozenset[str] = frozenset(
         "phong_tro_bep_lua",
         "nha_co_phong_sinh",
         "phong_thi_nghiem_co",
+        "phong_giam_co",
     }
 )
 
@@ -285,6 +305,126 @@ def lay_cau_hinh_anh_ai(
         else []
     )
     return keys, models or list(MAC_DINH_IMAGE_MODELS)
+
+
+def _la_model_tao_anh(ten: str, methods: list[str]) -> bool:
+    """Model tao anh hop le: ten chua image/imagen/nano-banana va ho tro generateContent hoac predict."""
+    thap = ten.lower()
+    if not any(tu in thap for tu in ("image", "imagen", "nano-banana")):
+        return False
+    if any(tu in thap for tu in ("embedding", "veo", "tts", "audio")):
+        return False
+    return "generateContent" in methods or "predict" in methods
+
+
+def do_model_anh_kha_dung(
+    models_cau_hinh: list[str] | tuple[str, ...],
+    api_keys: list[str],
+    http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
+    timeout_giay: int = 20,
+    so_tu_phat_hien_toi_da: int = SO_MODEL_TU_PHAT_HIEN_TOI_DA,
+) -> tuple[list[str], dict[str, Any]]:
+    """
+    Kiem tra nhanh model tao anh kha dung bang 1 lan GET /v1beta/models (co phan trang).
+    - Giu nguyen THU TU cua danh sach cau hinh (GEMINI_IMAGE_MODELS), loai bo model khong con tren API
+      (vi du da bi tat -> se tra HTTP 404), roi bo sung toi da `so_tu_phat_hien_toi_da` model tao anh
+      moi do API liet ke ma chua co trong cau hinh.
+    - Neu khong do duoc (mat mang, key loi, phan hoi rong) -> tra ve nguyen danh sach cau hinh.
+    Tra ve (danh_sach_models_se_dung, thong_tin_do).
+    """
+    cau_hinh: list[str] = []
+    for m in models_cau_hinh:
+        ten = _chuan_hoa_ten_model(m)
+        if ten and ten not in cau_hinh:
+            cau_hinh.append(ten)
+    thong_tin: dict[str, Any] = {
+        "daDo": False,
+        "modelsCauHinh": list(cau_hinh),
+        "modelsBiLoai": [],
+        "modelsTuPhatHien": [],
+        "modelsAnhTrenApi": [],
+        "loi": "",
+    }
+    if not api_keys:
+        thong_tin["loi"] = "missing_api_key"
+        return cau_hinh, thong_tin
+
+    goi_get = http_get_caller or GeminiClient._goi_http_get_mac_dinh
+    ten_anh_tren_api: list[str] = []
+    loi_cuoi = ""
+    for key in api_keys:
+        ten_tim_thay: list[str] = []
+        page_token = ""
+        thanh_cong = False
+        for _ in range(10):  # toi da 10 trang x 1000 model
+            tham_so = {"key": key, "pageSize": "1000"}
+            if page_token:
+                tham_so["pageToken"] = page_token
+            url = f"{GEMINI_IMAGE_MODELS_LIST_URL}?{urllib.parse.urlencode(tham_so)}"
+            try:
+                status, body = goi_get(url, timeout_giay)
+            except Exception as err:  # khong bao gio crash pipeline
+                status, body = 503, f"ClientError: {err}"
+            if status != 200:
+                loi_cuoi = f"HTTP {status}: {str(body)[:160]}"
+                break
+            try:
+                du_lieu = json.loads(body)
+            except (json.JSONDecodeError, ValueError):
+                loi_cuoi = "Phan hoi models.list khong phai JSON"
+                break
+            for item in (du_lieu.get("models") if isinstance(du_lieu, dict) else None) or []:
+                if not isinstance(item, dict):
+                    continue
+                ten = _chuan_hoa_ten_model(str(item.get("name") or ""))
+                methods = [str(x) for x in (item.get("supportedGenerationMethods") or [])]
+                if ten and _la_model_tao_anh(ten, methods) and ten not in ten_tim_thay:
+                    ten_tim_thay.append(ten)
+            thanh_cong = True
+            page_token = str(du_lieu.get("nextPageToken") or "") if isinstance(du_lieu, dict) else ""
+            if not page_token:
+                break
+        if thanh_cong and ten_tim_thay:
+            ten_anh_tren_api = ten_tim_thay
+            break
+
+    if not ten_anh_tren_api:
+        thong_tin["loi"] = loi_cuoi or "models.list khong liet ke model tao anh nao"
+        print(
+            f"[BoiCanhAI][KIEM TRA MODEL] Khong do duoc danh sach model anh ({thong_tin['loi']}) "
+            f"-> giu nguyen cau hinh: {', '.join(cau_hinh)}"
+        )
+        return cau_hinh, thong_tin
+
+    tap_api = set(ten_anh_tren_api)
+    giu_lai = [m for m in cau_hinh if m in tap_api]
+    bi_loai = [m for m in cau_hinh if m not in tap_api]
+
+    def _uu_tien_tu_phat_hien(ten: str) -> tuple[int, int, str]:
+        thap = ten.lower()
+        # Uu tien ban on dinh (khong preview/exp), roi den ho Gemini truoc Imagen
+        la_thu_nghiem = 1 if ("preview" in thap or "exp" in thap) else 0
+        la_imagen = 1 if "imagen" in thap else 0
+        return (la_thu_nghiem, la_imagen, ten)
+
+    moi = sorted((m for m in ten_anh_tren_api if m not in cau_hinh), key=_uu_tien_tu_phat_hien)
+    tu_phat_hien = moi[: max(0, int(so_tu_phat_hien_toi_da))]
+    ket_qua = giu_lai + tu_phat_hien or cau_hinh
+
+    thong_tin.update(
+        {
+            "daDo": True,
+            "modelsBiLoai": bi_loai,
+            "modelsTuPhatHien": tu_phat_hien,
+            "modelsAnhTrenApi": ten_anh_tren_api,
+        }
+    )
+    print(
+        f"[BoiCanhAI][KIEM TRA MODEL] API liet ke {len(ten_anh_tren_api)} model anh | "
+        f"dung: {', '.join(ket_qua)} | bo qua (khong co tren API): {', '.join(bi_loai) or 'khong'} | "
+        f"tu phat hien them: {', '.join(tu_phat_hien) or 'khong'}"
+    )
+    return ket_qua, thong_tin
 
 
 def _lam_sach_ma_file(chuoi: str) -> str:
@@ -618,6 +758,8 @@ class TrinhTaoBoiCanhAI:
         che_do_offline: bool = False,
         http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
+        http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
+        kiem_tra_model: bool | None = None,
     ) -> None:
         env_keys, env_models = lay_cau_hinh_anh_ai(
             duong_dan_env=duong_dan_env,
@@ -643,13 +785,57 @@ class TrinhTaoBoiCanhAI:
         self._sleep = sleep_fn or time.sleep
         self._models_khong_kha_dung: set[str] = set()
         self._het_sach_quota = False
+        self.models_da_goi: list[str] = []
+        self.nhat_ky_loi: list[str] = []
+        self._http_get_caller = http_get_caller
+        # Kiem tra nhanh model kha dung (GET /v1beta/models) chi khi goi mang that:
+        # mac dinh BAT khi dung HTTP caller that hoac co truyen http_get_caller (test mock),
+        # TAT khi test truyen http_caller gia ma khong co http_get_caller (khong cham mang).
+        # Co the tat bang bien moi truong GEMINI_IMAGE_KIEM_TRA_MODEL=0.
+        if kiem_tra_model is None:
+            env_tat = str(os.environ.get("GEMINI_IMAGE_KIEM_TRA_MODEL", "1")).strip().lower() in (
+                "0", "false", "no", "khong", "off",
+            )
+            kiem_tra_model = (not env_tat) and (http_caller is None or http_get_caller is not None)
+        self._can_kiem_tra_model = bool(kiem_tra_model)
+        self.thong_tin_kiem_tra_model: dict[str, Any] = {"daDo": False}
+        self._models_khong_ho_tro_image_config: set[str] = set()
+
+    def kiem_tra_nhanh_models(self) -> list[str]:
+        """Do 1 lan / phien danh sach model anh kha dung, sap lai self.image_models (khong crash)."""
+        if not self._can_kiem_tra_model:
+            return list(self.image_models)
+        self._can_kiem_tra_model = False
+        if self.che_do_offline or not self.api_keys:
+            return list(self.image_models)
+        models_moi, thong_tin = do_model_anh_kha_dung(
+            self.image_models,
+            self.api_keys,
+            http_get_caller=self._http_get_caller,
+            timeout_giay=min(30, self.timeout_giay),
+        )
+        self.thong_tin_kiem_tra_model = thong_tin
+        if models_moi:
+            for bi_loai in thong_tin.get("modelsBiLoai") or []:
+                self._ghi_nhan_loi(f"SKIP (model_not_listed): '{bi_loai}' khong con tren Gemini API (models.list).")
+            self.image_models = models_moi
+        return list(self.image_models)
+
+    def _ghi_nhan_model_da_goi(self, model: str) -> None:
+        if model and model not in self.models_da_goi:
+            self.models_da_goi.append(model)
+
+    def _ghi_nhan_loi(self, thong_bao: str) -> None:
+        sach = str(thong_bao or "").strip()
+        if sach and sach not in self.nhat_ky_loi:
+            self.nhat_ky_loi.append(sach)
 
     def _xoay_key(self) -> None:
         if self.api_keys:
             self._chi_so_key = (self._chi_so_key + 1) % len(self.api_keys)
 
     @staticmethod
-    def _dung_yeu_cau(model: str, prompt: str) -> tuple[str, dict[str, Any]]:
+    def _dung_yeu_cau(model: str, prompt: str, co_image_config: bool = True) -> tuple[str, dict[str, Any]]:
         if _la_model_imagen(model):
             url = IMAGEN_PREDICT_ENDPOINT_TEMPLATE.format(model=model)
             payload = {
@@ -668,6 +854,8 @@ class TrinhTaoBoiCanhAI:
                 "responseModalities": ["TEXT", "IMAGE"],
             },
         }
+        if co_image_config:
+            payload["generationConfig"]["imageConfig"] = {"aspectRatio": "16:9"}
         return url, payload
 
     def goi_tao_anh_tho(self, prompt: str) -> tuple[bytes | None, str | None, str | None]:
@@ -676,11 +864,25 @@ class TrinhTaoBoiCanhAI:
         Tra ve (raw_bytes, model_thanh_cong, thong_bao_loi). Khong bao gio nem ngoai le crash pipeline.
         """
         if self.che_do_offline:
-            return None, None, "Che do offline/mock: bo qua goi API tao anh."
+            ly_do = "SKIP (che_do_offline=True): dang chay che do offline/mock, bo qua goi API tao anh."
+            self._ghi_nhan_loi(ly_do)
+            return None, None, ly_do
         if not self.api_keys:
-            return None, None, "Chua cau hinh GEMINI_API_KEYS/GEMINI_API_KEY."
+            ly_do = (
+                "SKIP (missing_api_key): chua cau hinh GEMINI_API_KEYS/GEMINI_API_KEY "
+                f"(models={', '.join(self.image_models)})."
+            )
+            self._ghi_nhan_loi(ly_do)
+            return None, None, ly_do
         if self._het_sach_quota:
-            return None, None, "Toan bo key va model tao anh da het quota trong phien nay."
+            ly_do = (
+                "SKIP (quota_exhausted): toan bo key va model tao anh da het quota HTTP 429 "
+                f"trong phien nay (models={', '.join(self.image_models)})."
+            )
+            self._ghi_nhan_loi(ly_do)
+            return None, None, ly_do
+
+        self.kiem_tra_nhanh_models()
 
         so_key = len(self.api_keys)
         tong_luot_moi_model = so_key * self.so_vong_toi_da
@@ -690,7 +892,10 @@ class TrinhTaoBoiCanhAI:
         for model in self.image_models:
             if model in self._models_khong_kha_dung:
                 continue
-            url, payload = self._dung_yeu_cau(model, prompt)
+            self._ghi_nhan_model_da_goi(model)
+            url, payload = self._dung_yeu_cau(
+                model, prompt, co_image_config=model not in self._models_khong_ho_tro_image_config
+            )
             keys_bi_429: set[int] = set()
 
             for luot in range(tong_luot_moi_model):
@@ -704,25 +909,44 @@ class TrinhTaoBoiCanhAI:
                 if status == 200:
                     anh_bytes = _trich_anh_tu_phan_hoi(body)
                     if anh_bytes:
+                        print(f"[BoiCanhAI][OK] Model '{model}' tra ve HTTP 200 (key #{self._chi_so_key + 1} {key_an}).")
                         return anh_bytes, model, None
                     loi_cuoi = (
                         f"HTTP 200 nhung khong tim thay du lieu anh tu model '{model}' "
                         f"(key #{self._chi_so_key + 1} {key_an})."
                     )
+                    print(f"[BoiCanhAI][FAIL] {loi_cuoi}")
+                    self._ghi_nhan_loi(loi_cuoi)
                     co_loi_quota_toan_cuc = False
                     break
 
                 loi_cuoi = (
-                    f"HTTP {status} (model {model}, key #{self._chi_so_key + 1} {key_an}): "
+                    f"HTTP {status} (model={model}, key #{self._chi_so_key + 1} {key_an}): "
                     f"{body[:220]}"
                 )
+                self._ghi_nhan_loi(loi_cuoi)
+
+                if (
+                    status == 400
+                    and model not in self._models_khong_ho_tro_image_config
+                    and not _la_model_imagen(model)
+                    and any(tu in body for tu in ("imageConfig", "image_config", "aspectRatio", "aspect_ratio"))
+                ):
+                    # Model khong nhan imageConfig.aspectRatio -> goi lai 1 lan khong kem imageConfig
+                    self._models_khong_ho_tro_image_config.add(model)
+                    url, payload = self._dung_yeu_cau(model, prompt, co_image_config=False)
+                    print(f"[BoiCanhAI][RETRY] Model '{model}' khong ho tro imageConfig -> goi lai khong kem aspectRatio.")
+                    continue
 
                 if _la_loi_model_khong_hop_le(status, body) or status in (400, 403):
                     # Model khong ho tro tao anh / sai ten / khong co quyen -> bo qua model nay ngay
                     if status in (404, 400):
                         self._models_khong_kha_dung.add(model)
                     co_loi_quota_toan_cuc = False
-                    print(f"[BoiCanhAI] Model '{model}' khong kha dung (HTTP {status}), chuyen model tiep theo...")
+                    print(
+                        f"[BoiCanhAI][FAIL] Model '{model}' tra ve HTTP {status} "
+                        f"(key #{self._chi_so_key + 1} {key_an}) -> chuyen model tiep theo | chi_tiet={body[:160]}"
+                    )
                     break
 
                 if _la_loi_quota_hoac_tam_thoi(status, body):
@@ -732,8 +956,8 @@ class TrinhTaoBoiCanhAI:
 
                     if len(keys_bi_429) >= so_key:
                         print(
-                            f"[BoiCanhAI] Model '{model}' het quota (429) tren tat ca {so_key} key, "
-                            "chuyen model du phong..."
+                            f"[BoiCanhAI][FAIL] Model '{model}' het quota HTTP {status} tren tat ca {so_key} key "
+                            "-> chuyen model du phong..."
                         )
                         break
 
@@ -744,18 +968,19 @@ class TrinhTaoBoiCanhAI:
                         else 0.35
                     )
                     print(
-                        f"[BoiCanhAI] Loi tam thoi/quota ({status}) o '{model}', "
-                        f"xoay key #{self._chi_so_key + 1}/{so_key}, cho {cho:.1f}s..."
+                        f"[BoiCanhAI][RETRY] Model '{model}' gap HTTP {status} "
+                        f"-> xoay sang key #{self._chi_so_key + 1}/{so_key}, cho {cho:.1f}s..."
                     )
                     self._sleep(cho)
                     continue
 
+                print(f"[BoiCanhAI][FAIL] {loi_cuoi}")
                 co_loi_quota_toan_cuc = False
                 break
 
         if co_loi_quota_toan_cuc and loi_cuoi:
             self._het_sach_quota = True
-        return None, None, loi_cuoi or "Khong co model tao anh kha dung."
+        return None, None, loi_cuoi or f"Khong co model tao anh kha dung (models={', '.join(self.image_models)})."
 
     def tao_mot_boi_canh(
         self,
@@ -1190,6 +1415,7 @@ def sinh_boi_canh_cho_tap(
     image_models: list[str] | tuple[str, ...] | None = None,
     http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
     sleep_fn: Callable[[float], None] | None = None,
+    http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Sinh toi da 14-20 boi canh doc ban cho ca tap, luu public/boi_canh/<slug>/<ma>.jpg,
@@ -1224,6 +1450,7 @@ def sinh_boi_canh_cho_tap(
         che_do_offline=che_do_offline,
         http_caller=http_caller,
         sleep_fn=sleep_fn,
+        http_get_caller=http_get_caller,
     )
 
     ket_qua_theo_ma: dict[str, dict[str, Any]] = {}
@@ -1234,8 +1461,22 @@ def sinh_boi_canh_cho_tap(
 
     print(
         f"[BoiCanhAI] Tap '{slug}': lap ke hoach {len(ke_hoach)} boi canh doc ban "
-        f"(cho {len(canh_to_ma)} canh, offline={che_do_offline})."
+        f"(cho {len(canh_to_ma)} canh) | models={trinh.image_models} | "
+        f"so_api_key={len(trinh.api_keys)} | offline={che_do_offline}."
     )
+    if che_do_offline:
+        print(
+            "[BoiCanhAI][SKIP] Bo qua goi API sinh anh nen AI vi che_do_offline=True "
+            "(fallback sang 23 boi canh SVG noi bo)."
+        )
+    elif not trinh.api_keys:
+        print(
+            "[BoiCanhAI][SKIP] Bo qua goi API sinh anh nen AI vi KHONG tim thay GEMINI_API_KEYS/GEMINI_API_KEY "
+            f"(models da cau hinh: {', '.join(trinh.image_models)})."
+        )
+
+    models_thanh_cong: set[str] = set()
+    ly_do_fallback_map: list[str] = []
 
     for idx, muc in enumerate(ke_hoach, start=1):
         ma = muc["maBoiCanh"]
@@ -1259,8 +1500,12 @@ def sinh_boi_canh_cho_tap(
 
         if kq["nguon"] == "cache":
             so_hit_cache += 1
+            if kq.get("model"):
+                models_thanh_cong.add(str(kq["model"]))
         elif kq["nguon"] == "ai":
             so_sinh_moi += 1
+            if kq.get("model"):
+                models_thanh_cong.add(str(kq["model"]))
             cache_moi[ma] = {
                 "hashMoTa": kq["hashMoTa"],
                 "duongDanAnh": kq["duongDanAnh"],
@@ -1276,6 +1521,11 @@ def sinh_boi_canh_cho_tap(
             )
         else:
             so_fallback += 1
+            ly_do = str(kq.get("loi") or "Khong ro nguyen nhan").strip()
+            if ly_do and ly_do not in ly_do_fallback_map:
+                ly_do_fallback_map.append(ly_do)
+            if so_fallback <= 5:
+                print(f"[BoiCanhAI][FALLBACK] ma='{ma}' ({muc['boiCanh']}) -> SVG | ly_do={ly_do}")
 
         if idx % 5 == 0 or idx == len(ke_hoach):
             print(
@@ -1312,19 +1562,50 @@ def sinh_boi_canh_cho_tap(
                     boi_canh=str(canh.get("boiCanh") or ""),
                 )
 
+    so_anh_ai_thanh_cong = so_sinh_moi + so_hit_cache
+    models_da_goi = list(trinh.models_da_goi)
+    ly_do_tong_hop = list(dict.fromkeys([*ly_do_fallback_map, *trinh.nhat_ky_loi]))
+
+    tong_bo = len(ke_hoach)
+    ti_le_anh_ai = round(100.0 * so_anh_ai_thanh_cong / tong_bo, 1) if tong_bo else 0.0
+    ti_le_fallback = round(100.0 * so_fallback / tong_bo, 1) if tong_bo else 0.0
+    print(
+        f"[BoiCanhAI][TONG KET] Tap '{slug}': anh AI thanh cong {so_anh_ai_thanh_cong}/{tong_bo} bo "
+        f"(AI moi={so_sinh_moi}, cache={so_hit_cache}, fallback_svg={so_fallback}) | "
+        f"ti le AI: {ti_le_anh_ai:.1f}% | ti le fallback SVG: {ti_le_fallback:.1f}% | "
+        f"canh co anh AI: {so_canh_co_anh}/{len(canh_to_ma)} canh | "
+        f"models da goi: {', '.join(models_da_goi) if models_da_goi else 'khong_goi_api'} | "
+        f"models thanh cong: {', '.join(sorted(models_thanh_cong)) if models_thanh_cong else 'khong'}"
+    )
+    if so_fallback > 0 and ly_do_tong_hop:
+        print(
+            f"[BoiCanhAI][TONG KET LOI] {len(ly_do_tong_hop)} ly do skip/fail: "
+            + " || ".join(ly_do_tong_hop[:4])
+        )
+
     thong_ke = {
         "trangThai": "hoan_tat",
         "tongBoiCanhDocBan": len(ke_hoach),
+        "soAnhAiThanhCong": so_anh_ai_thanh_cong,
         "soSinhMoi": so_sinh_moi,
         "soDungCache": so_hit_cache,
         "soFallbackSvg": so_fallback,
+        "tiLeAnhAi": ti_le_anh_ai,
+        "tiLeFallbackSvg": ti_le_fallback,
+        "kiemTraModel": copy.deepcopy(trinh.thong_tin_kiem_tra_model),
         "soCanhCoAnhAi": so_canh_co_anh,
         "tongCanh": len(canh_to_ma),
+        "modelsDaCauHinh": list(trinh.image_models),
+        "modelsDaGoi": models_da_goi,
+        "modelsThanhCong": sorted(models_thanh_cong),
+        "lyDoBoQuaHoacLoi": ly_do_tong_hop,
         "danhSachBoiCanh": [
             {
                 "maBoiCanh": m["maBoiCanh"],
                 "duongDanAnh": ket_qua_theo_ma[m["maBoiCanh"]]["duongDanAnh"],
                 "nguon": ket_qua_theo_ma[m["maBoiCanh"]]["nguon"],
+                "model": ket_qua_theo_ma[m["maBoiCanh"]].get("model"),
+                "loi": ket_qua_theo_ma[m["maBoiCanh"]].get("loi"),
                 "loaiKhungHinh": m["loaiKhungHinh"],
                 "soCanhDung": m["soCanhDung"],
                 "anhSangMoiTruong": ket_qua_theo_ma[m["maBoiCanh"]]["anhSangMoiTruong"],
@@ -1339,7 +1620,12 @@ def tao_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Sinh boi canh minh hoa 2D phong cach truyen tranh chau Au & phan tich anh sang Pillow."
     )
-    parser.add_argument("--slug", required=True, help="Slug tap phim trong du_lieu/<slug>/.")
+    parser.add_argument("--slug", default="", help="Slug tap phim trong du_lieu/<slug>/ (bat buoc tru khi --kiem-tra-model).")
+    parser.add_argument(
+        "--kiem-tra-model",
+        action="store_true",
+        help="Chi kiem tra nhanh model tao anh kha dung (GET /v1beta/models) theo GEMINI_IMAGE_MODELS roi thoat.",
+    )
     parser.add_argument("--input", default="", help="Duong dan file JSON dau vao (mac dinh du_lieu/<slug>/du_lieu_render.json).")
     parser.add_argument("--output", default="", help="Duong dan file JSON dau ra (mac dinh ghi de file dau vao).")
     parser.add_argument("--toi-da", type=int, default=SO_LUONG_BOI_CANH_TOI_DA_MAC_DINH, help="So boi canh doc ban toi da (mac dinh 20).")
@@ -1353,7 +1639,19 @@ def tao_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = tao_parser().parse_args(argv)
+    if args.kiem_tra_model:
+        keys, models = lay_cau_hinh_anh_ai()
+        print(f"[BoiCanhAI][KIEM TRA MODEL] Cau hinh GEMINI_IMAGE_MODELS: {', '.join(models)} | so_api_key={len(keys)}")
+        if not keys:
+            print("[BoiCanhAI][KIEM TRA MODEL] Chua co GEMINI_API_KEYS/GEMINI_API_KEY -> khong the do.")
+            return 0
+        models_dung, thong_tin = do_model_anh_kha_dung(models, keys)
+        print(json.dumps({"modelsSeDung": models_dung, **thong_tin}, ensure_ascii=False, indent=2))
+        return 0
     slug = args.slug.strip()
+    if not slug:
+        print("[LOI] Thieu --slug (hoac dung --kiem-tra-model).")
+        return 2
     file_in = Path(args.input) if args.input.strip() else (GOC_DU_AN / "du_lieu" / slug / "du_lieu_render.json")
     if not file_in.exists():
         print(f"[LOI] Khong tim thay file dau vao: {file_in}")

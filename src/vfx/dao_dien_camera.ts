@@ -44,6 +44,61 @@ const TAM_X = KHUNG_RONG / 2;
 const TAM_Y = KHUNG_CAO / 2;
 const THOI_LUONG_CHUYEN_FOCUS = 16;
 const NGUONG_RMS_NOI = 0.075;
+const NHIP_DOI_CO_CANH_FRAMES = 110; // ~3.67 giay (trong khoang 3-5 giay)
+const THOI_LUONG_PUNCH_IN_FRAMES = 6;
+
+export type TuyChonTinhCamera = {
+  fps?: number;
+  /** Gia tri spring() 6 frame truyen tu Remotion MayQuayDong (fallback springTatDinh o Node) */
+  punchSpring?: number;
+  /** Tat/bat dao co canh dong moi 3-5s cho canh dai (mac dinh true) */
+  batNhipCoCanhDong?: boolean;
+};
+
+/**
+ * Tinh co canh dong thay doi moi 3-5 giay (90-150 frame) cho canh dai khong khoa camera (v3.6):
+ * Luan phien linh hoat giua toan_canh (1.0->1.06) -> trung_canh (1.35) -> can_mat (1.75-1.95).
+ */
+export function tinhCoCanhTheoNhip(
+  frame: number,
+  thoiLuongCanh: number,
+  nhipFrames = NHIP_DOI_CO_CANH_FRAMES,
+): {
+  gocQuay: 'toan_canh' | 'trung_canh' | 'can_mat';
+  frameTrongNhip: number;
+  chiSoNhip: number;
+} {
+  const nhipAnToan = kepGiaTri(Math.round(nhipFrames), 90, 150);
+  const f = Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0));
+  const chiSoNhip = Math.floor(f / nhipAnToan);
+  const frameTrongNhip = f - chiSoNhip * nhipAnToan;
+  const chuoi: readonly ('toan_canh' | 'trung_canh' | 'can_mat')[] =
+    thoiLuongCanh >= nhipAnToan * 2
+      ? ['toan_canh', 'trung_canh', 'can_mat', 'trung_canh']
+      : ['toan_canh', 'trung_canh'];
+  return {
+    gocQuay: chuoi[chiSoNhip % chuoi.length],
+    frameTrongNhip,
+    chiSoNhip,
+  };
+}
+
+/** Tinh punch-in nhanh 6 frame bang spring tat dinh (dong bo voi Remotion spring()) */
+export function tinhLoXoPunchIn6Frame(
+  frameCucBo: number,
+  punchSpring?: number,
+): number {
+  if (typeof punchSpring === 'number' && Number.isFinite(punchSpring)) {
+    return kepGiaTri(punchSpring, 0, 1.08);
+  }
+  const f = Math.max(0, Number.isFinite(frameCucBo) ? frameCucBo : 0);
+  if (f >= THOI_LUONG_PUNCH_IN_FRAMES) {
+    return 1;
+  }
+  // Lo xo nhanh dat dinh trong 6 frame (dong bo voi Remotion spring durationInFrames=6)
+  const sp = springTatDinh(f * 3.0, 14, 340);
+  return kepGiaTri(sp, 0, 1.06);
+}
 
 /** Tinh vi tri thuc cua nhan vat tai frame (ho tro diChuyenDenX tat dinh) */
 export function tinhViTriNhanVatTaiFrame(
@@ -186,7 +241,7 @@ export function xacDinhNguoiDangNoiTaiFrame(
   return null;
 }
 
-/** Tinh goc quay co so (truoc khi ap dung tuDongFocusNguoiNoi) cho du 8 kieu gocQuay v2.0 */
+/** Tinh goc quay co so (truoc khi ap dung tuDongFocusNguoiNoi) cho du 13 kieu gocQuay (v3.6) */
 function tinhGocQuayCoSo(
   gocQuay: GocQuayCamera,
   f: number,
@@ -194,6 +249,7 @@ function tinhGocQuayCoSo(
   mayQuay: CauHinhMayQuay,
   nhanVat?: readonly NhanVatTrongCanh[],
   daoCu?: readonly DaoCuTrongCanh[],
+  punchSpring?: number,
 ): { zoom: number; panX: number; panY: number; rot: number } {
   const tienDo = kepGiaTri(f / tong, 0, 1);
   const vaoMuot = easeInOutCubic(kepGiaTri(f / 18, 0, 1));
@@ -208,14 +264,15 @@ function tinhGocQuayCoSo(
     for (const nv of dsNv) {
       const p = tinhViTriNhanVatTaiFrame(nv, f, tong);
       sx += p.x;
-      sy += p.y - 135;
+      sy += p.y - 148;
     }
     return { x: sx / dsNv.length, y: sy / dsNv.length };
   };
 
   switch (gocQuay) {
     case 'toan_canh': {
-      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 1.03, 1.0, 1.25);
+      // v3.6: scale 1.0 -> 1.06 muot ma (neu doPhong=1 thi giu khoa 1.0x cho bang Toan/End-Screen)
+      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 1.06, 1.0, 1.25);
       const zoom = noiSuy(1, zoomDich, easeInOutSine(tienDo));
       const tam = coDiem ?? { x: TAM_X, y: TAM_Y };
       const { panX, panY } = tinhPanAnToan(tam.x, tam.y, zoom, 0.5);
@@ -223,29 +280,43 @@ function tinhGocQuayCoSo(
     }
 
     case 'trung_canh': {
-      const zoomGoc = kepGiaTri(mayQuay.doPhong ?? 1.2, 1.05, 1.6);
-      const zoom = noiSuy(1.04, zoomGoc, vaoMuot) + easeInOutSine(tienDo) * 0.03;
+      // v3.6: scale 1.35 bam nua than tren nhan vat (ke chuyen, giang bai)
+      const zoomGoc = kepGiaTri(mayQuay.doPhong ?? 1.35, 1.12, 1.6);
+      const zoom = noiSuy(1.08, zoomGoc, vaoMuot) + easeInOutSine(tienDo) * 0.025;
       const tam = timTamNhanVat();
-      const { panX, panY } = tinhPanAnToan(tam.x, tam.y, zoom, 0.85);
+      const { panX, panY } = tinhPanAnToan(tam.x, tam.y, zoom, 0.9);
       return { zoom, panX, panY, rot: 0 };
     }
 
     case 'can_mat': {
-      const zoomGoc = kepGiaTri(mayQuay.doPhong ?? 1.58, 1.25, 2.0);
-      const loXo = kepGiaTri(springTatDinh(f, 14, 170), 0, 1.08);
-      const zoom = noiSuy(1.06, zoomGoc, loXo);
+      // v3.6: scale 1.75 - 1.95 khoa muot vao mat nhan vat + punch-in nhanh 6 frame bang spring()
+      const zoomGoc = kepGiaTri(mayQuay.doPhong ?? 1.85, 1.75, 1.95);
+      const loXo = tinhLoXoPunchIn6Frame(f, punchSpring);
+      const zoom = kepGiaTri(noiSuy(1.24, zoomGoc, loXo), 1.24, 1.98);
       let tam = coDiem;
       if (!tam) {
         const nvChinh = dsNv.find((nv) => nv.dangNoi) ?? dsNv[0];
         if (nvChinh) {
           const p = tinhViTriNhanVatTaiFrame(nvChinh, f, tong);
-          tam = { x: p.x, y: p.y - 165 };
+          tam = { x: p.x, y: uocLuongToaDoMatY(nvChinh) };
         } else {
           tam = { x: TAM_X, y: TAM_Y - 60 };
         }
       }
-      const { panX, panY } = tinhPanAnToan(tam.x, tam.y, zoom, 0.95);
+      const { panX, panY } = tinhPanAnToan(tam.x, tam.y, zoom, 0.96);
       return { zoom, panX, panY, rot: 0 };
+    }
+
+    case 'shot_reverse_shot': {
+      // v3.6: scale 1.42 day camera sang trai (bam A) khi A noi, cat muot sang phai (bam B) khi B dap loi
+      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 1.42, 1.32, 1.56);
+      const nvChinh = dsNv.find((nv) => nv.dangNoi) ?? dsNv[0];
+      if (!nvChinh) {
+        return { zoom: zoomDich, panX: 0, panY: 0, rot: 0 };
+      }
+      const pos = tinhViTriNhanVatTaiFrame(nvChinh, f, tong);
+      const { panX, panY } = tinhPanAnToan(pos.x, pos.y - 148, zoomDich, 0.92);
+      return { zoom: zoomDich, panX, panY, rot: 0 };
     }
 
     case 'focus_trai': {
@@ -426,14 +497,35 @@ export function tinhBienDoiCamera(
   mayQuay?: CauHinhMayQuay,
   luotThoai?: readonly LuotThoai[],
   daoCu?: readonly DaoCuTrongCanh[],
+  tuyChon?: TuyChonTinhCamera,
 ): KetQuaBienDoiCamera {
   const f = Number.isFinite(frame) ? frame : 0;
   const tong = Math.max(1, Number.isFinite(thoiLuongCanh) ? thoiLuongCanh : 60);
+  const batNhipDong = tuyChon?.batNhipCoCanhDong !== false;
 
-  // Che do dao dien v2.0 khi co khai bao mayQuay
+  // Che do dao dien v2.0 / v3.6 khi co khai bao mayQuay
   if (mayQuay) {
-    const gocQuay: GocQuayCamera = mayQuay.gocQuay ?? 'toan_canh';
+    let gocQuay: GocQuayCamera = mayQuay.gocQuay ?? 'toan_canh';
+    let fCoSo = f;
+    let punchSpringDung = tuyChon?.punchSpring;
     const nguoiDangNoi = xacDinhNguoiDangNoiTaiFrame(f, nhanVat, luotThoai);
+
+    // Tu dong thay doi co canh moi 3-5 giay cho canh toan_canh dai (> 135 frame) khong bi khoa doPhong=1
+    const laToanCanhKhongKhoa =
+      gocQuay === 'toan_canh' &&
+      mayQuay.doPhong === undefined &&
+      !mayQuay.tuDongFocusNguoiNoi &&
+      batNhipDong &&
+      tong > 135 &&
+      Boolean(nhanVat && nhanVat.length > 0);
+    if (laToanCanhKhongKhoa) {
+      const nhip = tinhCoCanhTheoNhip(f, tong);
+      gocQuay = nhip.gocQuay;
+      fCoSo = nhip.frameTrongNhip;
+      if (nhip.chiSoNhip > 0) {
+        punchSpringDung = undefined;
+      }
+    }
 
     if (gocQuay === 'chia_doi_man_hinh') {
       return {
@@ -447,11 +539,71 @@ export function tinhBienDoiCamera(
       };
     }
 
-    const coSo = tinhGocQuayCoSo(gocQuay, f, tong, mayQuay, nhanVat, daoCu);
+    const coSo = tinhGocQuayCoSo(
+      gocQuay,
+      fCoSo,
+      tong,
+      mayQuay,
+      nhanVat,
+      daoCu,
+      punchSpringDung,
+    );
     let { zoom, panX, panY, rot } = coSo;
     const hienTiaTocDo = gocQuay === 'can_mat_kich_tinh';
 
-    // Che do Shot-Reverse-Shot (dao_goc_can_mat): tu dong dao can mat (1.85x-2.1x) theo dung luotThoai[]
+    // Che do Shot-Reverse-Shot (v3.6: scale 1.42 bam sat A ben trai <-> cat muot sang B ben phai)
+    if (gocQuay === 'shot_reverse_shot' && nhanVat && nhanVat.length > 0) {
+      const zoomSrs = kepGiaTri(mayQuay.doPhong ?? 1.42, 1.32, 1.56);
+      const tinhShotSrs = (nvId: string | null) => {
+        const nv = (nvId ? nhanVat.find((it) => it.id === nvId) : null) ?? nhanVat[0];
+        const pos = tinhViTriNhanVatTaiFrame(nv, f, tong);
+        const { panX: px, panY: py } = tinhPanAnToan(
+          pos.x,
+          pos.y - 148,
+          zoomSrs,
+          0.92,
+        );
+        return { zoom: zoomSrs, panX: px, panY: py };
+      };
+
+      if (luotThoai && luotThoai.length > 0) {
+        const dsSapXep = [...luotThoai].sort((a, b) => a.batDauFrame - b.batDauFrame);
+        const idxCur = dsSapXep.findIndex((lt) => f >= lt.batDauFrame && f < lt.ketThucFrame);
+        if (idxCur >= 0) {
+          const cur = dsSapXep[idxCur];
+          const prev = idxCur > 0 ? dsSapXep[idxCur - 1] : null;
+          const dich = tinhShotSrs(cur.nhanVatId);
+          // Cat muot trong 8 frame tu nhan vat A sang nhan vat B
+          if (prev && prev.nhanVatId !== cur.nhanVatId && f - cur.batDauFrame < 8) {
+            const truoc = tinhShotSrs(prev.nhanVatId);
+            const tCut = easeInOutCubic(kepGiaTri((f - cur.batDauFrame) / 8, 0, 1));
+            zoom = noiSuy(truoc.zoom, dich.zoom, tCut);
+            panX = noiSuy(truoc.panX, dich.panX, tCut);
+            panY = noiSuy(truoc.panY, dich.panY, tCut);
+          } else {
+            const vaoDau = easeInOutCubic(kepGiaTri(f / 10, 0, 1));
+            zoom = idxCur === 0 && f < 10 ? noiSuy(1.12, dich.zoom, vaoDau) : dich.zoom;
+            panX = dich.panX;
+            panY = dich.panY;
+          }
+        } else {
+          const ganNhat =
+            dsSapXep.find((lt) => lt.batDauFrame >= f) ?? dsSapXep[dsSapXep.length - 1];
+          const dich = tinhShotSrs(ganNhat.nhanVatId);
+          zoom = dich.zoom;
+          panX = dich.panX;
+          panY = dich.panY;
+        }
+      } else if (nguoiDangNoi) {
+        const dich = tinhShotSrs(nguoiDangNoi);
+        const vaoDau = easeInOutCubic(kepGiaTri(f / 12, 0, 1));
+        zoom = noiSuy(1.1, dich.zoom, vaoDau);
+        panX = noiSuy(0, dich.panX, vaoDau);
+        panY = noiSuy(0, dich.panY, vaoDau);
+      }
+    }
+
+    // Che do Shot-Reverse-Shot can mat (dao_goc_can_mat): tu dong dao can mat (1.85x-2.1x) theo dung luotThoai[]
     if (gocQuay === 'dao_goc_can_mat' && nhanVat && nhanVat.length > 0) {
       const zoomShot = kepGiaTri(mayQuay.doPhong ?? 1.94, 1.85, 2.1);
       const tinhShotChoNv = (nvId: string | null) => {
@@ -507,6 +659,7 @@ export function tinhBienDoiCamera(
     // Tu dong lia & zoom nhe (1.2x - 1.45x) sang nhan vat dang noi / co bien do RMS, tra may muot khi doi nguoi
     if (
       gocQuay !== 'dao_goc_can_mat' &&
+      gocQuay !== 'shot_reverse_shot' &&
       gocQuay !== 'can_mat_trai' &&
       gocQuay !== 'can_mat_phai' &&
       gocQuay !== 'can_mat_kich_tinh' &&

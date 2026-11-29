@@ -79,7 +79,8 @@ export type LoaiBoiCanh =
   | 'san_truong_co_dien'
   | 'phong_thi_nghiem_co'
   | 'khong_gian_vu_tru_toan'
-  | 'lang_que_an_do_a_dong';
+  | 'lang_que_an_do_a_dong'
+  | 'phong_giam_co';
 
 /** 10 loai sinh vat & do vat moi truong song dong tat dinh (v2.0 Buoc 3) */
 export type LoaiVatTheXungQuanh =
@@ -150,7 +151,8 @@ export type GocQuayCamera =
   | 'can_mat_trai'
   | 'can_mat_phai'
   | 'can_mat_kich_tinh'
-  | 'dao_goc_can_mat';
+  | 'dao_goc_can_mat'
+  | 'shot_reverse_shot';
 
 /** 4 kieu bong bong chat hoat hinh truyen tranh (v3.0) */
 export type KieuBongBongChat = 'thuong' | 'quat_thao' | 'suy_nghi' | 'ca_khia';
@@ -267,6 +269,22 @@ export type HuongNhanVat = 'trai' | 'phai';
 /** Vai noi tuy chon de phan giong Edge TTS (tuong thich nguoc khi khong khai bao) */
 export type VaiNoi = 'nguoi_dan' | 'nhan_vat' | 'binh_luan_hai';
 
+/** Phan tach ro 2 loai phat ngon trong canh (v3.6): dan_chuyen (mac dinh) | doi_thoai */
+export type KieuPhatNgon = 'dan_chuyen' | 'doi_thoai';
+
+/** Cam xuc giong doc TTS cho prosody rate/pitch (v3.6) */
+export type CamXucGiongDoc =
+  | 'hook'
+  | 'hai_huoc'
+  | 'kich_tinh'
+  | 'bi_an'
+  | 'tram_lang'
+  | 'giai_thich'
+  | 'binh_thuong';
+
+/** Gioi tinh nhan vat de phan giong doi thoai chuan (v3.6, mac dinh 'nam') */
+export type GioiTinhNhanVat = 'nam' | 'nu';
+
 export type BangMau = {
   nenChinh: string;
   nenPhu: string;
@@ -338,6 +356,8 @@ export type ThongTinNhanVat = {
   coRau?: LoaiCoRau;
   /** Mau ao chinh tuy chinh (v3.0, tuy chon - fallback mauChuDao) */
   mauAo?: string;
+  /** Gioi tinh nhan vat de chon giong TTS doi thoai chuan xac (v3.6, mac dinh 'nam') */
+  gioiTinh?: GioiTinhNhanVat;
 };
 
 export type CauHinhCamera = {
@@ -651,6 +671,12 @@ export type Canh = {
   loiThoai: string;
   /** Nhan vai noi tuy chon cho TTS da giong (nguoi_dan | nhan_vat | binh_luan_hai) */
   vaiNoi?: VaiNoi;
+  /** Phan tach ro 2 loai phat ngon (v3.6): 'dan_chuyen' (mac dinh) | 'doi_thoai' */
+  kieuPhatNgon?: KieuPhatNgon;
+  /** ID nhan vat dang noi truc tiep khi kieuPhatNgon='doi_thoai' (v3.6) */
+  nguoiDangNoi?: string;
+  /** Cam xuc dieu bien prosody Edge TTS rate/pitch theo tung canh (v3.6) */
+  camXucGiong?: CamXucGiongDoc;
   /** Khoang nghi dau canh tuy chon (giay) de dong bo nhip punchline/phu de */
   nghiDauGiay?: number;
   phuDe?: string[];
@@ -778,6 +804,7 @@ export const DANH_SACH_LOAI_BOI_CANH: readonly LoaiBoiCanh[] = [
   'phong_thi_nghiem_co',
   'khong_gian_vu_tru_toan',
   'lang_que_an_do_a_dong',
+  'phong_giam_co',
 ] as const;
 
 export const DANH_SACH_LOAI_VAT_THE_XUNG_QUANH: readonly LoaiVatTheXungQuanh[] = [
@@ -839,6 +866,7 @@ export const DANH_SACH_GOC_QUAY: readonly GocQuayCamera[] = [
   'can_mat_phai',
   'can_mat_kich_tinh',
   'dao_goc_can_mat',
+  'shot_reverse_shot',
 ] as const;
 
 export const DANH_SACH_KIEU_BONG_BONG: readonly KieuBongBongChat[] = [
@@ -961,6 +989,21 @@ export const DANH_SACH_VAI_NOI: readonly VaiNoi[] = [
   'nguoi_dan',
   'nhan_vat',
   'binh_luan_hai',
+] as const;
+
+export const DANH_SACH_KIEU_PHAT_NGON: readonly KieuPhatNgon[] = [
+  'dan_chuyen',
+  'doi_thoai',
+] as const;
+
+export const DANH_SACH_CAM_XUC_GIONG: readonly CamXucGiongDoc[] = [
+  'hook',
+  'hai_huoc',
+  'kich_tinh',
+  'bi_an',
+  'tram_lang',
+  'giai_thich',
+  'binh_thuong',
 ] as const;
 
 export const DANH_SACH_TRANG_PHUC: readonly LoaiTrangPhuc[] = [

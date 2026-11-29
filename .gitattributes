@@ -1,0 +1,19 @@
+# Khoa xuong dong LF cho toan bo tep van ban (ke ca khi core.autocrlf=true tren Windows)
+* text=auto eol=lf
+
+# Tep nhi phan: khong chuyen doi xuong dong
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.zip binary

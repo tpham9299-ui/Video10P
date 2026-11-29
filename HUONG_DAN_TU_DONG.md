@@ -18,7 +18,7 @@ Hệ thống `Video10P v3.0` là dây chuyền AI tự chủ khép kín hằng n
    GEMINI_API_KEYS=key_1,key_2,key_3
    GEMINI_MODEL=gemini-flash-latest
    GEMINI_FALLBACK_MODELS=gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest
-   GEMINI_IMAGE_MODELS=gemini-2.5-flash-image,imagen-3.0-generate-002,gemini-2.0-flash-exp-image-generation
+   GEMINI_IMAGE_MODELS=gemini-nano-banana-2.1,gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-3-pro-image,gemini-2.5-flash-image
 
    TTS_VOICE=vi-VN-NamMinhNeural
    TTS_VOICE_NGUOI_DAN=vi-VN-NamMinhNeural
@@ -119,7 +119,7 @@ Vào tab **Actions** → **Tu Dong San Xuat Video Toan Hoc >10 Phut** → **Run 
 | `tat_nhac_nen` | `boolean` | Tắt nhạc nền khi ghép video (vẫn giữ chuẩn hóa thoại `-14 LUFS`). |
 
 ### Thiết lập tối thiểu trên GitHub (chỉ cần 2 bước)
-1. **Secret `GEMINI_API_KEYS`**: vào **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, tên `GEMINI_API_KEYS`, dán các API key Gemini cách nhau bằng dấu phẩy. *(Không bắt buộc cài `YOUTUBE_API_KEY`; có thể thêm biến `GEMINI_IMAGE_MODELS` nếu muốn đổi thứ tự model tạo ảnh.)*
+1. **Secret `GEMINI_API_KEYS`**: vào **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, tên `GEMINI_API_KEYS`, dán các API key Gemini cách nhau bằng dấu phẩy. *(Không bắt buộc cài `YOUTUBE_API_KEY`; có thể thêm Secret hoặc Variable `GEMINI_IMAGE_MODELS` để đổi danh sách/thứ tự model tạo ảnh mà không sửa code. Kiểm tra nhanh model ảnh khả dụng: `python -X utf8 scripts/pipeline/tao_boi_canh_ai.py --kiem-tra-model`.)*
 2. **Quyền ghi nhánh `main`**: vào **Settings** → **Actions** → **General** → **Workflow permissions** → chọn **Read and write permissions** → **Save**.
 3. *(Tùy chọn, để báo kết quả về Apps Script)* Secret `APPS_SCRIPT_WEBHOOK_URL` (URL Web App `/exec`) và `WEBHOOK_SECRET` (chuỗi bí mật Apps Script dùng để xác thực callback). Không bao giờ ghi các giá trị này vào mã nguồn vì repo đang Public.
 

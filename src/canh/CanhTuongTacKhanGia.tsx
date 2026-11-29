@@ -2,7 +2,12 @@ import React from 'react';
 import { useCurrentFrame } from 'remotion';
 import type { BangMau, Canh, ThongTinNhanVat } from '../kieu_dai';
 import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
-import { locDaoCuKhongTrungLap } from '../boicanh/moi_truong_logic';
+import {
+  chuanHoaBoiCanhTheoNguCanh,
+  locDaoCuKhongTrungLap,
+  locVatCamTayHopLy,
+  trichVanBanNguCanhCanh,
+} from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import { giaiTrangThaiNhanVatTrongCanh } from '../nhanvat/dien_xuat';
 import { DaoCu } from '../daocu/DaoCu';
@@ -33,8 +38,12 @@ export const CanhTuongTacKhanGia: React.FC<Props> = ({
     { ...canh, loaiCanh: 'tuong_tac_khan_gia' },
     frame,
     thoiLuong,
+  ).map((nv) => locVatCamTayHopLy(nv, canh));
+  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachGoc, canh);
+  const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
+    canh.boiCanh,
+    trichVanBanNguCanhCanh(canh),
   );
-  const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, canh.nhanVat);
 
   // Dat nhan vat vao vung trai (~22% cua 1920 = 422px) de tach biet hoan toan voi vung cau hoi ben phai (65%)
   const danhSachNhanVat = danhSachGoc.map((nv, idx) => {
@@ -74,7 +83,7 @@ export const CanhTuongTacKhanGia: React.FC<Props> = ({
         hud={lopHud}
       >
         <BoiCanhHoatHinh
-          loai={canh.boiCanh}
+          loai={boiCanhHieuLuc}
           thoiTiet={canh.thoiTiet}
           vatTheXungQuanh={canh.vatTheXungQuanh}
           bienSoXe={canh.bienSoXe}

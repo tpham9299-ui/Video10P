@@ -1,3 +1,4 @@
+import type { Canh } from '../kieu_dai';
 import { easeInOutCubic, easeOutBack, kepGiaTri } from '../xuong/duong_cong';
 
 export type Diem2D = {
@@ -135,3 +136,111 @@ export const VUNG_END_SCREEN_YOUTUBE = {
   khungPhai: { x: 1288, y: 318, width: 544, height: 306 },
   vungMascotGiua: { x: 960, y: 830 },
 } as const;
+
+export type ChuDeMinhHoaBaoChi =
+  | 'nha_tu'
+  | 'hoc_vien'
+  | 'pho_co'
+  | 'hanh_trinh'
+  | 'vu_tru'
+  | 'ban_thao';
+
+/**
+ * Giu nguyen 100% tieng Viet co dau khi chuyen in hoa cho tieu de bao co (v3.6).
+ * Tuyet doi khong dung ham bo dau ASCII.
+ */
+export function chuanHoaChuInHoaTiengViet(vanBan: string): string {
+  return String(vanBan || '')
+    .trim()
+    .normalize('NFC')
+    .toLocaleUpperCase('vi-VN');
+}
+
+/**
+ * Chon chu de tranh minh hoa bao co phu hop boi canh thay vi 1 bieu tuong phong bi cung (v3.6).
+ */
+export function chonChuDeMinhHoaBaoChi(
+  canh: Pick<Canh, 'boiCanh' | 'loiThoai' | 'tieuDeNho' | 'baoChiCo' | 'anhBoiCanh'>,
+): ChuDeMinhHoaBaoChi {
+  const vb = [
+    canh.baoChiCo?.tieuDeBao || '',
+    canh.baoChiCo?.tieuDePhu || '',
+    canh.baoChiCo?.nhanAnhMinhHoa || '',
+    canh.tieuDeNho || '',
+    canh.loiThoai || '',
+    canh.anhBoiCanh || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  if (
+    canh.boiCanh === 'phong_giam_co' ||
+    /(?:nhà\s*tù|ngục|sainte[\s-]*p[eé]lagie|phòng\s*giam|bắt\s*giam|song\s*sắt|tù\s*nhân)/i.test(vb)
+  ) {
+    return 'nha_tu';
+  }
+  if (
+    canh.boiCanh === 'giang_duong_dai_hoc' ||
+    canh.boiCanh === 'lop_hoc_bang_xanh' ||
+    canh.boiCanh === 'giang_duong_hien_dai' ||
+    /(?:polytechnique|louis[\s-]*le[\s-]*grand|giảng\s*đường|học\s*viện|hội\s*đồng|khảo\s*thí|thi\s*trượt|bảng\s*đen|ném\s*phấn)/i.test(
+      vb,
+    )
+  ) {
+    return 'hoc_vien';
+  }
+  if (
+    canh.boiCanh === 'cang_bien_tau_thuy' ||
+    /(?:tàu\s*thủy|cảng\s*biển|hành\s*trình|vượt\s*biển|du\s*học|biển\s*khơi)/i.test(vb)
+  ) {
+    return 'hanh_trinh';
+  }
+  if (
+    canh.boiCanh === 'bau_troi_dem_vu_tru' ||
+    canh.boiCanh === 'khong_gian_vu_tru_toan' ||
+    canh.boiCanh === 'dai_thien_van_phuc_hung' ||
+    /(?:vũ\s*trụ|thiên\s*văn|ngôi\s*sao|hành\s*tinh|kính\s*thiên\s*văn)/i.test(vb)
+  ) {
+    return 'vu_tru';
+  }
+  if (
+    canh.boiCanh === 'pho_co_chau_au' ||
+    canh.boiCanh === 'duong_pho_xe_co' ||
+    canh.boiCanh === 'san_truong_co_dien' ||
+    /(?:paris|cách\s*mạng|đường\s*phố|đấu\s*súng|quảng\s*trường|thành\s*phố)/i.test(vb)
+  ) {
+    return 'pho_co';
+  }
+  return 'ban_thao';
+}
+
+const REGEX_END_SCREEN_RAMANUJAN_CANTOR_1729 =
+  /(?:số\s*máy\s*1729|\b1729\b|ramanujan|cantor)/i;
+
+/**
+ * Xoa bo chu cung "So may 1729" va ten tap Ramanujan/Cantor co dinh khoi End-Screen (v3.6);
+ * thay bang tieu de goi y dong/chung cho kenh Story Math.
+ */
+export function lamSachChuDeEndScreen(
+  vanBan: string | undefined,
+  tieuDeVideo: string,
+  macDinh: string,
+): string {
+  const sach = String(vanBan || '').trim();
+  if (!sach) return macDinh;
+  const tieuDeLow = String(tieuDeVideo || '').toLowerCase();
+  const tapChinhNoiVeRamanujan = tieuDeLow.includes('ramanujan');
+  const tapChinhNoiVeCantor = tieuDeLow.includes('cantor');
+
+  if (REGEX_END_SCREEN_RAMANUJAN_CANTOR_1729.test(sach)) {
+    const chua1729HoacRam = /(?:số\s*máy\s*1729|\b1729\b|ramanujan)/i.test(sach);
+    const chuaCantor = /cantor/i.test(sach);
+    if ((chua1729HoacRam && !tapChinhNoiVeRamanujan) || (chuaCantor && !tapChinhNoiVeCantor)) {
+      return macDinh;
+    }
+    if (/số\s*máy\s*1729/i.test(sach)) {
+      return macDinh;
+    }
+  }
+  return sach;
+}

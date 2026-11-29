@@ -367,6 +367,9 @@ def san_xuat_mot_tap(
         thoi_luong_giay = float(thong_ke_tts.get("tongGiay") or 0.0)
         ket_qua["thoiGianGiay"]["ttsVaRms"] = t_tts_rms
         ket_qua["thoiLuongGiay"] = thoi_luong_giay
+        tk_bg = thong_ke_tts.get("boiCanhAi") if isinstance(thong_ke_tts.get("boiCanhAi"), dict) else {}
+        ti_le_anh_ai = float(tk_bg.get("tiLeAnhAi") or 0.0)
+        ket_qua["tiLeAnhAi"] = ti_le_anh_ai
         ket_qua["fileRender"] = str(file_render)
         print(f"[Thoi gian] 3. Tao TTS + tinh RMS: {t_tts_rms:.2f}s")
 
@@ -393,6 +396,7 @@ def san_xuat_mot_tap(
                     "nhanVatChinh": nhan_vat_chinh,
                     "tomTat1Cau": tom_tat_1_cau,
                     "thoiLuongGiay": thoi_luong_giay,
+                    "tiLeAnhAi": ti_le_anh_ai,
                     "nguonThamKhao": nguon_tk,
                     "danhSachHoi": ds_hoi,
                     "soHoi": len(ds_hoi),
