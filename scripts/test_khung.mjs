@@ -46,7 +46,9 @@ export {
   SAFE_X_MIN_DOITHOAI,
   chiaDongBongBong,
   tinhThongSoHopTen,
+  tinhHopAnToanNhanVat,
   tinhViTriAnToanDoiThoai,
+  tinhVungMatNhanVat,
 } from './src/nhanvat/ten_nhan_vat.ts';
 export {
   easeInBack,
@@ -140,6 +142,7 @@ export {
   tinhViTriTaxiCo,
 } from './src/boicanh/moi_truong_logic.ts';
 export {
+  apKhungAnToanNameplate,
   tinhBienDoiCamera,
   tinhCoCanhTheoNhip,
   tinhLoXoPunchIn6Frame,
@@ -270,6 +273,9 @@ const {
   tinhBuomBay,
   tinhGocQuaLac,
   tinhViTriTaxiCo,
+  apKhungAnToanNameplate,
+  tinhHopAnToanNhanVat,
+  tinhVungMatNhanVat,
   tinhBienDoiCamera,
   tinhCoCanhTheoNhip,
   tinhLoXoPunchIn6Frame,
@@ -925,7 +931,9 @@ if (
   daCan.danhSachCanh[1].tuFrameThuc !== 90 ||
   daCan.danhSachCanh[2].tuFrameThuc !== 180 ||
   daCan.danhSachCanh[3].tuFrameThuc !== 265 ||
-  daCan.tongFrames !== 355
+  // v3.6.1: canh End-Screen cuoi toan tap duoc keo dai toi thieu 450 frame (15s) -> 265 + 450 = 715
+  daCan.danhSachCanh[3].thoiLuongCanh !== 450 ||
+  daCan.tongFrames !== 715
 ) {
   baoLoi('chuanHoaKhungHinhLienMach khong noi tiep lien mach tu frame 0 den frame cuoi');
 }
@@ -2146,6 +2154,110 @@ if (
 console.log(
   '[OK] v3.6 Nang Cap Chat Luong: khoa nhep mieng dan_chuyen/doi_thoai, 4 co canh + punch-in 6f spring + shot_reverse_shot, safe padding >=14%, phong_giam_co, bao co co dau + tranh boi canh, loc ly_ca_phe & End-Screen Story Math pass 100%.',
 );
+
+// 5l. Kiem dinh nang cap v3.6.1 (tong kiem toan thi giac): khung an toan 14% SAU camera, bong bong khong che mat
+// nguoi nghe, bao co nhan chu de nha tu khi du lieu mat dau & canh bao du lieu tieng Viet mat dau
+{
+  const nvSrs = [
+    { id: 'evariste_galois', x: 600, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'simon_poisson', x: 1200, y: 810, huong: 'trai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong', dangNoi: true },
+  ];
+  const banDoSrs = {
+    evariste_galois: { id: 'evariste_galois', ten: 'Évariste Galois' },
+    simon_poisson: { id: 'simon_poisson', ten: 'Siméon Denis Poisson' },
+  };
+  const hop = tinhHopAnToanNhanVat(nvSrs, banDoSrs, 1.28, 0, 120);
+  const luotSrs = [{ nhanVatId: 'simon_poisson', noiDung: 'x', batDauFrame: 0, ketThucFrame: 120 }];
+  for (const gq of ['dao_goc_can_mat', 'shot_reverse_shot', 'focus_trai', 'can_mat_kich_tinh']) {
+    const goc = tinhBienDoiCamera(40, 120, undefined, nvSrs, { gocQuay: gq, tuDongFocusNguoiNoi: true }, luotSrs);
+    const an = apKhungAnToanNameplate(goc, hop);
+    const maxPanX = 960 * Math.max(0, an.zoom - 1) + 0.5;
+    if (Math.abs(an.panX) > maxPanX || an.zoom < 1) {
+      baoLoi(`apKhungAnToanNameplate(${gq}) lo vien den: ${JSON.stringify(an)}`);
+    }
+    for (const h of hop) {
+      const xTrai = 960 + an.panX + (h.trai - 960) * an.zoom;
+      const xPhai = 960 + an.panX + (h.phai - 960) * an.zoom;
+      if (xTrai < 272.5 || xPhai > 1647.5) {
+        baoLoi(`Khung an toan 14% sau camera bi vi pham (${gq}): Nameplate [${xTrai.toFixed(0)}..${xPhai.toFixed(0)}] ngoai [273..1647]`);
+      }
+    }
+  }
+
+  const matSrs = tinhVungMatNhanVat(nvSrs, 1.28);
+  const matGalois = matSrs.find((m) => m.id === 'evariste_galois');
+  const bbPoisson = tinhBoCucBongBongChat({
+    noiDung: 'Cậu phải giải thích rõ từng bước biến đổi đại số này cho tường tận!',
+    kieu: 'quat_thao',
+    nhanVatWorldX: 1200,
+    nhanVatWorldY: 810,
+    tiLeNhanVat: 1.28,
+    dauLocalX: -4,
+    dauLocalY: -150,
+    dir: -1,
+    vungMatCanTranh: matSrs.filter((m) => m.id !== 'simon_poisson'),
+  });
+  const nuaRong = (bbPoisson.width / 2) * 1.28;
+  const nuaCao = (bbPoisson.height / 2) * 1.28;
+  if (
+    matGalois &&
+    Math.abs(bbPoisson.worldX - matGalois.x) < nuaRong + matGalois.r &&
+    Math.abs(bbPoisson.worldY - matGalois.y) < nuaCao + matGalois.r
+  ) {
+    baoLoi(`Bong bong thoai cua nguoi noi van che mat nguoi nghe: ${JSON.stringify(bbPoisson)}`);
+  }
+
+  if (
+    chonChuDeMinhHoaBaoChi({
+      boiCanh: 'quang_truong_hy_lap',
+      loiThoai: 'x',
+      baoChiCo: { tieuDeBao: 'THIEN TAI', nhanAnhMinhHoa: 'Chan dung Galois trong nguc' },
+    }) !== 'nha_tu'
+  ) {
+    baoLoi('chonChuDeMinhHoaBaoChi chua nhan chu de nha_tu khi du lieu mat dau ("trong nguc")');
+  }
+
+  // Canh bao (KHONG lam hong kiem tra): chu tieng Viet mat dau trong bao co / minh hoa Toan cua cac tap da san xuat
+  // Chi gom cac tu BAT BUOC co dau khi viet dung (loai "trong", "dung", "tai"... von hop le khi khong dau)
+  const TU_VIET_KHONG_DAU = /^(va|cua|nguc|cau|truc|truong|nhom|thien|luu|lac|chan|nhung|cac|duoc|khong|nguoi|toan|hoc|doi|xung|nghiem|phuong|trinh)$/i;
+  const canhBaoMatDau = [];
+  for (const entry of fs.readdirSync(path.join(gocDuAn, 'du_lieu'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const tep = path.join(gocDuAn, 'du_lieu', entry.name, 'du_lieu_render.json');
+    if (!fs.existsSync(tep)) continue;
+    let dl;
+    try {
+      dl = JSON.parse(fs.readFileSync(tep, 'utf8'));
+    } catch {
+      continue;
+    }
+    for (const ch of dl.chuong ?? []) {
+      for (const c of ch.canh ?? []) {
+        const ung = [
+          c.baoChiCo?.tieuDeBao,
+          c.baoChiCo?.tieuDePhu,
+          c.baoChiCo?.nhanAnhMinhHoa,
+          c.minhHoaToan?.tieuDe,
+          c.tieuDeNho,
+        ].filter((v) => typeof v === 'string');
+        for (const v of ung) {
+          const tu = v.split(/[^A-Za-zÀ-ỹđĐ]+/).filter(Boolean);
+          const soTuKhongDau = tu.filter((w) => TU_VIET_KHONG_DAU.test(w)).length;
+          if (soTuKhongDau >= 2) {
+            canhBaoMatDau.push(`${entry.name}/${c.id}: "${v}"`);
+          }
+        }
+      }
+    }
+  }
+  if (canhBaoMatDau.length > 0) {
+    console.warn(`[CANH BAO] ${canhBaoMatDau.length} chuoi tieng Viet nghi mat dau trong du lieu tap (nen tai sinh kich ban):`);
+    for (const cb of canhBaoMatDau.slice(0, 12)) {
+      console.warn(`  ~ ${cb}`);
+    }
+  }
+  console.log('[OK] v3.6.1 Tong kiem toan thi giac: khung an toan 14% sau camera, bong bong khong che mat nguoi nghe, bao co nhan chu de nha tu khi mat dau pass 100%.');
+}
 
 // 6. Quet quy tac cam blur va Math.random() trong src/
 const quyTacCam = [

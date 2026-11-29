@@ -11,7 +11,9 @@ import type {
 } from '../kieu_dai';
 import {
   CAMERA_MAC_DINH,
+  apKhungAnToanNameplate,
   tinhBienDoiCamera,
+  type HopAnToanTheGioi,
   type KetQuaBienDoiCamera,
 } from './dao_dien_camera';
 
@@ -54,6 +56,8 @@ type MayQuayDongProps = {
   anhSangMoiTruong?: AnhSangMoiTruong;
   /** Lop HUD (tieu de canh, the chuong, bong bong binh luan, cau hoi...) tach biet 100% ngoai transform zoom/pan */
   hud?: React.ReactNode;
+  /** Hop an toan the gioi (nhan vat + Nameplate) de ap khung an toan 14% sau camera (v3.6.1) */
+  hopAnToan?: readonly HopAnToanTheGioi[];
   children: React.ReactNode;
 };
 
@@ -66,6 +70,7 @@ export const MayQuayDong: React.FC<MayQuayDongProps> = ({
   thoiLuongCanh,
   anhSangMoiTruong,
   hud,
+  hopAnToan,
   children,
 }) => {
   const frame = useCurrentFrame();
@@ -80,7 +85,7 @@ export const MayQuayDong: React.FC<MayQuayDongProps> = ({
     config: { damping: 14, stiffness: 320, mass: 0.55 },
   });
 
-  const bienDoi = tinhBienDoiCamera(
+  const bienDoiGoc = tinhBienDoiCamera(
     frame,
     tong,
     camera,
@@ -90,6 +95,10 @@ export const MayQuayDong: React.FC<MayQuayDongProps> = ({
     daoCu,
     { fps, punchSpring: punchSpring6f },
   );
+  // Khung an toan >= 14% tinh SAU zoom/pan: nhan vat + Nameplate khong bao gio bi day ra mep (v3.6.1)
+  const bienDoi = hopAnToan
+    ? apKhungAnToanNameplate(bienDoiGoc, hopAnToan)
+    : bienDoiGoc;
 
   return (
     <div

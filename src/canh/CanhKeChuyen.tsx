@@ -14,6 +14,7 @@ import { DaoCu } from '../daocu/DaoCu';
 import { MayQuayDong } from '../vfx/MayQuayDong';
 import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
 import { LopCauHoiTuongTac } from './LopCauHoiTuongTac';
+import { tinhHopAnToanNhanVat } from '../nhanvat/ten_nhan_vat';
 
 type Props = {
   canh: Canh;
@@ -59,6 +60,13 @@ export const CanhKeChuyen: React.FC<Props> = ({
         thoiLuongCanh={thoiLuong}
         anhSangMoiTruong={canh.anhSangMoiTruong}
         hud={lopHud}
+        hopAnToan={tinhHopAnToanNhanVat(
+          danhSachNhanVat,
+          banDoNhanVat,
+          1.25,
+          frame,
+          thoiLuong,
+        )}
       >
         <BoiCanhHoatHinh
           loai={boiCanhHieuLuc}

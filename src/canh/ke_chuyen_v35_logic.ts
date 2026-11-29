@@ -175,7 +175,8 @@ export function chonChuDeMinhHoaBaoChi(
 
   if (
     canh.boiCanh === 'phong_giam_co' ||
-    /(?:nhà\s*tù|ngục|sainte[\s-]*p[eé]lagie|phòng\s*giam|bắt\s*giam|song\s*sắt|tù\s*nhân)/i.test(vb)
+    // v3.6.1: nhan ca bien the KHONG dau (du lieu AI cu mat dau: "trong nguc", "nha tu") de tranh minh hoa sai chu de
+    /(?:nhà\s*tù|ngục|sainte[\s-]*p[eé]lagie|phòng\s*giam|bắt\s*giam|song\s*sắt|tù\s*nhân|\bnha\s+tu\b|\bnguc\b|\bphong\s+giam\b|\bbat\s+giam\b|\bsong\s+sat\b)/i.test(vb)
   ) {
     return 'nha_tu';
   }

@@ -3,6 +3,7 @@ import { useCurrentFrame } from 'remotion';
 import type { HieuUngHoatHinhItem, NhanVatTrongCanh } from '../kieu_dai';
 import { bamTatDinh } from './tat_dinh';
 import { tinhToaDoHieuUngAnToan } from './vi_tri_vfx';
+import { useCameraParallax } from './MayQuayDong';
 import {
   easeInOutCubic,
   kepGiaTri,
@@ -49,7 +50,18 @@ const veBongDenNaySo = (delta: number, t: number, frame: number, mau: string) =>
         strokeWidth={3.2}
         strokeLinejoin="round"
       />
-      <path d="M -6 14 L -6 -4 L 0 2 L 6 -4 L 6 14" fill="none" stroke="#D97706" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+      {/* Day toc bong den: 2 chan nghieng chum vao + cuon lo xo 3 vong elip (khong con giong chu "M") */}
+      <path
+        d="M -7 15 L -4.5 3 M 7 15 L 4.5 3"
+        fill="none"
+        stroke="#B45309"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+      />
+      {[-3, 0, 3].map((cx) => (
+        <ellipse key={`cuon-${cx}`} cx={cx} cy={1} rx={1.9} ry={3.4} fill="none" stroke="#EA580C" strokeWidth={1.7} />
+      ))}
+      <circle cx={0} cy={1} r={7} fill="#FDE047" fillOpacity={0.45} />
       <rect x={-11} y={18} width={22} height={11} rx={3} fill="#94A3B8" stroke="#1E293B" strokeWidth={2.4} />
       <line x1={-9} y1={23} x2={9} y2={23} stroke="#475569" strokeWidth={2} />
     </g>
@@ -514,10 +526,27 @@ export const HieuUngHoatHinh: React.FC<HieuUngHoatHinhProps> = ({
   tiLeNhanVat = 1.25,
 }) => {
   const frame = useCurrentFrame();
+  const cam = useCameraParallax();
 
   if (!danhSach || danhSach.length === 0) {
     return null;
   }
+
+  // Kep VFX trong vung an toan MAN HINH sau camera zoom/pan (khong bi cat mep tren/trai/phai) (v3.6.1)
+  const zoomCam = Math.max(1, Number.isFinite(cam.zoom) ? cam.zoom : 1);
+  const panXCam = Number.isFinite(cam.panX) ? cam.panX : 0;
+  const panYCam = Number.isFinite(cam.panY) ? cam.panY : 0;
+  const kepTheoManHinh = (p: { x: number; y: number }, tiLeVfx: number) => {
+    const leNgang = 90 * tiLeVfx * zoomCam;
+    const leTren = 96 * tiLeVfx * zoomCam;
+    const xMinTG = 960 + (leNgang - 960 - panXCam) / zoomCam;
+    const xMaxTG = 960 + (1920 - leNgang - 960 - panXCam) / zoomCam;
+    const yMinTG = 540 + (leTren - 540 - panYCam) / zoomCam;
+    return {
+      x: xMinTG <= xMaxTG ? kepGiaTri(p.x, xMinTG, xMaxTG) : p.x,
+      y: Math.max(p.y, yMinTG),
+    };
+  };
 
   return (
     <g pointerEvents="none">
@@ -530,7 +559,10 @@ export const HieuUngHoatHinh: React.FC<HieuUngHoatHinhProps> = ({
         const t = delta / thoiLuong;
         const tiLe = item.tiLe ?? 1;
         const seed = (idx + 1) * 47;
-        const pos = tinhToaDoHieuUngAnToan(item, nhanVat, tiLeNhanVat);
+        const pos = kepTheoManHinh(
+          tinhToaDoHieuUngAnToan(item, nhanVat, tiLeNhanVat),
+          tiLe,
+        );
 
         let noiDung: React.ReactNode = null;
         switch (item.loai) {

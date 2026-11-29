@@ -125,6 +125,9 @@ export const CanhBanDoHanhTrinh: React.FC<Props> = ({ canh }) => {
   const chieuDaiUocLuong = 1420;
   const dashOffset = chieuDaiUocLuong * (1 - trangThai.tienDo);
   const pulseDich = trangThai.daDenNoi ? 1 + Math.sin(frame * 0.35) * 0.14 : 1;
+  // Khi phuong tien gan toi dich: nang bieu tuong len tren-trai de khong de len ghim diemDen (v3.6.1)
+  const tGan = Math.max(0, Math.min(1, (trangThai.tienDo - 0.78) / 0.22));
+  const lechDenNoi = tGan * tGan * (3 - 2 * tGan);
 
   return (
     <div
@@ -138,12 +141,13 @@ export const CanhBanDoHanhTrinh: React.FC<Props> = ({ canh }) => {
       <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0 }}>
         {/* Nen dai duong co & vien giay da */}
         <rect x={0} y={0} width={1920} height={1080} fill="#DFC896" />
-        <rect x={36} y={36} width={1848} height={1008} rx={24} fill="#ECDAB2" stroke="#1A1A1A" strokeWidth={5} />
-        <rect x={54} y={54} width={1812} height={972} rx={16} fill="none" stroke="#854D0E" strokeWidth={2.5} strokeDasharray="14 8" />
+        {/* Vien giay da dung tren dai phu de (day <= 936px): net vien/net dut khong bao gio gach ngang phu de (v3.6.1) */}
+        <rect x={36} y={36} width={1848} height={900} rx={24} fill="#ECDAB2" stroke="#1A1A1A" strokeWidth={5} />
+        <rect x={54} y={54} width={1812} height={864} rx={16} fill="none" stroke="#854D0E" strokeWidth={2.5} strokeDasharray="14 8" />
 
         {/* Luoi kinh do / vi do co dien */}
         {[240, 480, 720, 960, 1200, 1440, 1680].map((gx) => (
-          <line key={`mx-${gx}`} x1={gx} y1={56} x2={gx} y2={1024} stroke="#92400E" strokeOpacity={0.14} strokeWidth={1.6} />
+          <line key={`mx-${gx}`} x1={gx} y1={56} x2={gx} y2={916} stroke="#92400E" strokeOpacity={0.14} strokeWidth={1.6} />
         ))}
         {[220, 400, 580, 760, 940].map((gy) => (
           <line key={`my-${gy}`} x1={56} y1={gy} x2={1864} y2={gy} stroke="#92400E" strokeOpacity={0.14} strokeWidth={1.6} />
@@ -151,13 +155,13 @@ export const CanhBanDoHanhTrinh: React.FC<Props> = ({ canh }) => {
 
         {/* 2 mang luc dia cach dieu phang 2 sac do o 2 dau hanh trinh */}
         <path
-          d="M 56 500 C 210 470, 470 520, 560 660 C 610 750, 510 920, 420 1024 L 56 1024 Z"
+          d="M 56 500 C 210 470, 470 520, 560 660 C 610 750, 540 860, 470 916 L 56 916 Z"
           fill="#D4B47A"
           stroke="#78350F"
           strokeWidth={3.5}
         />
         <path
-          d="M 56 540 C 190 520, 410 560, 495 680 C 540 760, 460 900, 370 1024 L 56 1024 Z"
+          d="M 56 540 C 190 520, 410 560, 495 680 C 540 760, 480 860, 420 916 L 56 916 Z"
           fill="#C9A364"
           fillOpacity={0.42}
         />
@@ -194,7 +198,7 @@ export const CanhBanDoHanhTrinh: React.FC<Props> = ({ canh }) => {
         ))}
 
         {/* Hoa la ban co dien goc duoi phai */}
-        <g transform="translate(1700, 845)">
+        <g transform="translate(1700, 790)">
           <circle cx={0} cy={0} r={78} fill="#F8EED6" stroke="#1A1A1A" strokeWidth={3.5} />
           <circle cx={0} cy={0} r={66} fill="none" stroke="#92400E" strokeWidth={2} strokeDasharray="6 4" />
           <polygon points="0,-58 14,-12 0,-4 -14,-12" fill="#DC2626" stroke="#1A1A1A" strokeWidth={2} />
@@ -268,7 +272,7 @@ export const CanhBanDoHanhTrinh: React.FC<Props> = ({ canh }) => {
 
         {/* Bieu tuong phuong tien di chuyen muot doc theo duong cong */}
         <g
-          transform={`translate(${trangThai.viTri.x}, ${trangThai.viTri.y - 16}) rotate(${(trangThai.gocHuongDeg * 0.45).toFixed(1)}) scale(1.25)`}
+          transform={`translate(${(trangThai.viTri.x - lechDenNoi * 34).toFixed(1)}, ${(trangThai.viTri.y - 16 - lechDenNoi * 58).toFixed(1)}) rotate(${(trangThai.gocHuongDeg * 0.45).toFixed(1)}) scale(1.25)`}
         >
           <BieuTuongPhuongTien loai={phuongTien} frame={frame} />
         </g>

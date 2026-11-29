@@ -31,7 +31,7 @@ import {
   SanTruongCoDien,
 } from './BoiCanhMoi';
 import { NenMinhHoaAI } from './NenMinhHoaAI';
-import { SinhVatVaMoiTruong } from './SinhVatVaMoiTruong';
+import { LopTienCanhMatDat, SinhVatVaMoiTruong } from './SinhVatVaMoiTruong';
 
 type BoiCanhHoatHinhProps = {
   loai: LoaiBoiCanh;
@@ -1686,6 +1686,8 @@ export const BoiCanhHoatHinh: React.FC<BoiCanhHoatHinhProps> = ({
       }}
     >
       {veBoiCanh()}
+      {/* Lop tien canh mat dat (v3.6.1): chi tiet gan ong kinh duoi chan nhan vat, tang chieu sau 2.5D */}
+      {!laKhungTranhDacTa && <LopTienCanhMatDat boiCanh={loai} panX={cam.panX} zoom={cam.zoom} />}
       <SinhVatVaMoiTruong
         boiCanh={loai}
         thoiTiet={thoiTiet}

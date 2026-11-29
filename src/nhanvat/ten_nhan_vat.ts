@@ -100,6 +100,58 @@ export function chiaDongBongBong(
 }
 
 /**
+ * Tinh hop an toan ngang (toa do the gioi) cua tung nhan vat + Nameplate tai frame hien tai (v3.6.1)
+ * de MayQuayDong ap khung an toan 14% SAU khi zoom/pan (khong de Nameplate bi day ra mep man hinh).
+ */
+export function tinhHopAnToanNhanVat(
+  danhSachNhanVat: readonly NhanVatTrongCanh[],
+  banDoNhanVat: Record<string, ThongTinNhanVat>,
+  tiLeCanh: number,
+  frame: number,
+  thoiLuongCanh: number,
+): { trai: number; phai: number }[] {
+  const tong = Math.max(1, thoiLuongCanh);
+  return danhSachNhanVat
+    .filter((nv) => Boolean(banDoNhanVat[nv.id]))
+    .map((nv) => {
+      const tiLeThuc = Math.max(0.2, tiLeCanh * (nv.tiLe ?? 1));
+      let x = nv.x;
+      if (typeof nv.diChuyenDenX === 'number') {
+        const t = Math.max(0, Math.min(1, frame / tong));
+        const e = -(Math.cos(Math.PI * t) - 1) / 2;
+        x = nv.x + (nv.diChuyenDenX - nv.x) * e;
+      }
+      const hop = tinhThongSoHopTen(banDoNhanVat[nv.id]?.ten ?? '');
+      const nua = Math.max(hop.width * 0.5, 66) * tiLeThuc + 6;
+      return { trai: x - nua, phai: x + nua };
+    });
+}
+
+/**
+ * Uoc luong vung mat (tam dau + ban kinh) cua tung nhan vat theo toa do the gioi (v3.6.1)
+ * de bong bong thoai cua nguoi dang noi KHONG BAO GIO che mat nguoi nghe.
+ */
+export function tinhVungMatNhanVat(
+  danhSachNhanVat: readonly NhanVatTrongCanh[],
+  tiLeCanh: number,
+): { id: string; x: number; y: number; r: number }[] {
+  return danhSachNhanVat.map((nv) => {
+    const tiLeThuc = Math.max(0.2, tiLeCanh * (nv.tiLe ?? 1));
+    const lechDau =
+      nv.doTuoi === 'so_sinh'
+        ? -58
+        : nv.tuThe === 'ngoi_ban'
+          ? -118
+          : nv.tuThe === 'nam_giuong'
+            ? -110
+            : nv.doTuoi === 'thieu_nien'
+              ? -132
+              : -150;
+    return { id: nv.id, x: nv.x, y: nv.y + lechDau * tiLeThuc, r: 46 * tiLeThuc };
+  });
+}
+
+/**
  * Can chinh toa do X an toan cho nhan vat va the ten (Nameplate) trong CanhDoiThoai (v3.6):
  * - Bao dam vung an toan >= 14% o ca hai bien trai/phai (x in [273..1647]) cho CA nhan vat lan toan bo hop ten.
  * - Khong bao gio bi cat chu 'Évariste Galois', 'Joseph Fourier', 'Siméon Denis Poisson' o mep man hinh.

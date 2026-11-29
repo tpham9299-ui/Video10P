@@ -42,6 +42,17 @@ export const CanhPhanUngCam: React.FC<Props> = ({ canh, banDoNhanVat }) => {
         ? 'tinh_quai'
         : 'can_loi_mat_do';
 
+  // Neo DAU nhan vat vao tam vong tron spotlight theo tung tu the (dung / ngoi / nam) thay vi co dinh y (v3.6.1):
+  // xManHinh = (yTheGioi - 560) * s + 520 voi s = zoom * 0.62; ti le noi bo = 1.45 (tiLe) * 1.52 (tamKhung can_mat).
+  const tuTheGoc = nvChonGoc?.tuThe ?? 'dung';
+  const laTuTheThap = tuTheGoc === 'ngoi_ban' || tuTheGoc === 'nam_giuong';
+  const lechDauCucBo = laTuTheThap ? 152 : 182;
+  const tiLeNgoai = tt.zoom * 0.62;
+  const tiLeTongManHinh = tiLeNgoai * 1.45 * 1.52;
+  const DAU_MAN_HINH_Y = 452;
+  const chanManHinhY = DAU_MAN_HINH_Y + lechDauCucBo * tiLeTongManHinh;
+  const yNeoNhanVat = (chanManHinhY - 520) / Math.max(0.2, tiLeNgoai) + 560 - 112;
+
   const trangThaiCanMat: NhanVatTrongCanh = {
     ...(nvChonGoc ?? {
       id: idNv,
@@ -53,10 +64,11 @@ export const CanhPhanUngCam: React.FC<Props> = ({ canh, banDoNhanVat }) => {
     }),
     id: thongTinNv?.id ?? idNv,
     x: 960,
-    y: 940,
+    y: Number(yNeoNhanVat.toFixed(1)),
     huong: nvChonGoc?.huong ?? 'phai',
     bieuCam: nvChonGoc?.bieuCam ?? bieuCamMacDinh,
-    vatCamTay: kieu === 'nhap_tra' ? 'ly_ca_phe' : nvChonGoc?.vatCamTay,
+    // Can mat phan ung: bo vat cam tay (cuon giay...) de khong bao gio che khuon mat
+    vatCamTay: kieu === 'nhap_tra' ? 'ly_ca_phe' : 'khong',
     dangNoi: false,
     bongBongThoai: undefined,
     tamKhung: 'can_mat',
@@ -143,8 +155,20 @@ export const CanhPhanUngCam: React.FC<Props> = ({ canh, banDoNhanVat }) => {
               thoiLuongCanh={thoiLuong}
               nhinThangOngKinh={true}
               anhSangMoiTruong={canh.anhSangMoiTruong}
+              anTheTen={true}
             />
           )}
+          {/* VFX dat CHUNG he toa do voi nhan vat can mat de giot mo hoi / dau hoi bam dung dau nhan vat */}
+          <HieuUngHoatHinh
+            danhSach={hieuUngMacDinh.map((hu) => ({
+              ...hu,
+              // Giot mo hoi dat o thai duong phia SAU dau (nguoc huong nhin), cao hon mat -> khong de len mat
+              x: 960 + 92 * (trangThaiCanMat.huong === 'trai' ? 1 : -1),
+              y: yNeoNhanVat + 112 - lechDauCucBo * 1.45 * 1.52 - 70,
+            }))}
+            nhanVat={[trangThaiCanMat]}
+            tiLeNhanVat={1.45 * 1.52}
+          />
         </g>
 
         {/* Chi tiet kieu phan ung: tach tra boc khoi hoac dau nhuong may kich tinh */}
@@ -176,15 +200,42 @@ export const CanhPhanUngCam: React.FC<Props> = ({ canh, banDoNhanVat }) => {
           </g>
         )}
 
-        <HieuUngHoatHinh
-          danhSach={hieuUngMacDinh}
-          nhanVat={[trangThaiCanMat]}
-          tiLeNhanVat={1.45}
-        />
 
         {/* Vien truyen tranh bao quanh khung hinh */}
-        <rect x={24} y={24} width={1872} height={1032} rx={18} fill="none" stroke="#1A1A1A" strokeWidth={10} />
+        {/* Vien khung truyen tranh dung tren dai phu de (day <= 924px) de net vien khong bao gio gach ngang phu de */}
+        <rect x={24} y={24} width={1872} height={900} rx={18} fill="none" stroke="#1A1A1A" strokeWidth={10} />
       </svg>
+
+      {/* The ten (Nameplate) HUD co dinh tren vung phu de: khong bi cat boi vien khung / transform can mat */}
+      {thongTinNv?.ten && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: 846,
+            display: 'flex',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#FFFDF7',
+              color: '#0F172A',
+              border: `4px solid ${thongTinNv.mauChuDao ?? '#1A1A1A'}`,
+              borderRadius: 999,
+              padding: '6px 30px',
+              fontSize: 30,
+              fontWeight: 800,
+              boxShadow: '5px 5px 0px #1A1A1A',
+              fontFamily: 'Segoe UI, Arial, sans-serif',
+            }}
+          >
+            {thongTinNv.ten}
+          </div>
+        </div>
+      )}
 
       {/* Tem chu hieu ung hai goc tren trai (khong che mat nhan vat) */}
       {tt.hienTemChu && chuHieuUng && (

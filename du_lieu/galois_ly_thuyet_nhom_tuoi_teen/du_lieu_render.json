@@ -9515,7 +9515,7 @@
           ],
           "minhHoaToan": {
             "loai": "chuoi_suy_luan",
-            "tieuDe": "Cau truc truong mo rộng va nhom Galois",
+            "tieuDe": "Cấu trúc trường mở rộng và nhóm Galois",
             "thamSo": {
               "buoc": [
                 "Cấu trúc nhóm"
@@ -11826,7 +11826,7 @@
           "thoiTiet": "hoang_hon",
           "tuFrame": 8465,
           "denFrame": 8749,
-          "loiThoai": "Năm một tám ba mươi mốt, chàng thiên tài trẻ tuổi của chúng ta lại tiếp tục làm quen với những bức tường lạnh lẽo của nhà tù Sainte-Pélagie vì trót quá nhiệt huyết với chính trị.",
+          "loiThoai": "Năm 1831, chàng thiên tài trẻ tuổi của chúng ta lại tiếp tục làm quen với những bức tường lạnh lẽo của nhà tù Sainte-Pélagie vì trót quá nhiệt huyết với chính trị.",
           "nhanVat": [
             {
               "id": "evariste_galois",
@@ -12158,7 +12158,7 @@
             0.0
           ],
           "phuDe": [
-            "Năm một tám ba mươi mốt, chàng thiên tài trẻ tuổi của chúng ta lại tiếp tục làm quen",
+            "Năm 1831, chàng thiên tài trẻ tuổi của chúng ta lại tiếp tục làm quen",
             "với những bức tường lạnh lẽo của nhà tù Sainte-Pélagie vì trót quá nhiệt huyết với",
             "chính trị."
           ],
@@ -12207,11 +12207,11 @@
           "namMoc": "1831",
           "loaiCanh": "ke_chuyen",
           "baoChiCo": {
-            "tieuDeBao": "THIEN TAI LUU LAC",
+            "tieuDeBao": "THIÊN TÀI LƯU LẠC",
             "tenToBao": "Le Figaro",
             "ngayPhatHanh": "1831",
             "tieuDePhu": "Chính trị và tình ái phá tan sự nghiệp",
-            "nhanAnhMinhHoa": "Chan dung Galois trong nguc",
+            "nhanAnhMinhHoa": "Chân dung Galois trong ngục",
             "daoCuMinhHoa": "phong_bi_thu_tay"
           },
           "camera": {
@@ -19118,7 +19118,7 @@
           },
           "minhHoaToan": {
             "loai": "chuoi_suy_luan",
-            "tieuDe": "Cau truc doi xung",
+            "tieuDe": "Cấu trúc đối xứng",
             "thamSo": {
               "buoc": [
                 "Nhom Galois",

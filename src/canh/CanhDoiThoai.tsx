@@ -10,7 +10,11 @@ import {
 } from '../boicanh/moi_truong_logic';
 import { NguoiQueDong } from '../nhanvat/NguoiQueDong';
 import { giaiTrangThaiNhanVatTrongCanh } from '../nhanvat/dien_xuat';
-import { tinhViTriAnToanDoiThoai } from '../nhanvat/ten_nhan_vat';
+import {
+  tinhHopAnToanNhanVat,
+  tinhViTriAnToanDoiThoai,
+  tinhVungMatNhanVat,
+} from '../nhanvat/ten_nhan_vat';
 import { DaoCu } from '../daocu/DaoCu';
 import { MayQuayDong } from '../vfx/MayQuayDong';
 import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
@@ -50,6 +54,7 @@ export const CanhDoiThoai: React.FC<Props> = ({
     banDoNhanVat,
     1.28,
   );
+  const vungMatTatCa = tinhVungMatNhanVat(danhSachNhanVat, 1.28);
   const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachNhanVat, canh);
   const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
     canh.boiCanh,
@@ -88,6 +93,13 @@ export const CanhDoiThoai: React.FC<Props> = ({
         thoiLuongCanh={thoiLuong}
         anhSangMoiTruong={canh.anhSangMoiTruong}
         hud={lopHud}
+        hopAnToan={tinhHopAnToanNhanVat(
+          danhSachNhanVat,
+          banDoNhanVat,
+          1.28,
+          frame,
+          thoiLuong,
+        )}
       >
         <BoiCanhHoatHinh
           loai={boiCanhHieuLuc}
@@ -124,6 +136,7 @@ export const CanhDoiThoai: React.FC<Props> = ({
                   thoiLuongCanh={thoiLuong}
                   bienDoAmThanh={canh.bienDoAmThanh}
                   anhSangMoiTruong={canh.anhSangMoiTruong}
+                  vungMatCanTranh={vungMatTatCa.filter((m) => m.id !== nv.id)}
                 />
               );
             })}

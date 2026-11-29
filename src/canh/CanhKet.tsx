@@ -108,8 +108,10 @@ export const CanhKet: React.FC<Props> = ({
     return danhSachGoc;
   })();
 
+  // Uu tien ho so Mascot da khai bao trong danhSachNhanVat cua tap (dong bo mau ao voi moi canh khac),
+  // chi dung ho so Mascot mac dinh cua kenh khi tap khong khai bao (v3.6.1: chong doi mau Mascot o End-Screen)
   const banDoHieuLuc: Record<string, ThongTinNhanVat> = mascot
-    ? { ...banDoNhanVat, [mascot.id]: mascot }
+    ? { ...banDoNhanVat, [mascot.id]: banDoNhanVat[mascot.id] ?? mascot }
     : banDoNhanVat;
 
   const lopHud = (
@@ -216,19 +218,16 @@ export const CanhKet: React.FC<Props> = ({
             >
               {nhanTrai}
             </div>
-            <div
-              style={{
-                alignSelf: 'center',
-                color: '#FEF9C3',
-                fontSize: 22,
-                fontWeight: 800,
-                border: '2.5px dashed rgba(254, 240, 138, 0.65)',
-                borderRadius: 12,
-                padding: '10px 20px',
-              }}
+            {/* Hoa van mo nut Play (khong chu) - phan tu YouTube se phu len, khong lo chu gia lap quanh vien */}
+            <svg
+              width={140}
+              height={96}
+              viewBox="0 0 140 96"
+              style={{ alignSelf: 'center', marginBottom: 40, opacity: 0.32 }}
             >
-              ▶ Vùng Video Đề Xuất (YouTube)
-            </div>
+              <rect x={4} y={4} width={132} height={88} rx={22} fill="none" stroke="rgb(254, 240, 138)" strokeWidth={5} strokeDasharray="12 9" />
+              <polygon points="56,28 56,68 90,48" fill="rgb(254, 240, 138)" />
+            </svg>
           </div>
 
           {/* Khung End-Screen ben phai */}
@@ -265,19 +264,16 @@ export const CanhKet: React.FC<Props> = ({
             >
               {nhanPhai}
             </div>
-            <div
-              style={{
-                alignSelf: 'center',
-                color: '#E0F2FE',
-                fontSize: 22,
-                fontWeight: 800,
-                border: '2.5px dashed rgba(186, 230, 253, 0.65)',
-                borderRadius: 12,
-                padding: '10px 20px',
-              }}
+            {/* Hoa van mo nut Play (khong chu) - phan tu YouTube se phu len, khong lo chu gia lap quanh vien */}
+            <svg
+              width={140}
+              height={96}
+              viewBox="0 0 140 96"
+              style={{ alignSelf: 'center', marginBottom: 40, opacity: 0.32 }}
             >
-              ▶ Vùng Danh Sách Phát (YouTube)
-            </div>
+              <rect x={4} y={4} width={132} height={88} rx={22} fill="none" stroke="rgb(186, 230, 253)" strokeWidth={5} strokeDasharray="12 9" />
+              <polygon points="56,28 56,68 90,48" fill="rgb(186, 230, 253)" />
+            </svg>
           </div>
 
           {/* 2 mui ten dan huong nhe tu Mascot o giua sang 2 khung End-Screen */}

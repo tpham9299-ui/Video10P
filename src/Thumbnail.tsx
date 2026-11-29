@@ -105,6 +105,39 @@ const HatNhanManhTatDinh: React.FC<{ seed: number; mau: string }> = ({ seed, mau
   );
 };
 
+/**
+ * Chia tieu de 2-4 tu thanh 1-2 dong CAN BANG theo ranh gioi tu (tat dinh, v3.6.1):
+ * chon diem cat lam chieu dai dong dai nhat nho nhat -> tranh kieu "BI MAT O / KHOA" lech lac.
+ */
+export function chiaDongTieuDeCanBang(text: string, kyTuToiDaMotDong = 11): string[] {
+  const tu = (text || '').trim().split(/\s+/).filter(Boolean);
+  if (tu.length <= 1 || tu.join(' ').length <= kyTuToiDaMotDong) {
+    return [tu.join(' ')];
+  }
+  let tot: string[] = [tu.join(' ')];
+  let dinhTot = Infinity;
+  for (let i = 1; i < tu.length; i++) {
+    const a = tu.slice(0, i).join(' ');
+    const b = tu.slice(i).join(' ');
+    const dinh = Math.max(a.length, b.length);
+    if (dinh < dinhTot) {
+      dinhTot = dinh;
+      tot = [a, b];
+    }
+  }
+  return tot;
+}
+
+/** Tu co co chu theo dong dai nhat de vua khung (uoc luong chu in hoa dam ~0.66em), khong vuot co goc */
+export function tinhCoChuVuaKhung(
+  cacDong: readonly string[],
+  coGoc: number,
+  chieuRongNoiDung: number,
+): number {
+  const dai = cacDong.reduce((m, d) => Math.max(m, d.length), 1);
+  return Math.max(44, Math.min(coGoc, Math.floor(chieuRongNoiDung / (dai * 0.66))));
+}
+
 /** Vien chu tuong phan cao khong dung blur, doc ro o kich thuoc dien thoai */
 const ChuLonNoiBat: React.FC<{
   text: string;
@@ -113,6 +146,8 @@ const ChuLonNoiBat: React.FC<{
   mauNenBadge?: string;
   mauVienBadge?: string;
   canLe?: 'left' | 'center' | 'right';
+  /** Chieu rong toi da cua badge (px) de tu ngat dong can bang & co chu vua khung (v3.6.1) */
+  chieuRongToiDa?: number;
 }> = ({
   text,
   fontSize = 86,
@@ -120,7 +155,12 @@ const ChuLonNoiBat: React.FC<{
   mauNenBadge = '#0F172A',
   mauVienBadge = '#FACC15',
   canLe = 'left',
+  chieuRongToiDa,
 }) => {
+  const cacDong = chiaDongTieuDeCanBang(text);
+  const coChu = chieuRongToiDa
+    ? tinhCoChuVuaKhung(cacDong, fontSize, chieuRongToiDa - 2 * 28 - 12)
+    : fontSize;
   return (
     <div
       style={{
@@ -138,17 +178,20 @@ const ChuLonNoiBat: React.FC<{
       <div
         style={{
           color: mauChu,
-          fontSize,
+          fontSize: coChu,
           fontWeight: 900,
-          lineHeight: 1.04,
+          // 2 dong chu in hoa co dau chong (Ổ, Ấ, Ộ...) can gian dong rong hon de dau khong cham dong tren
+          lineHeight: cacDong.length > 1 ? 1.16 : 1.04,
           letterSpacing: -1,
           fontFamily: '"Segoe UI", Arial, sans-serif',
           WebkitTextStroke: '3px #020617',
           textShadow: '4px 5px 0 #020617',
-          wordBreak: 'break-word',
+          whiteSpace: 'nowrap',
         }}
       >
-        {text}
+        {cacDong.map((dong, i) => (
+          <div key={`dong-td-${i}`}>{dong}</div>
+        ))}
       </div>
     </div>
   );
@@ -300,7 +343,8 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
           {/* Tieu de 2-4 tu sieu ro */}
           <ChuLonNoiBat
             text={tieuDeLon}
-            fontSize={tieuDeLon.length > 15 ? 70 : 84}
+            fontSize={92}
+            chieuRongToiDa={640}
             mauChu="#FEF08A"
             mauNenBadge="#0F172A"
             mauVienBadge={mauNhan}
@@ -396,7 +440,8 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
 
           <ChuLonNoiBat
             text={tieuDeLon}
-            fontSize={tieuDeLon.length > 15 ? 72 : 88}
+            fontSize={96}
+            chieuRongToiDa={600}
             mauChu="#FFFFFF"
             mauNenBadge="#DC2626"
             mauVienBadge="#FEF08A"
@@ -522,10 +567,10 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
       <div
         style={{
           position: 'absolute',
-          top: 94,
-          left: 228,
-          width: 680,
-          minHeight: 240,
+          top: 92,
+          left: 236,
+          width: 600,
+          minHeight: 196,
           backgroundColor: 'rgba(9, 43, 25, 0.9)',
           border: '6px dashed #FEF08A',
           borderRadius: 24,
@@ -536,7 +581,7 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
           boxSizing: 'border-box',
         }}
       >
-        <CongThucMath latex={congThucLatex} fontSize={74} mau="#FEF9C3" />
+        <CongThucMath latex={congThucLatex} fontSize={64} mau="#FEF9C3" />
       </div>
 
       {/* Dong chu lon 2-4 tu noi bat goc duoi trai */}
@@ -550,7 +595,8 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
       >
         <ChuLonNoiBat
           text={tieuDeLon}
-          fontSize={tieuDeLon.length > 15 ? 74 : 92}
+          fontSize={104}
+          chieuRongToiDa={740}
           mauChu="#0F172A"
           mauNenBadge="#FACC15"
           mauVienBadge="#FFFFFF"

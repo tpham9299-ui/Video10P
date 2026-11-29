@@ -16,7 +16,113 @@ import { MinhHoaToan } from '../daocu/MinhHoaToan';
 import { MayQuayDong } from '../vfx/MayQuayDong';
 import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
 import { LopCauHoiTuongTac } from './LopCauHoiTuongTac';
-import { coDuLieuMinhHoaHopLe } from '../daocu/minh_hoa_hop_le';
+import {
+  coDuLieuMinhHoaHopLe,
+  layDanhSachBuocSuyLuan,
+} from '../daocu/minh_hoa_hop_le';
+
+/**
+ * Hinh hoc phan trang tri tat dinh 100% theo frame (v3.6.1): vong tron + da giac doi xung + mui ten xoay
+ * ve dan bang strokeDashoffset, lap day khoang trong bang khi minh hoa qua mong (<= 2 buoc).
+ */
+const HinhHocPhanTrangTri: React.FC<{
+  frame: number;
+  mauPhan: string;
+  mauNhan: string;
+  soDinh: number;
+}> = ({ frame, mauPhan, mauNhan, soDinh }) => {
+  const n = Math.max(3, Math.min(8, soDinh));
+  const cx = 210;
+  const cy = 120;
+  const r = 92;
+  const veDan = (tre: number, doDai: number) => {
+    const t = Math.max(0, Math.min(1, (frame - tre) / 26));
+    return { strokeDasharray: doDai, strokeDashoffset: doDai * (1 - t) };
+  };
+  const dinh = Array.from({ length: n }).map((_, i) => {
+    const goc = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    return { x: cx + Math.cos(goc) * r, y: cy + Math.sin(goc) * r };
+  });
+  const daGiac = dinh.map((d) => `${d.x.toFixed(1)},${d.y.toFixed(1)}`).join(' ');
+  const xoay = (frame * 0.6) % 360;
+  return (
+    <svg width="100%" height="100%" viewBox="0 0 420 240" preserveAspectRatio="xMidYMid meet">
+      {/* Truc doi xung net dut */}
+      {dinh.map((d, i) => (
+        <line
+          key={`truc-${i}`}
+          x1={cx}
+          y1={cy}
+          x2={d.x.toFixed(1)}
+          y2={d.y.toFixed(1)}
+          stroke={mauPhan}
+          strokeOpacity={0.35}
+          strokeWidth={2}
+          strokeDasharray="6 7"
+        />
+      ))}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill="none"
+        stroke={mauPhan}
+        strokeOpacity={0.75}
+        strokeWidth={3.5}
+        style={veDan(4, 2 * Math.PI * r)}
+      />
+      <polygon
+        points={daGiac}
+        fill="none"
+        stroke={mauNhan}
+        strokeWidth={4}
+        strokeLinejoin="round"
+        style={veDan(12, 2 * Math.PI * r)}
+      />
+      {dinh.map((d, i) => (
+        <circle
+          key={`dinh-${i}`}
+          cx={d.x.toFixed(1)}
+          cy={d.y.toFixed(1)}
+          r={7}
+          fill={i === 0 ? mauNhan : mauPhan}
+          opacity={Math.max(0, Math.min(1, (frame - 18 - i * 3) / 8))}
+        />
+      ))}
+      {/* Mui ten xoay quanh tam: bieu tuong phep doi xung */}
+      <g transform={`rotate(${xoay.toFixed(1)}, ${cx}, ${cy})`}>
+        <path
+          d={`M ${cx + r + 18} ${cy} A ${r + 18} ${r + 18} 0 0 1 ${cx} ${cy + r + 18}`}
+          fill="none"
+          stroke={mauNhan}
+          strokeWidth={3.5}
+          strokeLinecap="round"
+        />
+        <polygon
+          points={`${cx - 2},${cy + r + 8} ${cx - 2},${cy + r + 28} ${cx - 18},${cy + r + 18}`}
+          fill={mauNhan}
+        />
+      </g>
+      {/* Ky hieu phan nho goc phai */}
+      <path
+        d="M 336 60 q 18 -26 36 0 t 36 0"
+        fill="none"
+        stroke={mauPhan}
+        strokeOpacity={0.7}
+        strokeWidth={3}
+        strokeLinecap="round"
+        style={veDan(20, 90)}
+      />
+      <path
+        d="M 350 170 h 44 M 372 148 v 44"
+        stroke={mauPhan}
+        strokeOpacity={0.6}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+};
 
 type Props = {
   canh: Canh;
@@ -51,6 +157,16 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
   }
 
   const coMinhHoa = coDuLieuMinhHoaHopLe(canh.minhHoaToan);
+  // Minh hoa "mong" (chuoi_suy_luan <= 2 buoc) khong du lap day nua bang -> chuyen bo cuc 1 cot (v3.6.1)
+  const buocMinhHoa =
+    canh.minhHoaToan?.loai === 'chuoi_suy_luan'
+      ? layDanhSachBuocSuyLuan(canh.minhHoaToan.thamSo)
+      : [];
+  const minhHoaMong =
+    coMinhHoa && canh.minhHoaToan?.loai === 'chuoi_suy_luan' && buocMinhHoa.length <= 2;
+  const hienMinhHoaPhai = coMinhHoa && !minhHoaMong;
+  const congThucIt = danhSachCongThuc.length <= 2;
+  const hienKhayTrangTri = !hienMinhHoaPhai && congThucIt;
   const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachNhanVat, canh);
   const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
     canh.boiCanh,
@@ -241,7 +357,7 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
           >
             <div
               style={{
-                flex: coMinhHoa ? '1 1 51%' : '1 1 100%',
+                flex: hienMinhHoaPhai ? '1 1 51%' : '1 1 100%',
                 minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
@@ -355,7 +471,19 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
 
                     <CongThucMath
                       latex={ct.latex}
-                      fontSize={coMinhHoa ? (ct.noiBat ? 30 : 26) : ct.noiBat ? 38 : 32}
+                      fontSize={
+                        hienMinhHoaPhai
+                          ? ct.noiBat
+                            ? 30
+                            : 26
+                          : congThucIt
+                            ? ct.noiBat
+                              ? 58
+                              : 50
+                            : ct.noiBat
+                              ? 38
+                              : 32
+                      }
                       mau={
                         dungBangPhanGo
                           ? ct.noiBat
@@ -371,7 +499,7 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
               })}
             </div>
 
-            {coMinhHoa && canh.minhHoaToan && (
+            {hienMinhHoaPhai && canh.minhHoaToan && (
               <div
                 style={{
                   flex: '0 0 47%',
@@ -391,6 +519,104 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
               </div>
             )}
           </div>
+
+          {/* Khay trang tri duoi bang (v3.6.1): cac buoc suy luan dang the + hinh hoc phan ve dan, lap day khoang trong */}
+          {hienKhayTrangTri && (
+            <div
+              style={{
+                flex: '0 0 250px',
+                display: 'flex',
+                gap: 22,
+                alignItems: 'stretch',
+                borderTop: dungBangPhanGo
+                  ? '2.5px dashed rgba(254, 249, 195, 0.28)'
+                  : '2.5px dashed rgba(146, 64, 14, 0.3)',
+                paddingTop: 14,
+              }}
+            >
+              <div
+                style={{
+                  flex: '1 1 55%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: 14,
+                  minWidth: 0,
+                }}
+              >
+                {canh.minhHoaToan?.tieuDe && (
+                  <div
+                    style={{
+                      color: dungBangPhanGo ? '#FDE68A' : '#92400E',
+                      fontSize: 26,
+                      fontWeight: 900,
+                    }}
+                  >
+                    {canh.minhHoaToan.tieuDe}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                  {(buocMinhHoa.length > 0
+                    ? buocMinhHoa
+                    : danhSachCongThuc
+                        .map((ct) => ct.nhan ?? '')
+                        .filter((t) => t.length > 0)
+                  ).map((buoc, idx) => {
+                    const hien = interpolate(frame, [10 + idx * 10, 22 + idx * 10], [0, 1], {
+                      extrapolateLeft: 'clamp',
+                      extrapolateRight: 'clamp',
+                    });
+                    return (
+                      <div
+                        key={`khay-buoc-${idx}`}
+                        style={{
+                          opacity: hien,
+                          transform: `translateY(${((1 - hien) * 14).toFixed(1)}px)`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 22px 10px 12px',
+                          borderRadius: 14,
+                          backgroundColor: dungBangPhanGo ? 'rgba(120, 53, 15, 0.85)' : '#FFFDF7',
+                          border: `3px solid ${dungBangPhanGo ? '#FACC15' : '#1A1A1A'}`,
+                          color: dungBangPhanGo ? '#FEF9C3' : '#1A1A1A',
+                          fontSize: 25,
+                          fontWeight: 800,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 999,
+                            backgroundColor: '#FACC15',
+                            color: '#1A1A1A',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 19,
+                            fontWeight: 900,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                        {buoc}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ flex: '0 0 40%', minWidth: 0 }}>
+                <HinhHocPhanTrangTri
+                  frame={frame}
+                  mauPhan={dungBangPhanGo ? '#E2F5E9' : '#44403C'}
+                  mauNhan={dungBangPhanGo ? '#FDE047' : '#B45309'}
+                  soDinh={3 + (danhSachCongThuc.length % 4) + buocMinhHoa.length}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Lop nhan vat + dao cu + hieu ung hoat hinh dung ben trai bang */}

@@ -488,6 +488,164 @@ const DongHoQuaLac: React.FC<{
  * Tu dong hien thi hoac nhan danh sach vatTheXungQuanh[] tu JSON,
  * giup moi boi canh co chieu sau va su song ma van 100% SVG phang, tat dinh theo frame.
  */
+/** Nhom chat lieu mat dat cho lop tien canh (v3.6.1) */
+type ChatLieuTienCanh = 'co_da_ngoai_troi' | 'da_lat_pho' | 'da_nguc_rom' | 'san_go' | 'khong';
+
+function layChatLieuTienCanh(boiCanh: LoaiBoiCanh): ChatLieuTienCanh {
+  switch (boiCanh) {
+    case 'rung_nui_thien_nhien':
+    case 'vuon_tao_dong_que':
+    case 'lang_que_an_do_a_dong':
+    case 'san_truong_co_dien':
+    case 'bo_bien_hy_lap':
+      return 'co_da_ngoai_troi';
+    case 'pho_co_chau_au':
+    case 'quang_truong_hy_lap':
+    case 'cang_bien_tau_thuy':
+    case 'duong_pho_xe_co':
+      return 'da_lat_pho';
+    case 'phong_giam_co':
+      return 'da_nguc_rom';
+    // San go trong nha da co van van go rieng: khong them lop tien canh (tranh net la khi camera zoom)
+    default:
+      return 'khong';
+  }
+}
+
+/**
+ * Lop tien canh mat dat (v3.6.1): chi tiet gan ong kinh o dai y 892..946 (duoi chan nhan vat, tren dai phu de, hai mep)
+ * - Tao chieu sau 3 lop tien canh - nhan vat - hau canh, KHONG de len chan/the ten nhan vat.
+ * - Truot parallax manh hon hau canh (heSo 1.2) theo panX camera; tat dinh 100% (bamTatDinh), khong blur.
+ */
+export const LopTienCanhMatDat: React.FC<{
+  boiCanh: LoaiBoiCanh;
+  panX?: number;
+  /** Zoom camera hien tai: an lop tien canh khi can canh (> 1.45x) de khong troi xuong dai phu de */
+  zoom?: number;
+}> = ({ boiCanh, panX = 0, zoom = 1 }) => {
+  const frame = useCurrentFrame();
+  const chatLieu = layChatLieuTienCanh(boiCanh);
+  if (chatLieu === 'khong' || zoom > 1.45) {
+    return null;
+  }
+  const dichX = Math.max(-200, Math.min(200, panX)) * 0.2;
+  const seed = boiCanh.length * 13;
+  // 2 cum chi tiet o 2 mep (tranh vung giua noi phu de hien thi)
+  const cacCum = [
+    { x0: 40, x1: 600 },
+    { x0: 1320, x1: 1880 },
+  ];
+  const MUC = '#1A1A1A';
+
+  const veCum = (x0: number, x1: number, idxCum: number) => {
+    const phanTu: React.ReactNode[] = [];
+    for (let i = 0; i < 7; i++) {
+      const r = bamTatDinh(seed + idxCum * 97 + i * 31);
+      const r2 = bamTatDinh(seed + idxCum * 53 + i * 17 + 5);
+      const x = x0 + (x1 - x0) * ((i + 0.5) / 7) + (r - 0.5) * 40;
+      // Dai 892..946: duoi chan nhan vat nhung TREN dai phu de (khong de chi tiet len chu phu de)
+      const y = 892 + r2 * 54;
+      const tiLe = 0.72 + (y - 892) / 180;
+      const key = `tc-${idxCum}-${i}`;
+      if (chatLieu === 'co_da_ngoai_troi') {
+        const lac = Math.sin(frame * 0.07 + i * 1.3) * 3;
+        phanTu.push(
+          i % 3 === 0 ? (
+            <ellipse key={key} cx={x} cy={y} rx={30 * tiLe} ry={16 * tiLe} fill="#A8A29E" stroke={MUC} strokeWidth={3} />
+          ) : (
+            <path
+              key={key}
+              d={`M ${x - 22 * tiLe} ${y} Q ${x - 14 * tiLe + lac} ${y - 44 * tiLe} ${x - 6 * tiLe} ${y} Q ${x + lac} ${y - 58 * tiLe} ${x + 6 * tiLe} ${y} Q ${x + 14 * tiLe + lac} ${y - 40 * tiLe} ${x + 22 * tiLe} ${y} Z`}
+              fill={i % 2 === 0 ? '#4E8C53' : '#3F7A45'}
+              stroke={MUC}
+              strokeWidth={2.6}
+              strokeLinejoin="round"
+            />
+          ),
+        );
+      } else if (chatLieu === 'da_lat_pho') {
+        phanTu.push(
+          <rect
+            key={key}
+            x={x - 40 * tiLe}
+            y={y - 16 * tiLe}
+            width={80 * tiLe}
+            height={32 * tiLe}
+            rx={12 * tiLe}
+            fill={i % 2 === 0 ? '#9CA3AF' : '#A8A29E'}
+            stroke={MUC}
+            strokeWidth={2.8}
+          />,
+        );
+      } else if (chatLieu === 'da_nguc_rom') {
+        phanTu.push(
+          i % 2 === 0 ? (
+            // Bo rom kho: khoi quat phang mau rom + vai soi noi bat (khong con ve thanh net roi trong nhu chu cai)
+            <g key={key}>
+              <path
+                d={`M ${x - 34 * tiLe} ${y} Q ${x - 20 * tiLe} ${y - 22 * tiLe} ${x} ${y - 26 * tiLe} Q ${x + 22 * tiLe} ${y - 22 * tiLe} ${x + 36 * tiLe} ${y} Z`}
+                fill="#B8860B"
+                stroke={MUC}
+                strokeWidth={2.6}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${x - 18 * tiLe} ${y - 4 * tiLe} L ${x - 6 * tiLe} ${y - 20 * tiLe} M ${x + 4 * tiLe} ${y - 4 * tiLe} L ${x + 14 * tiLe} ${y - 18 * tiLe}`}
+                stroke="#FDE68A"
+                strokeWidth={2.4}
+                strokeLinecap="round"
+              />
+            </g>
+          ) : (
+            <ellipse key={key} cx={x} cy={y} rx={24 * tiLe} ry={13 * tiLe} fill="#57534E" stroke={MUC} strokeWidth={2.6} />
+          ),
+        );
+      } else {
+        // san_go: vet van go & mau go roi
+        phanTu.push(
+          <path
+            key={key}
+            d={`M ${x - 46 * tiLe} ${y} q ${23 * tiLe} ${-8 * tiLe} ${46 * tiLe} 0 t ${46 * tiLe} 0`}
+            fill="none"
+            stroke="#5B2C0E"
+            strokeOpacity={0.55}
+            strokeWidth={3.5}
+            strokeLinecap="round"
+          />,
+        );
+      }
+    }
+    // Diem nhan rieng cho phong giam: soi xich sat cu ven mep
+    if (chatLieu === 'da_nguc_rom' && idxCum === 1) {
+      phanTu.push(
+        <g key="xich-sat">
+          {Array.from({ length: 6 }).map((_, k) => (
+            <ellipse
+              key={`mat-xich-${k}`}
+              cx={1560 + k * 34}
+              cy={930 + (k % 2) * 6}
+              rx={20}
+              ry={11}
+              fill="none"
+              stroke="#78716C"
+              strokeWidth={6}
+            />
+          ))}
+        </g>,
+      );
+    }
+    return phanTu;
+  };
+
+  return (
+    <g pointerEvents="none" transform={`translate(${dichX.toFixed(1)}, 0)`}>
+      {cacCum.map((c, i) => (
+        <g key={`cum-tc-${i}`}>{veCum(c.x0, c.x1, i)}</g>
+      ))}
+    </g>
+  );
+};
+
 export const SinhVatVaMoiTruong: React.FC<SinhVatVaMoiTruongProps> = ({
   boiCanh,
   thoiTiet,

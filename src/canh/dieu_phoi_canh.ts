@@ -1,5 +1,8 @@
 import type { Canh, Chuong, LoaiChuyenCanh } from '../kieu_dai';
 
+/** End-Screen YouTube toi thieu 15s (450 frame @30fps) - dong bo SO_FRAME_END_SCREEN_TOI_THIEU ben render_dai.py */
+export const SO_FRAME_END_SCREEN_TOI_THIEU = 450;
+
 export type CanhDaCanKhung = {
   canh: Canh;
   tenChuong: string;
@@ -62,19 +65,23 @@ export function chuanHoaKhungHinhLienMach(
     const rawDur = Number.isFinite(item.canh.denFrame - item.canh.tuFrame)
       ? Math.round(item.canh.denFrame - item.canh.tuFrame)
       : 1;
-    const thoiLuongCanh = Math.max(1, rawDur);
+    const laCanhCuoiToanTap = idx === tam.length - 1;
+    const laEndScreen = laCanhCuoiToanTap && item.canh.boCuc === 'ket_thuc';
+    // Canh End-Screen cuoi toan tap duoc keo dai toi thieu 15s de dat chuan YouTube End-Screen (v3.6.1)
+    const thoiLuongCanh = laEndScreen
+      ? Math.max(SO_FRAME_END_SCREEN_TOI_THIEU, rawDur)
+      : Math.max(1, rawDur);
     const tuFrameThuc = conTro;
     const denFrameThuc = conTro + thoiLuongCanh;
     conTro = denFrameThuc;
 
-    const laCanhCuoiToanTap = idx === tam.length - 1;
     return {
       ...item,
       tuFrameThuc,
       denFrameThuc,
       thoiLuongCanh,
       laCanhCuoiToanTap,
-      hienManHinhKetThuc: laCanhCuoiToanTap && item.canh.boCuc === 'ket_thuc',
+      hienManHinhKetThuc: laEndScreen,
       chuyenCanhTiepTheo: tam[idx + 1]?.canh.chuyenCanh,
     };
   });

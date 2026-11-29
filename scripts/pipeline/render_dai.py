@@ -167,7 +167,46 @@ def chuan_hoa_du_lieu_truoc_render(du_lieu: dict[str, Any]) -> tuple[dict[str, A
             f"Da can lai khung hinh lien mach 0..{con_tro} de xoa {len(loi_khung)} loi gap/lech frame."
         )
 
+    so_frame_noi = keo_dai_end_screen_toi_thieu(sach)
+    if so_frame_noi > 0:
+        ghi_chu.append(
+            f"Da keo dai canh End-Screen cuoi them {so_frame_noi} frame de dat toi thieu 15s chuan YouTube."
+        )
+
     return sach, ghi_chu
+
+
+SO_FRAME_END_SCREEN_TOI_THIEU = 450  # 15s x 30fps (dong bo src/canh/dieu_phoi_canh.ts)
+
+
+def keo_dai_end_screen_toi_thieu(du_lieu: dict[str, Any]) -> int:
+    """
+    Keo dai canh cuoi cung (boCuc='ket_thuc') len toi thieu 450 frame (15s) de End-Screen YouTube du thoi luong.
+    Dong bo voi chuanHoaKhungHinhLienMach() ben Remotion de --frames va nhac nen khop 100%.
+    Tra ve so frame da noi them (0 neu khong can).
+    """
+    ds_canh = [
+        c
+        for ch in (du_lieu.get("chuong") or [])
+        if isinstance(ch, dict)
+        for c in (ch.get("canh") or [])
+        if isinstance(c, dict)
+    ]
+    if not ds_canh:
+        return 0
+    cuoi = ds_canh[-1]
+    if cuoi.get("boCuc") != "ket_thuc":
+        return 0
+    try:
+        tu = int(cuoi.get("tuFrame", 0))
+        den = int(cuoi.get("denFrame", tu + 1))
+    except (TypeError, ValueError):
+        return 0
+    thieu = SO_FRAME_END_SCREEN_TOI_THIEU - (den - tu)
+    if thieu <= 0:
+        return 0
+    cuoi["denFrame"] = den + thieu
+    return thieu
 
 
 def tinh_pham_vi_frame_chuong(du_lieu: dict[str, Any]) -> list[dict[str, Any]]:

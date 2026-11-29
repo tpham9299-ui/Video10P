@@ -40,6 +40,10 @@ export function tinhBoCucBongBongChat(thamSo: {
   dauLocalY: number;
   dir: number;
   banKinhDau?: number;
+  /** Vung mat cua CAC nhan vat khac (toa do the gioi) bong bong tuyet doi khong duoc che (v3.6.1) */
+  vungMatCanTranh?: readonly { x: number; y: number; r: number }[];
+  /** Gioi han an toan theo toa do the gioi da quy doi tu man hinh sau camera zoom/pan (v3.6.1) */
+  gioiHanTheGioi?: { trai: number; phai: number; tren: number; duoi: number };
 }): BoCucBongBongChat {
   const kieu: KieuBongBongChat = thamSo.kieu ?? 'thuong';
   const dong = chiaDongBongBong(thamSo.noiDung);
@@ -67,10 +71,24 @@ export function tinhBoCucBongBongChat(thamSo: {
   const lechNgangTuMat = (banKinhDau + 22) * tiLe + nuaRongW;
   const caoCanhMiengY = dauWorldY - 22 * tiLe;
 
-  const mepTrai = 34 + nuaRongW;
-  const mepPhai = 1886 - nuaRongW;
-  const mepTren = 56 + nuaCaoW;
-  const mepDuoi = 900 - nuaCaoW;
+  const gh = thamSo.gioiHanTheGioi;
+  const bienTrai = gh ? Math.max(34, gh.trai) : 34;
+  const bienPhai = gh ? Math.min(1886, gh.phai) : 1886;
+  const bienTren = gh ? Math.max(56, gh.tren) : 56;
+  const bienDuoi = gh ? Math.min(900, gh.duoi) : 900;
+  const mepTrai = bienTrai + nuaRongW;
+  const mepPhai = Math.max(mepTrai, bienPhai - nuaRongW);
+  const mepTren = bienTren + nuaCaoW;
+  const mepDuoi = Math.max(mepTren, bienDuoi - nuaCaoW);
+  const dsMatKhac = thamSo.vungMatCanTranh ?? [];
+
+  /** Bong bong tai (x, y) co che mat nhan vat khac khong (hop chu nhat vs hinh tron mo rong) */
+  const cheMatKhac = (x: number, y: number): boolean =>
+    dsMatKhac.some(
+      (m) =>
+        Math.abs(x - m.x) < nuaRongW + m.r &&
+        Math.abs(y - m.y) < nuaCaoW + m.r,
+    );
 
   // Thu dat phia truoc mieng (theo huong nhin dir) -> neu tran mep thi lat sang phia doi dien -> cuoi cung len phia tren dau
   const ungVienTruocX = dauWorldX + thamSo.dir * lechNgangTuMat;
@@ -81,14 +99,15 @@ export function tinhBoCucBongBongChat(thamSo: {
   let viTriTuongDoi: 'ben_trai' | 'ben_phai' | 'phia_tren';
 
   const hopLeX = (x: number) => x >= mepTrai && x <= mepPhai;
+  const yCanhMieng = kepGiaTri(caoCanhMiengY, mepTren, mepDuoi);
 
-  if (hopLeX(ungVienTruocX)) {
+  if (hopLeX(ungVienTruocX) && !cheMatKhac(ungVienTruocX, yCanhMieng)) {
     worldX = ungVienTruocX;
-    worldY = kepGiaTri(caoCanhMiengY, mepTren, mepDuoi);
+    worldY = yCanhMieng;
     viTriTuongDoi = thamSo.dir > 0 ? 'ben_phai' : 'ben_trai';
-  } else if (hopLeX(ungVienSauX)) {
+  } else if (hopLeX(ungVienSauX) && !cheMatKhac(ungVienSauX, yCanhMieng)) {
     worldX = ungVienSauX;
-    worldY = kepGiaTri(caoCanhMiengY, mepTren, mepDuoi);
+    worldY = yCanhMieng;
     viTriTuongDoi = thamSo.dir > 0 ? 'ben_trai' : 'ben_phai';
   } else {
     worldX = kepGiaTri(dauWorldX + 18 * thamSo.dir * tiLe, mepTrai, mepPhai);
@@ -111,6 +130,21 @@ export function tinhBoCucBongBongChat(thamSo: {
       mepDuoi,
     );
     viTriTuongDoi = 'phia_tren';
+  }
+
+  // Neu van che mat nhan vat khac: day bong bong ra xa phia doi dien mat do (giu trong bien an toan)
+  for (const m of dsMatKhac) {
+    const chongNgang = Math.abs(worldX - m.x) < nuaRongW + m.r;
+    const chongDoc = Math.abs(worldY - m.y) < nuaCaoW + m.r;
+    if (chongNgang && chongDoc) {
+      const dayLen = m.y - m.r - nuaCaoW - 8;
+      if (dayLen >= mepTren) {
+        worldY = dayLen;
+      } else {
+        const huongDay = worldX >= m.x ? 1 : -1;
+        worldX = kepGiaTri(m.x + huongDay * (nuaRongW + m.r + 8), mepTrai, mepPhai);
+      }
+    }
   }
 
   const localX = (worldX - thamSo.nhanVatWorldX) / tiLe;

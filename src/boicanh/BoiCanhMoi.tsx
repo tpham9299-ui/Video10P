@@ -642,8 +642,45 @@ const SanTruongLop3Tinh = React.memo(() => (
     {/* San da & tham co xanh cat tia vuong vuc kieu Dai hoc Anh */}
     <rect x={-180} y={688} width={2280} height={470} fill="#CBD5E1" />
     <rect x={-180} y={680} width={2280} height={16} fill="#E2E8F0" stroke="#94A3B8" strokeWidth={2.5} />
-    <polygon points="80,730 740,730 620,960 -60,960" fill="#22C55E" stroke="#15803D" strokeWidth={4} />
-    <polygon points="1180,730 1840,730 1980,960 1300,960" fill="#22C55E" stroke="#15803D" strokeWidth={4} />
+    {/* Tham co 2 sac do diu mat + soc cat co (v3.6.1: bo mau #22C55E qua gat) */}
+    <polygon points="80,730 740,730 620,960 -60,960" fill="#5E9E62" stroke="#2F5D34" strokeWidth={4} />
+    <polygon points="1180,730 1840,730 1980,960 1300,960" fill="#5E9E62" stroke="#2F5D34" strokeWidth={4} />
+    {[0, 1, 2].map((i) => {
+      const t0 = 0.12 + i * 0.3;
+      const t1 = t0 + 0.14;
+      const yA = 730 + (960 - 730) * t0;
+      const yB = 730 + (960 - 730) * t1;
+      const xTraiA = 80 + (-60 - 80) * t0;
+      const xTraiB = 80 + (-60 - 80) * t1;
+      const xPhaiA = 740 + (620 - 740) * t0;
+      const xPhaiB = 740 + (620 - 740) * t1;
+      const xTraiA2 = 1180 + (1300 - 1180) * t0;
+      const xTraiB2 = 1180 + (1300 - 1180) * t1;
+      const xPhaiA2 = 1840 + (1980 - 1840) * t0;
+      const xPhaiB2 = 1840 + (1980 - 1840) * t1;
+      return (
+        <g key={`soc-co-${i}`}>
+          <polygon points={`${xTraiA},${yA} ${xPhaiA},${yA} ${xPhaiB},${yB} ${xTraiB},${yB}`} fill="#76B279" fillOpacity={0.55} />
+          <polygon points={`${xTraiA2},${yA} ${xPhaiA2},${yA} ${xPhaiB2},${yB} ${xTraiB2},${yB}`} fill="#76B279" fillOpacity={0.55} />
+        </g>
+      );
+    })}
+    {/* Bon hoa va bui cay tia tron o mep tham co (tien canh chi tiet, tat dinh) */}
+    {[
+      [150, 745, '#F472B6'],
+      [470, 742, '#FDE047'],
+      [1300, 742, '#F9A8D4'],
+      [1660, 745, '#FDE047'],
+    ].map(([bx, by, mauHoa], i) => (
+      <g key={`bon-hoa-${i}`} transform={`translate(${bx}, ${by})`}>
+        <ellipse cx={0} cy={0} rx={70} ry={26} fill="#3F7A45" stroke="#1A1A1A" strokeWidth={3} />
+        <ellipse cx={-22} cy={-14} rx={34} ry={22} fill="#4E8C53" stroke="#1A1A1A" strokeWidth={2.5} />
+        <ellipse cx={24} cy={-12} rx={30} ry={20} fill="#4E8C53" stroke="#1A1A1A" strokeWidth={2.5} />
+        {[-40, -18, 4, 26, 46].map((hx, k) => (
+          <circle key={`hoa-${k}`} cx={hx} cy={-18 + ((k * 7) % 3) * 6} r={5.5} fill={String(mauHoa)} stroke="#1A1A1A" strokeWidth={1.6} />
+        ))}
+      </g>
+    ))}
     {[760, 840, 930, 1020].map((ly) => (
       <line key={`st-l-${ly}`} x1={650} y1={ly} x2={1270} y2={ly} stroke="#94A3B8" strokeOpacity={0.55} strokeWidth={3} />
     ))}
@@ -662,7 +699,8 @@ export const SanTruongCoDien: React.FC<BoiCanhMoiProps> = ({ frame, px, laHoangH
       <g transform={`translate(${px.lop2X.toFixed(1)}, ${px.lop2Y.toFixed(1)})`}>
         <SanTruongLop2Tinh />
         {/* Mat dong ho co kim quay tren thap */}
-        <g transform="translate(910, 315)">
+        {/* Mat dong ho ha thap xuong than thap de khong bi cat mep tren khi can mat */}
+        <g transform="translate(910, 372)">
           <circle cx={0} cy={0} r={58} fill="#FFFBEB" stroke="#92400E" strokeWidth={8} />
           <line x1={0} y1={0} x2={0} y2={-30} stroke="#0F172A" strokeWidth={5} strokeLinecap="round" />
           <line

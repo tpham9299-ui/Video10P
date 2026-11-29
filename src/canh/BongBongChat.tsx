@@ -16,6 +16,10 @@ export type BongBongChatProps = {
   dauLocalY: number;
   dir: number;
   banKinhDau?: number;
+  /** Vung mat nhan vat khac can tranh che (toa do the gioi, v3.6.1) */
+  vungMatCanTranh?: readonly { x: number; y: number; r: number }[];
+  /** Gioi han an toan theo toa do the gioi sau camera (v3.6.1) */
+  gioiHanTheGioi?: { trai: number; phai: number; tren: number; duoi: number };
 };
 
 /** Tao duong vien rang cua kich tinh cho bong bong quat_thao (tat dinh 100%) */
@@ -70,6 +74,8 @@ export const BongBongChat: React.FC<BongBongChatProps> = ({
   dauLocalY,
   dir,
   banKinhDau = 26,
+  vungMatCanTranh,
+  gioiHanTheGioi,
 }) => {
   const frame = useCurrentFrame();
   if (!noiDung || !noiDung.trim()) {
@@ -86,6 +92,8 @@ export const BongBongChat: React.FC<BongBongChatProps> = ({
     dauLocalY,
     dir,
     banKinhDau,
+    vungMatCanTranh,
+    gioiHanTheGioi,
   });
 
   if (bc.dong.length === 0) {

@@ -390,8 +390,8 @@ function tinhGocQuayCoSo(
     }
 
     case 'can_mat_trai': {
-      // Zoom 1.85x-2.1x khoa mat nhan vat ben trai tai quy tac 1/3 (x=640, y=380)
-      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 1.96, 1.85, 2.1);
+      // Zoom 1.85x-2.1x khoa mat nhan vat ben trai gan quy tac 1/3 (x=700, y=380; v3.6.1 can hon 2.06x)
+      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 2.06, 1.85, 2.1);
       const loXo = kepGiaTri(springTatDinh(f, 14, 185), 0, 1.04);
       const zoom = noiSuy(1.22, zoomDich, loXo) + easeInOutSine(tienDo) * 0.03;
       const zoomKep = kepGiaTri(zoom, 1.2, 2.12);
@@ -405,13 +405,13 @@ function tinhGocQuayCoSo(
               y: uocLuongToaDoMatY(traiNhat),
             }
           : { x: 520, y: 560 };
-      const { panX, panY } = tinhPanQuyTacMotPhanBa(tam.x, tam.y, zoomKep, 640, 380);
+      const { panX, panY } = tinhPanQuyTacMotPhanBa(tam.x, tam.y, zoomKep, 700, 380);
       return { zoom: zoomKep, panX, panY, rot: 0 };
     }
 
     case 'can_mat_phai': {
-      // Zoom 1.85x-2.1x khoa mat nhan vat ben phai tai quy tac 2/3 (x=1280, y=380)
-      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 1.96, 1.85, 2.1);
+      // Zoom 1.85x-2.1x khoa mat nhan vat ben phai gan quy tac 2/3 (x=1220, y=380; v3.6.1 can hon 2.06x)
+      const zoomDich = kepGiaTri(mayQuay.doPhong ?? 2.06, 1.85, 2.1);
       const loXo = kepGiaTri(springTatDinh(f, 14, 185), 0, 1.04);
       const zoom = noiSuy(1.22, zoomDich, loXo) + easeInOutSine(tienDo) * 0.03;
       const zoomKep = kepGiaTri(zoom, 1.2, 2.12);
@@ -425,7 +425,7 @@ function tinhGocQuayCoSo(
               y: uocLuongToaDoMatY(phaiNhat),
             }
           : { x: 1400, y: 560 };
-      const { panX, panY } = tinhPanQuyTacMotPhanBa(tam.x, tam.y, zoomKep, 1280, 380);
+      const { panX, panY } = tinhPanQuyTacMotPhanBa(tam.x, tam.y, zoomKep, 1220, 380);
       return { zoom: zoomKep, panX, panY, rot: 0 };
     }
 
@@ -482,6 +482,66 @@ function tinhGocQuayCoSo(
     default:
       return { zoom: 1, panX: 0, panY: 0, rot: 0 };
   }
+}
+
+/** Hop an toan ngang (toa do the gioi, truoc camera) cua 1 nhan vat + the ten (Nameplate) */
+export type HopAnToanTheGioi = {
+  trai: number;
+  phai: number;
+};
+
+/** Vung an toan ngang tren MAN HINH sau camera: >= 14.2% moi ben (273px .. 1647px) */
+export const KHUNG_AN_TOAN_MAN_HINH_X_MIN = 273;
+export const KHUNG_AN_TOAN_MAN_HINH_X_MAX = KHUNG_RONG - 273;
+
+/**
+ * Ap khung an toan SAU khi camera da zoom/pan (v3.6.1):
+ * - Gioi han zoom toi da sao cho TAT CA hop nhan vat + Nameplate vua trong [273..1647] tren man hinh.
+ * - Kep panX vao giao cua (a) vung an toan Nameplate va (b) vung khong lo vien den |panX| <= 960*(z-1).
+ * - Giu nguyen y do khung hinh goc (pan duoc chon gan nhat voi pan dao dien mong muon).
+ * Cong thuc man hinh: xManHinh = 960 + panX + (xTheGioi - 960) * zoom (transformOrigin center, bo qua rot nho).
+ */
+export function apKhungAnToanNameplate(
+  bienDoi: KetQuaBienDoiCamera,
+  danhSachHop: readonly HopAnToanTheGioi[],
+  xMin = KHUNG_AN_TOAN_MAN_HINH_X_MIN,
+  xMax = KHUNG_AN_TOAN_MAN_HINH_X_MAX,
+): KetQuaBienDoiCamera {
+  if (!danhSachHop || danhSachHop.length === 0 || bienDoi.laChiaDoiManHinh) {
+    return bienDoi;
+  }
+  let L = Infinity;
+  let R = -Infinity;
+  for (const h of danhSachHop) {
+    if (Number.isFinite(h.trai)) L = Math.min(L, h.trai);
+    if (Number.isFinite(h.phai)) R = Math.max(R, h.phai);
+  }
+  if (!Number.isFinite(L) || !Number.isFinite(R) || R <= L) {
+    return bienDoi;
+  }
+  const rongAnToan = xMax - xMin;
+  const zoomGoc = Math.max(1, Number.isFinite(bienDoi.zoom) ? bienDoi.zoom : 1);
+  const zoomToiDa = Math.max(1, rongAnToan / (R - L));
+  const zoom = Math.min(zoomGoc, zoomToiDa);
+
+  // Khi zoom bi ha, giu nguyen diem nhin cua dao dien bang cach quy doi pan theo ti le zoom
+  const heSoPan = zoomGoc > 1 ? (zoom - 1) / (zoomGoc - 1) : 1;
+  const panXMongMuon = (Number.isFinite(bienDoi.panX) ? bienDoi.panX : 0) * heSoPan;
+  const panYMongMuon = (Number.isFinite(bienDoi.panY) ? bienDoi.panY : 0) * heSoPan;
+
+  const maxPanX = TAM_X * (zoom - 1);
+  const maxPanY = TAM_Y * (zoom - 1);
+  const panXMinAnToan = xMin - TAM_X - (L - TAM_X) * zoom;
+  const panXMaxAnToan = xMax - TAM_X - (R - TAM_X) * zoom;
+  const duoi = Math.max(-maxPanX, panXMinAnToan);
+  const tren = Math.min(maxPanX, panXMaxAnToan);
+  const panX =
+    duoi <= tren
+      ? kepGiaTri(panXMongMuon, duoi, tren)
+      : kepGiaTri((panXMinAnToan + panXMaxAnToan) / 2, -maxPanX, maxPanX);
+  const panY = kepGiaTri(panYMongMuon, -maxPanY, maxPanY);
+
+  return { ...bienDoi, zoom, panX, panY };
 }
 
 /**

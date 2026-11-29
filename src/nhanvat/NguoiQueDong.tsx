@@ -69,6 +69,10 @@ type NguoiQueDongProps = {
   nguoiDangNoi?: string | null;
   /** ID Mascot kenh duoc phep nhep mieng khi dan chuyen (mac dinh 'mascot_pi') */
   mascotId?: string;
+  /** Vung mat cac nhan vat khac (toa do the gioi) de bong bong thoai khong che mat (v3.6.1) */
+  vungMatCanTranh?: readonly { x: number; y: number; r: number }[];
+  /** An the ten trong SVG (canh can mat dac ta tu ve Nameplate HUD rieng, v3.6.1) */
+  anTheTen?: boolean;
 };
 
 // Chu ky chop mat khong deu tu nhien (co xen nhip chop doi 34 frame)
@@ -1174,6 +1178,8 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
   kieuPhatNgon: kieuPhatNgonProp,
   nguoiDangNoi: nguoiDangNoiProp,
   mascotId,
+  vungMatCanTranh,
+  anTheTen = false,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -1449,6 +1455,23 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
             thamSoAnhSang,
           )}
 
+          {/* Huy hieu π tren nguc ao: nhan dien Mascot dan chuyen cua kenh o moi canh (v3.6.1) */}
+          {laMascot && (
+            <g
+              transform={`translate(${(noiSuy(xuong.co.x, xuong.hong.x, 0.3) + 7 * dir).toFixed(1)}, ${(noiSuy(xuong.co.y, xuong.hong.y, 0.3) + nhunVaiNoiY * 0.5).toFixed(1)})`}
+            >
+              <circle cx={0} cy={0} r={8.6} fill="#FACC15" stroke={mauNet} strokeWidth={2.2} />
+              <path
+                d="M -4.6 -2.6 H 4.8 M -2.2 -2.6 C -2.2 1.2, -2.6 3.4, -3.8 4.6 M 2 -2.6 V 3.2 C 2 4.4, 2.8 4.8, 3.9 4.2"
+                fill="none"
+                stroke={mauNet}
+                strokeWidth={1.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+
           {/* Ao khoac mua dong them chi tiet co long khi dung tuThe mac_ao_khoac */}
           {tuThe === 'mac_ao_khoac' &&
             veLopTuThePhiaTruoc(
@@ -1643,7 +1666,7 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
       )}
 
       {/* The ten nhan vat tu co gian theo do dai chuoi & luon nam trong vung an toan ngang/doc */}
-      {hopTen.text.length > 0 && (
+      {hopTen.text.length > 0 && !anTheTen && (
         <g transform={`translate(${viTriTenX.toFixed(1)}, ${viTriTenY.toFixed(1)})`}>
           <rect
             x={-hopTen.width / 2}
@@ -1683,6 +1706,13 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
           dauLocalY={doTuoi === 'so_sinh' ? -58 : xuong.dau.y}
           dir={dir}
           banKinhDau={banKinhDau}
+          vungMatCanTranh={vungMatCanTranh}
+          gioiHanTheGioi={{
+            trai: 960 + (34 - 960 - panXCam) / zoomCam,
+            phai: 960 + (1886 - 960 - panXCam) / zoomCam,
+            tren: 540 + (60 - 540 - panYCam) / zoomCam,
+            duoi: 540 + (900 - 540 - panYCam) / zoomCam,
+          }}
         />
       )}
     </g>
