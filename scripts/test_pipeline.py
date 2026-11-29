@@ -2189,16 +2189,27 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
             "TTS_PITCH_BINH_LUAN_HAI": "+5Hz",
         }
 
-        # 1. Kich ban cu khong co vaiNoi -> fallback 100% ve TTS_VOICE/rate/pitch mac dinh
+        # 1. Kich ban cu khong co vaiNoi -> khoa cung giong dan chuyen NamMinhNeural (+10% mac dinh) (v3.6)
         v_cu, r_cu, p_cu = lay_cau_hinh_giong_theo_vai(None, env_cfg=env_custom)
-        self.assertEqual((v_cu, r_cu, p_cu), ("vi-VN-NamMinhNeural", "+0%", "+0Hz"))
+        self.assertEqual((v_cu, r_cu, p_cu), ("vi-VN-NamMinhNeural", "+10%", "+0Hz"))
 
-        # 2. 3 vai noi khac nhau -> giong / toc do / cao do khac nhau & hash SHA-256 khac nhau
-        c_dan = xac_dinh_cau_hinh_tts_canh({"vaiNoi": "nguoi_dan"}, env_cfg=env_custom)
-        c_nv = xac_dinh_cau_hinh_tts_canh({"vaiNoi": "nhan_vat"}, env_cfg=env_custom)
+        # 2. 3 vai noi khac nhau -> giong / toc do / cao do khac nhau & hash SHA-256 khac nhau (v3.6: khoa NamMinhNeural cho dan chuyen & hai)
+        c_dan = xac_dinh_cau_hinh_tts_canh({"vaiNoi": "nguoi_dan", "kieuPhatNgon": "dan_chuyen"}, env_cfg=env_custom)
+        c_nv = xac_dinh_cau_hinh_tts_canh(
+            {
+                "vaiNoi": "nhan_vat",
+                "kieuPhatNgon": "doi_thoai",
+                "nguoiDangNoi": "sophie",
+                "nhanVat": [{"id": "sophie", "x": 700, "y": 810, "huong": "phai"}],
+            },
+            env_cfg=env_custom,
+            danh_sach_nv=[{"id": "sophie", "ten": "Sophie Germain", "gioiTinh": "nu"}],
+        )
         c_hai = xac_dinh_cau_hinh_tts_canh(
             {
                 "vaiNoi": "binh_luan_hai",
+                "kieuPhatNgon": "dan_chuyen",
+                "camXucGiong": "hai_huoc",
                 "loiBinhHaiHuoc": {"noiDung": "Cười xỉu!", "viTri": "goc_phai"},
             },
             env_cfg=env_custom,
@@ -2206,10 +2217,9 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
         self.assertEqual(c_dan["voice"], "vi-VN-NamMinhNeural")
         self.assertEqual(c_dan["nghiDauGiay"], 0.0)
         self.assertEqual(c_nv["voice"], "vi-VN-HoaiMyNeural")
-        self.assertEqual(c_nv["rate"], "-2%")
-        self.assertEqual(c_hai["voice"], "vi-VN-HoaiMyNeural")
-        self.assertEqual(c_hai["rate"], "+8%")
-        self.assertEqual(c_hai["pitch"], "+5Hz")
+        self.assertEqual(c_hai["voice"], "vi-VN-NamMinhNeural")
+        self.assertEqual(c_hai["rate"], "+14%")
+        self.assertEqual(c_hai["pitch"], "+4Hz")
         self.assertAlmostEqual(c_hai["nghiDauGiay"], NGHI_TRUOC_PUNCHLINE_GIAY, places=2)
 
         h_dan = bam_noi_dung_tts("Cùng một câu", c_dan["voice"], c_dan["rate"], c_dan["pitch"], c_dan["nghiDauGiay"])
@@ -2254,10 +2264,11 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
 
             cache_data = json.loads((du_lieu_dir / slug / "cache_audio.json").read_text(encoding="utf-8"))
             self.assertEqual(cache_data["canh_001"]["voice"], "vi-VN-NamMinhNeural")
-            self.assertEqual(cache_data["canh_002"]["voice"], "vi-VN-HoaiMyNeural")
-            self.assertEqual(cache_data["canh_003"]["rate"], "+8%")
+            self.assertEqual(cache_data["canh_002"]["voice"], "vi-VN-NamMinhNeural")
+            self.assertEqual(cache_data["canh_003"]["voice"], "vi-VN-NamMinhNeural")
+            self.assertEqual(cache_data["canh_003"]["rate"], "+14%")
             self.assertGreater(cache_data["canh_003"]["nghiDauGiay"], 0.0)
-            # Canh cu khong co vaiNoi (canh_004) fallback ve TTS_VOICE
+            # Canh cu khong co vaiNoi (canh_004) fallback ve giong dan chuyen NamMinhNeural
             self.assertEqual(cache_data["canh_004"]["voice"], "vi-VN-NamMinhNeural")
 
             # Doi vaiNoi cua canh_001 tu nguoi_dan -> nhan_vat: chi sinh lai DUNG canh_001!
@@ -3206,22 +3217,57 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
             parsed = yaml.safe_load(text)
             self.assertIsInstance(parsed, dict)
             jobs = parsed.get("jobs") or {}
-            self.assertEqual(list(jobs.keys()), ["chuan-bi", "render-song-song", "ghep-va-luu"])
+            self.assertEqual(
+                list(jobs.keys()), ["chuan-bi", "render-song-song", "ghep-va-luu", "bao-ket-qua"]
+            )
             self.assertEqual(jobs["render-song-song"].get("needs"), ["chuan-bi"])
             self.assertIn("matrix", jobs["render-song-song"].get("strategy") or {})
             self.assertEqual(jobs["ghep-va-luu"].get("needs"), ["chuan-bi", "render-song-song"])
+            self.assertEqual(
+                jobs["bao-ket-qua"].get("needs"), ["chuan-bi", "render-song-song", "ghep-va-luu"]
+            )
+            # PyYAML doc khoa `on:` thanh True (YAML 1.1)
+            trigger = parsed.get("on", parsed.get(True)) or {}
+            self.assertEqual(list(trigger.keys()), ["workflow_dispatch"])
+            inputs = trigger["workflow_dispatch"]["inputs"]
+            self.assertLessEqual(len(inputs), 10, "GitHub gioi han so input workflow_dispatch")
+            for ten in ("ma_bai", "chu_de", "che_do"):
+                self.assertFalse(inputs[ten].get("required"), f"Input {ten} phai tuy chon")
+            self.assertEqual(inputs["che_do"].get("default"), "full")
         else:
             import re as _re
 
             jobs_section = text.split("\njobs:\n", 1)[1]
             cac_job = _re.findall(r"^  ([a-z0-9-]+):\s*$", jobs_section, flags=_re.MULTILINE)
-            self.assertEqual(cac_job, ["chuan-bi", "render-song-song", "ghep-va-luu"])
+            self.assertEqual(cac_job, ["chuan-bi", "render-song-song", "ghep-va-luu", "bao-ket-qua"])
 
-        # Xac minh du luong 3 job song song theo chunk, lich chay cach 2 ngay, dang YouTube & tu dong luu bo nho
+        # Chi chay khi Google Apps Script kich hoat qua workflow_dispatch: KHONG con lich cron ngam
+        self.assertNotIn("schedule:", text)
+        self.assertNotRegex(text, r"(?m)^\s*-\s*cron:")
+        # Callback ve Apps Script: theo dung 302 (khong -X POST) & KHONG ghi cung URL webhook
+        self.assertNotIn("-X POST", text)
+        self.assertNotIn("script.google.com", text)
+
+        # Xac minh du luong 3 job song song theo chunk, kich hoat tu Apps Script, dang YouTube & tu dong luu bo nho
         for bat_buoc in (
-            "schedule:",
-            "- cron: '0 0 */2 * *'",
-            "0 0 * * 1,3,5",
+            "ma_bai:",
+            "che_do:",
+            "default: 'full'",
+            "MA_BAI:",
+            "CHU_DE:",
+            "CHE_DO:",
+            "khong_dang",
+            "chi_kich_ban",
+            "  bao-ket-qua:",
+            "Bao ket qua ve Google Apps Script",
+            "needs: [chuan-bi, render-song-song, ghep-va-luu]",
+            "secrets.APPS_SCRIPT_WEBHOOK_URL",
+            "env.APPS_SCRIPT_WEBHOOK_URL != ''",
+            "secrets.WEBHOOK_SECRET",
+            '"loai": "callback_10p"',
+            "curl -sS -L",
+            'Content-Type: application/json',
+            "${{ job.status }}",
             "workflow_dispatch:",
             "concurrency:",
             "group: ${{ github.workflow }}-${{ github.ref }}",
@@ -3250,10 +3296,7 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
             "YOUTUBE_CLIENT_ID",
             "YOUTUBE_CLIENT_SECRET",
             "YOUTUBE_REFRESH_TOKEN",
-            "tu_dong_dang_youtube:",
-            "che_do_dang:",
-            "- hen_gio",
-            "- rieng_tu",
+            "rieng_tu",
             "--gio-cong-khai-vn",
             "--chi-rieng-tu",
             "actions/cache@v4",
@@ -3269,7 +3312,6 @@ class TestGiuChanNguoiXemV07Offline(unittest.TestCase):
             "slug:",
             "chi_chay_lai_chunk:",
             "tat_visual_qa:",
-            "UTC+7",
             "du_lieu/bo_nho_hoc_hoi.json",
             "bao_cao_visual_qa.json",
             "thumbnail_*.png",
@@ -5164,8 +5206,8 @@ class TestNangCapV30Buoc4Offline(unittest.TestCase):
         }
         kb_sach, _ = chuan_hoa_toan_bo_kich_ban(raw_kb)
         c1, c2 = kb_sach["chuong"][0]["canh"]
-        # Tu dong gan dao_goc_can_mat & bao toan kieuBongBong, doPhong=2.2
-        self.assertEqual(c1["mayQuay"]["gocQuay"], "dao_goc_can_mat")
+        # Tu dong gan shot_reverse_shot (v3.6) & bao toan kieuBongBong, doPhong=2.2
+        self.assertEqual(c1["mayQuay"]["gocQuay"], "shot_reverse_shot")
         self.assertTrue(c1["mayQuay"]["tuDongFocusNguoiNoi"])
         self.assertEqual(c1["luotThoai"][0]["kieuBongBong"], "quat_thao")
         self.assertEqual(c1["luotThoai"][1]["kieuBongBong"], "ca_khia")
@@ -5899,6 +5941,202 @@ class TestNangCapV35KeChuyenOffline(unittest.TestCase):
         p2 = tao_prompt_tang_2_hoi(bp_gia, hoi_gia, KHUNG_6_HOI[0], "di_dom_gan_gui", "")
         for kw in ("COLD OPEN 15 GIAY", "OPEN LOOP", "AN DU HIEN DAI", "ngatNhacPunchline", "ban_do_hanh_trinh", "bao_chi_co", "phan_ung_cam", "endScreen"):
             self.assertIn(kw.lower(), p2.lower(), f"Prompt tang 2 thieu '{kw}'")
+
+
+class TestNangCapV36Offline(unittest.TestCase):
+    """Kiem dinh toan dien 5 nhom sua loi v3.6 sau nghiem thu tap Galois (100% offline)."""
+
+    def test_v36_khoa_giong_dan_chuyen_prosody_va_ho_so_gioi_tinh_tuoi(self) -> None:
+        from scripts.pipeline.tao_kich_ban_10p import ID_MASCOT_KENH
+
+        env_co_hoai_my = {
+            "TTS_VOICE": "vi-VN-HoaiMyNeural",
+            "TTS_VOICE_NGUOI_DAN": "vi-VN-HoaiMyNeural",
+            "TTS_VOICE_BINH_LUAN_HAI": "vi-VN-HoaiMyNeural",
+            "TTS_VOICE_NHAN_VAT": "vi-VN-HoaiMyNeural",
+        }
+        ban_do_nv = {
+            "galois": {"id": "galois", "ten": "Évariste Galois", "doTuoi": "thieu_nien", "gioiTinh": "nam"},
+            "fourier": {"id": "fourier", "ten": "Joseph Fourier", "doTuoi": "gia", "gioiTinh": "nam"},
+            "poisson": {"id": "poisson", "ten": "Siméon Denis Poisson", "doTuoi": "gia", "gioiTinh": "nam"},
+            "sophie": {"id": "sophie", "ten": "Sophie Germain", "doTuoi": "truong_thanh", "gioiTinh": "nu"},
+            ID_MASCOT_KENH: {"id": ID_MASCOT_KENH, "ten": "Giáo Sư Pi", "gioiTinh": "nam"},
+        }
+        ds_nv = list(ban_do_nv.values())
+
+        # 1. Nguoi dan chuyen & Mascot Pi BAT BUOC khoa cung vi-VN-NamMinhNeural, khong bao gio dao sang HoaiMyNeural
+        for cam_xuc, expected_rate, expected_pitch in (
+            ("hook", "+14%", "+4Hz"),
+            ("hai_huoc", "+14%", "+4Hz"),
+            ("kich_tinh", "+14%", "+4Hz"),
+            ("bi_an", "-2%", "-3Hz"),
+            ("tram_lang", "-2%", "-3Hz"),
+            ("giai_thich", "+8%", "+1Hz"),
+            ("binh_thuong", "+8%", "+1Hz"),
+        ):
+            cfg = xac_dinh_cau_hinh_tts_canh(
+                {"kieuPhatNgon": "dan_chuyen", "camXucGiong": cam_xuc},
+                env_cfg=env_co_hoai_my,
+                danh_sach_nv=ds_nv,
+            )
+            self.assertEqual(cfg["voice"], "vi-VN-NamMinhNeural")
+            self.assertEqual(cfg["rate"], expected_rate)
+            self.assertEqual(cfg["pitch"], expected_pitch)
+
+        # Mascot Pi o Cold Open / tuong tac van khoa NamMinhNeural (+10%)
+        g_mascot = lay_cau_hinh_giong_nhan_vat(ID_MASCOT_KENH, ds_nv, env_cfg=env_co_hoai_my)
+        self.assertEqual(g_mascot, ("vi-VN-NamMinhNeural", "+10%", "+0Hz"))
+
+        # 2. Doi thoai phan giong theo gioi tinh & do tuoi: nam tre (+12%, +6Hz), nam lon tuoi (-2%, -7Hz), nu -> HoaiMyNeural
+        g_galois = lay_cau_hinh_giong_nhan_vat("galois", ds_nv, env_cfg=env_co_hoai_my)
+        g_fourier = lay_cau_hinh_giong_nhan_vat("fourier", ds_nv, env_cfg=env_co_hoai_my)
+        g_poisson = lay_cau_hinh_giong_nhan_vat("poisson", ds_nv, env_cfg=env_co_hoai_my)
+        g_sophie = lay_cau_hinh_giong_nhan_vat("sophie", ds_nv, env_cfg=env_co_hoai_my)
+        self.assertEqual(g_galois, ("vi-VN-NamMinhNeural", "+12%", "+6Hz"))
+        self.assertEqual(g_fourier, ("vi-VN-NamMinhNeural", "-2%", "-7Hz"))
+        self.assertEqual(g_poisson, ("vi-VN-NamMinhNeural", "-2%", "-7Hz"))
+        self.assertEqual(g_sophie[0], "vi-VN-HoaiMyNeural")
+
+    def test_v36_chuan_hoa_nam_4_chu_so_chi_cho_tts_giu_nguyen_phu_de(self) -> None:
+        cau_goc = "Năm 1823 Galois vào trường, rồi đến 1831 bị giam tại Sainte-Pélagie."
+        tts_out = chuan_hoa_doc_toan(cau_goc)
+        self.assertIn("năm một nghìn tám trăm hai mươi ba", tts_out.lower())
+        self.assertIn("một nghìn tám trăm ba mươi mốt", tts_out.lower())
+        self.assertNotIn("1823", tts_out)
+        self.assertNotIn("1831", tts_out)
+        # Nam co hang chuc bang 0 ("1805") va tron nghin ("2000")
+        self.assertIn("một nghìn tám trăm linh năm", chuan_hoa_doc_toan("Vào năm 1805").lower())
+        self.assertIn("hai nghìn", chuan_hoa_doc_toan("Năm 2000").lower())
+        # Phu de hien thi van giu nguyen so 1823 / 1831
+        phu_de = chia_phu_de(cau_goc)
+        self.assertIn("1823", " ".join(phu_de))
+        self.assertIn("1831", " ".join(phu_de))
+
+    def test_v36_nha_tu_phong_giam_co_loc_ca_phe_end_screen_va_chong_lap_giua_cac_hoi(self) -> None:
+        from scripts.pipeline.tao_kich_ban_10p import (
+            chuan_hoa_boi_canh_theo_ngu_canh,
+            chuan_hoa_canh,
+            kiem_tra_lap_y_toan_tap,
+            lam_sach_end_screen_story_math,
+            uoc_luong_tong_thoi_luong_giay,
+        )
+
+        # 1. Nha tu -> phong_giam_co & chan den Hy Lap cho Phap TK19
+        self.assertEqual(
+            chuan_hoa_boi_canh_theo_ngu_canh("bo_bien_hy_lap", "Galois bị giam tại nhà tù Sainte-Pélagie."),
+            "phong_giam_co",
+        )
+        self.assertEqual(
+            chuan_hoa_boi_canh_theo_ngu_canh("bo_bien_hy_lap", "Tại Paris thế kỷ 19, Galois gặp Siméon Denis Poisson."),
+            "pho_co_chau_au",
+        )
+
+        # 2. chuan_hoa_canh khoa nhep mieng dan_chuyen, loc ly_ca_phe/tach_tra_nong o canh nem phan, sua boiCanh & endScreen
+        c_sach, _ = chuan_hoa_canh(
+            {
+                "boCuc": "hai_huoc",
+                "boiCanh": "bo_bien_hy_lap",
+                "kieuPhatNgon": "dan_chuyen",
+                "loiThoai": "Tại Paris, Galois tức giận ném phấn vào giám khảo giữa phòng thi!",
+                "nhanVat": [
+                    {"id": "galois", "x": 700, "y": 810, "huong": "phai", "vatCamTay": "ly_ca_phe", "dangNoi": True, "bongBongThoai": "Lệch lời dẫn!"}
+                ],
+                "daoCu": [{"loai": "tach_tra_nong", "x": 850, "y": 700}, {"loai": "bang_den", "x": 1200, "y": 500}],
+            },
+            canh_id="h2_c01",
+            danh_sach_nv_ids=["galois", "poisson"],
+        )
+        self.assertEqual(c_sach["boiCanh"], "giang_duong_dai_hoc")
+        self.assertFalse(c_sach["nhanVat"][0]["dangNoi"])
+        self.assertNotIn("bongBongThoai", c_sach["nhanVat"][0])
+        self.assertNotEqual(c_sach["nhanVat"][0].get("vatCamTay"), "ly_ca_phe")
+        self.assertFalse(any(dc.get("loai") == "tach_tra_nong" for dc in (c_sach.get("daoCu") or [])))
+
+        # 3. End-Screen xoa chu cung "So may 1729" va Ramanujan/Cantor tren tap Galois
+        es_sach = lam_sach_end_screen_story_math(
+            {
+                "khungTraiNhan": "Số máy 1729 — Ramanujan",
+                "khungPhaiNhan": "Nghịch lý Georg Cantor",
+                "loiDanXemTiep": "Xem ngay tập Số máy 1729 của Ramanujan!",
+            },
+            tieu_de_tap="Évariste Galois — Thiên tài đoản mệnh",
+        )
+        self.assertEqual(es_sach["khungTraiNhan"], "STORY MATH • TẬP TIẾP THEO")
+        self.assertEqual(es_sach["khungPhaiNhan"], "STORY MATH • DANH SÁCH PHÁT")
+        self.assertIn("Story Math", es_sach["loiDanXemTiep"])
+
+        # 4. Chong lap su kien lich su giua cac hoi
+        kb_lap_hoi = {
+            "chuong": [
+                {
+                    "id": "chuong_1",
+                    "canh": [
+                        {"id": "h1_c01", "loiThoai": "Năm 1831 Galois bị bắt giam tại nhà tù Sainte-Pélagie vì bài phát biểu phản đối nhà vua Pháp."}
+                    ],
+                },
+                {
+                    "id": "chuong_3",
+                    "canh": [
+                        {"id": "h3_c02", "loiThoai": "Vào năm 1831 Galois bị bắt giam ở nhà tù Sainte-Pélagie sau bài phát biểu phản đối nhà vua."}
+                    ],
+                },
+            ]
+        }
+        vp_lap = kiem_tra_lap_y_toan_tap(kb_lap_hoi)
+        self.assertTrue(any(v["loai"] in ("lap_su_kien_giua_cac_hoi", "lap_giai_thoai_cau_noi") for v in vp_lap))
+
+        # 5. Uoc luong thoi luong >= 600s
+        kb_du_10p = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=16)
+        for ch in kb_du_10p["chuong"]:
+            for c in ch["canh"]:
+                c["loiThoai"] = " ".join(["toán"] * 22)
+        self.assertGreaterEqual(uoc_luong_tong_thoi_luong_giay(kb_du_10p), 600.0)
+
+    def test_v36_log_chi_tiet_boi_canh_ai_khi_fail_hoac_skip(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        kb_mini = {
+            "tieuDe": "Évariste Galois",
+            "chuong": [
+                {
+                    "id": "chuong_1",
+                    "canh": [
+                        {"id": "c1", "boiCanh": "phong_giam_co", "thoiTiet": "ban_dem", "loiThoai": "Trong nhà tù Sainte-Pélagie."},
+                        {"id": "c2", "boiCanh": "pho_co_chau_au", "thoiTiet": "nang_dep", "loiThoai": "Trên phố cổ Paris."},
+                    ],
+                }
+            ],
+        }
+
+        def fake_http_404(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            return 404, '{"error":{"message":"model not found"}}'
+
+        buf = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with redirect_stdout(buf):
+                _, tk = sinh_boi_canh_cho_tap(
+                    slug="galois_log_test",
+                    du_lieu=kb_mini,
+                    thu_muc_du_lieu=root / "du_lieu",
+                    thu_muc_public=root / "public",
+                    che_do_offline=False,
+                    api_keys=["AIzaFakeTestKey1234"],
+                    image_models=["gemini-2.5-flash-image"],
+                    http_caller=fake_http_404,
+                    sleep_fn=lambda _: None,
+                )
+        logs = buf.getvalue()
+        self.assertIn("HTTP 404", logs)
+        self.assertIn("gemini-2.5-flash-image", logs)
+        self.assertIn("[BoiCanhAI][TONG KET]", logs)
+        self.assertIn("0/2 canh", logs)
+        self.assertEqual(tk["soAnhAiThanhCong"], 0)
+        self.assertEqual(tk["soCanhCoAnhAi"], 0)
+        self.assertEqual(tk["tongCanh"], 2)
+        self.assertIn("gemini-2.5-flash-image", tk["modelsDaGoi"])
+        self.assertTrue(any("HTTP 404" in m for m in tk["lyDoBoQuaHoacLoi"]))
 
 
 def main() -> int:

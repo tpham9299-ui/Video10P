@@ -82,13 +82,13 @@ python -X utf8 scripts/pipeline/san_xuat_lien_tuc.py
 
 ---
 
-## 3. Vận hành tự động cách 2 ngày & Tự động đăng YouTube trên GitHub Actions (`v3.0`)
+## 3. Vận hành theo lệnh Google Apps Script & Tự động đăng YouTube trên GitHub Actions (`v3.0`)
 
-Workflow `.github/workflows/tu-dong-video10p.yml` bật sẵn chế độ **tự động cách 2 ngày** (để tối ưu quota + nhịp xuất bản đều đặn), tự động đăng YouTube kèm hẹn giờ công khai `19:30` giờ Việt Nam (`+07:00`), và tối ưu chống OOM / timeout cho runner Ubuntu chuẩn:
+Workflow `.github/workflows/tu-dong-video10p.yml` **chỉ chạy khi Google Apps Script kích hoạt qua `workflow_dispatch`** (hoặc bấm tay), báo kết quả về Apps Script khi xong, tự động đăng YouTube kèm hẹn giờ công khai `19:30` giờ Việt Nam (`+07:00`), và tối ưu chống OOM / timeout cho runner Ubuntu chuẩn:
 
-### Lịch chạy tự động (`schedule`)
-- Mặc định: `cron: '0 0 */2 * *'` — tự động chạy lúc **07:00 sáng theo giờ Việt Nam (UTC+7), cách 2 ngày 1 lần** (và mặc định đặt lịch YouTube công khai lúc **19:30 cùng ngày `+07:00`**).
-- Dòng thay thế có sẵn trong YAML nếu muốn cố định Thứ 2 – Thứ 4 – Thứ 6 hằng tuần: `cron: '0 0 * * 1,3,5'`.
+### Kích hoạt từ Google Apps Script (không còn lịch `schedule`)
+- Workflow **không còn khối `schedule:` (cron)**: GitHub không tự chạy ngầm. Chỉ chạy khi Google Apps Script gọi REST API `POST /repos/<owner>/<repo>/actions/workflows/tu-dong-video10p.yml/dispatches` (body `{"ref":"main","inputs":{...}}`, token GitHub lưu trong *Script Properties* của Apps Script) hoặc khi bấm tay **Run workflow**.
+- Khi chạy xong (kể cả lỗi/hủy), job `bao-ket-qua` gửi JSON về `APPS_SCRIPT_WEBHOOK_URL` bằng `curl -sS -L` (không `-X POST` để theo đúng chuyển hướng `302` của Apps Script Web App): `loai: "callback_10p"`, `secret`, `ma_bai`, `chu_de`, `tieu_de`, `slug`, `che_do`, `trang_thai` (`success`/`failure`/`cancelled`), `run_url`, `link_video`, `loi`. Bỏ qua an toàn nếu chưa cài Secret URL.
 - Chống chồng chéo: `concurrency` nhóm theo `${{ github.workflow }}-${{ github.ref }}` (`cancel-in-progress: false`).
 
 ### Kiến trúc 3 Job tối ưu hiệu năng CI
@@ -100,7 +100,7 @@ Workflow `.github/workflows/tu-dong-video10p.yml` bật sẵn chế độ **tự
 3. **`ghep-va-luu` (`timeout-minutes: 25`, `permissions: contents: write`)**:
    - Ghép FFmpeg auto-ducking `-14 LUFS`, xuất `.srt`, `chapters_va_mo_ta.txt`, trích nhanh lưới 18 khung keyframe, chạy Visual QA (trừ khi bật `tat_visual_qa`) và render 3 Thumbnail A/B.
    - Chạy `--hoan-tat-tu-meta` cập nhật `bo_nho_hoc_hoi.json`.
-   - Chạy `scripts/pipeline/dang_youtube.py` (nếu bật `tu_dong_dang_youtube` và đã cài 3 Secrets OAuth YouTube; nếu chưa cài Secret thì in hướng dẫn & thoát mã `0` an toàn): tự upload Resumable 8MB, đặt lịch `publishAt` `19:30 +07:00` (hoặc `--chi-rieng-tu`), gắn `thumbnail_1.png`, tải phụ đề `phu_de.srt` và lưu `youtubeVideoId` + `youtubePublishAt` vào `bo_nho_hoc_hoi.json`.
+   - Chạy `scripts/pipeline/dang_youtube.py` (nếu `che_do` khác `khong_dang`/`chi_kich_ban` và đã cài 3 Secrets OAuth YouTube; nếu chưa cài Secret thì in hướng dẫn & thoát mã `0` an toàn): tự upload Resumable 8MB, đặt lịch `publishAt` `19:30 +07:00` (hoặc `--chi-rieng-tu` khi `che_do: rieng_tu`), gắn `thumbnail_1.png`, tải phụ đề `phu_de.srt` và lưu `youtubeVideoId` + `youtubePublishAt` vào `bo_nho_hoc_hoi.json`.
    - Upload artifact sản phẩm hoàn chỉnh (`retention-days: 14`).
    - Lưu `bo_nho_hoc_hoi.json` & tư liệu nhẹ (loại trừ `cache_boi_canh.json` và `public/boi_canh/` khỏi git), `git pull --rebase origin main` và push lên `main`.
 
@@ -109,19 +109,19 @@ Vào tab **Actions** → **Tu Dong San Xuat Video Toan Hoc >10 Phut** → **Run 
 
 | Tham số (`input`) | Kiểu | Ý nghĩa |
 | --- | --- | --- |
-| `chu_de` | `string` | Chủ đề đặt hàng riêng (để trống để AI tự săn & chọn chủ đề ưu tiên số 1 trong hàng đợi). |
+| `ma_bai` | `string` | Mã theo dõi từ Apps Script (để trống = tự dùng `slug` hoặc `gh-<run_id>`), được gửi lại trong callback. |
+| `chu_de` | `string` | Chủ đề chỉ định từ Zalo/Apps Script (để trống để AI tự săn & chọn chủ đề ưu tiên số 1 trong hàng đợi). |
+| `che_do` | `string` | `full` (mặc định: render + đăng hẹn giờ `19:30` VN), `rieng_tu` (render + đăng Private), `khong_dang` (render, không đăng YouTube), `chi_kich_ban` (chỉ nghiên cứu & biên kịch). Giá trị lạ tự về `full`. |
 | `slug` | `string` | Slug tùy chọn hoặc slug đã tồn tại trong `du_lieu/` để tận dụng cache. |
 | `chi_chay_lai_chunk` | `string` | Chỉ chạy lại 1 hoặc nhiều chunk cụ thể (VD: `hoi_03_p1` hoặc `hoi_02,hoi_03_p1`). |
-| `tat_anh_ai` | `boolean` | Tắt sinh bối cảnh minh họa AI (dùng 22 bối cảnh Parallax SVG có sẵn để tiết kiệm quota/thời gian). |
+| `tat_anh_ai` | `boolean` | Tắt sinh bối cảnh minh họa AI (dùng bối cảnh Parallax SVG có sẵn để tiết kiệm quota/thời gian). |
 | `tat_visual_qa` | `boolean` | Bỏ qua bước gọi Gemini Vision Visual QA. |
-| `chi_tao_kich_ban` | `boolean` | Chỉ dừng sau bước nghiên cứu & biên kịch để tải `doc_duyet_kich_ban.md` về đọc trước. |
 | `tat_nhac_nen` | `boolean` | Tắt nhạc nền khi ghép video (vẫn giữ chuẩn hóa thoại `-14 LUFS`). |
-| `tu_dong_dang_youtube` | `boolean` | Tự động đăng video lên YouTube sau khi ghép xong (mặc định `true`; tự bỏ qua an toàn nếu thiếu Secret). |
-| `che_do_dang` | `choice` | Chế độ đăng YouTube: `hen_gio` (công khai lúc `19:30` VN `+07:00`) hoặc `rieng_tu` (Private chờ duyệt tay). |
 
 ### Thiết lập tối thiểu trên GitHub (chỉ cần 2 bước)
 1. **Secret `GEMINI_API_KEYS`**: vào **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, tên `GEMINI_API_KEYS`, dán các API key Gemini cách nhau bằng dấu phẩy. *(Không bắt buộc cài `YOUTUBE_API_KEY`; có thể thêm biến `GEMINI_IMAGE_MODELS` nếu muốn đổi thứ tự model tạo ảnh.)*
 2. **Quyền ghi nhánh `main`**: vào **Settings** → **Actions** → **General** → **Workflow permissions** → chọn **Read and write permissions** → **Save**.
+3. *(Tùy chọn, để báo kết quả về Apps Script)* Secret `APPS_SCRIPT_WEBHOOK_URL` (URL Web App `/exec`) và `WEBHOOK_SECRET` (chuỗi bí mật Apps Script dùng để xác thực callback). Không bao giờ ghi các giá trị này vào mã nguồn vì repo đang Public.
 
 ---
 
@@ -140,7 +140,7 @@ Hệ thống tích hợp sẵn `scripts/pipeline/dang_youtube.py` dùng thuần 
    - `YOUTUBE_CLIENT_SECRET`
    - `YOUTUBE_REFRESH_TOKEN`
 
-> **Lưu ý về dự án Google Cloud chưa xác minh audit**: Nếu Google Cloud project đang ở chế độ *Testing* (chưa gửi duyệt YouTube API audit), video upload qua API có thể bị khóa ở chế độ Riêng tư (`private`). Khi đó hãy chọn `che_do_dang: rieng_tu` trên GitHub Actions hoặc truyền cờ `--chi-rieng-tu` ở cục bộ để đăng dạng Riêng tư rồi bấm công khai tay trong YouTube Studio.
+> **Lưu ý về dự án Google Cloud chưa xác minh audit**: Nếu Google Cloud project đang ở chế độ *Testing* (chưa gửi duyệt YouTube API audit), video upload qua API có thể bị khóa ở chế độ Riêng tư (`private`). Khi đó hãy chọn `che_do: rieng_tu` trên GitHub Actions hoặc truyền cờ `--chi-rieng-tu` ở cục bộ để đăng dạng Riêng tư rồi bấm công khai tay trong YouTube Studio.
 
 ### Bước 2 — Chạy đăng YouTube thủ công trên máy cục bộ (tùy chọn)
 - Đăng và hẹn giờ công khai lúc **19:30 hôm nay** (giờ Việt Nam `+07:00`; nếu đã qua 19:30 thì tự đẩy sang 19:30 ngày mai):

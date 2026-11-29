@@ -1,17 +1,26 @@
 name: Tu Dong San Xuat Video Toan Hoc >10 Phut
 
 on:
-  schedule:
-    # Tu dong chay 00:00 UTC = 07:00 sang theo gio Viet Nam (UTC+7), cach 2 ngay 1 lan.
-    # Dong thay the cho lich co dinh Thu 2 - Thu 4 - Thu 6 hang tuan luc 07:00 VN:
-    # - cron: '0 0 * * 1,3,5'
-    - cron: '20 4 * * *'
+  # Da go bo lich chay cron tu dong: GitHub KHONG tu chay ngam nua.
+  # Workflow chi chay khi Google Apps Script goi REST API workflow_dispatch
+  # (POST /repos/<owner>/<repo>/actions/workflows/tu-dong-video10p.yml/dispatches)
+  # hoac khi bam tay "Run workflow" trong tab Actions. Moi input deu tuy chon.
   workflow_dispatch:
     inputs:
-      chu_de:
-        description: 'Chu de dat hang rieng (de trong de AI tu dong san & chon tu hang doi)'
+      ma_bai:
+        description: 'Ma theo doi tu Apps Script (de trong = tu sinh theo slug / run_id)'
         required: false
         default: ''
+        type: string
+      chu_de:
+        description: 'Chu de chi dinh tu Zalo/Apps Script (de trong = AI tu chon tu hang doi trong du_lieu/)'
+        required: false
+        default: ''
+        type: string
+      che_do:
+        description: 'full = render + dang hen gio 19:30 VN | rieng_tu = render + dang Private | khong_dang = render, khong dang | chi_kich_ban = chi nghien cuu + kich ban'
+        required: false
+        default: 'full'
         type: string
       slug:
         description: 'Slug tuy chinh hoac slug da co san trong du_lieu/ (de trong de tu sinh)'
@@ -28,11 +37,6 @@ on:
         required: false
         default: false
         type: boolean
-      chi_tao_kich_ban:
-        description: 'Chi nghien cuu web + tao kich ban & tu kiem dinh (khong render MP4)'
-        required: false
-        default: false
-        type: boolean
       tat_nhac_nen:
         description: 'Tat nhac nen khi ghep video (van chuan hoa -14 LUFS)'
         required: false
@@ -43,19 +47,6 @@ on:
         required: false
         default: false
         type: boolean
-      tu_dong_dang_youtube:
-        description: 'Tu dong dang video len YouTube sau khi ghep xong (thoat an toan neu chua cai Secret)'
-        required: false
-        default: true
-        type: boolean
-      che_do_dang:
-        description: 'Che do dang YouTube: hen_gio (cong khai 19:30 VN) hoac rieng_tu (Private cho duyet tay)'
-        required: false
-        default: 'hen_gio'
-        type: choice
-        options:
-          - hen_gio
-          - rieng_tu
 
 permissions:
   contents: write
@@ -75,8 +66,27 @@ jobs:
       danh_sach_hoi: ${{ steps.xuat_output.outputs.danh_sach_hoi }}
       danh_sach_chunk: ${{ steps.xuat_output.outputs.danh_sach_chunk }}
       chi_tao_kich_ban: ${{ steps.xuat_output.outputs.chi_tao_kich_ban }}
+      tieu_de: ${{ steps.xuat_output.outputs.tieu_de }}
+      che_do: ${{ steps.che_do.outputs.che_do }}
 
     steps:
+      - name: Chuan hoa che do chay tu workflow_dispatch
+        id: che_do
+        env:
+          CHE_DO_INPUT: ${{ inputs.che_do || 'full' }}
+        run: |
+          CHE_DO="$(printf '%s' "$CHE_DO_INPUT" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          case "$CHE_DO" in
+            full|rieng_tu|khong_dang|chi_kich_ban) ;;
+            "") CHE_DO="full" ;;
+            *)
+              echo "::warning::che_do '$CHE_DO_INPUT' khong hop le -> dung mac dinh 'full'."
+              CHE_DO="full"
+              ;;
+          esac
+          echo "Che do chay: $CHE_DO"
+          echo "che_do=$CHE_DO" >> "$GITHUB_OUTPUT"
+
       - name: Lay ma nguon tu repo
         uses: actions/checkout@v4
         with:
@@ -125,13 +135,22 @@ jobs:
           GEMINI_IMAGE_MODELS: ${{ vars.GEMINI_IMAGE_MODELS || 'gemini-2.5-flash-image,imagen-3.0-generate-002,gemini-2.0-flash-exp-image-generation' }}
           TTS_VOICE: ${{ vars.TTS_VOICE || 'vi-VN-NamMinhNeural' }}
           TTS_VOICE_NGUOI_DAN: ${{ vars.TTS_VOICE_NGUOI_DAN || 'vi-VN-NamMinhNeural' }}
-          TTS_VOICE_NHAN_VAT: ${{ vars.TTS_VOICE_NHAN_VAT || 'vi-VN-HoaiMyNeural' }}
-          TTS_VOICE_BINH_LUAN_HAI: ${{ vars.TTS_VOICE_BINH_LUAN_HAI || 'vi-VN-HoaiMyNeural' }}
+          TTS_VOICE_NHAN_VAT: ${{ vars.TTS_VOICE_NHAN_VAT || 'vi-VN-NamMinhNeural' }}
+          TTS_VOICE_BINH_LUAN_HAI: ${{ vars.TTS_VOICE_BINH_LUAN_HAI || 'vi-VN-NamMinhNeural' }}
+          MA_BAI: ${{ inputs.ma_bai || '' }}
+          CHU_DE: ${{ inputs.chu_de || '' }}
+          CHE_DO: ${{ steps.che_do.outputs.che_do }}
           CHU_DE_INPUT: ${{ inputs.chu_de || '' }}
           SLUG_INPUT: ${{ inputs.slug || '' }}
-          CHI_TAO_KICH_BAN: ${{ inputs.chi_tao_kich_ban || false }}
           TAT_ANH_AI: ${{ inputs.tat_anh_ai || false }}
         run: |
+          if [ -n "$MA_BAI" ]; then
+            echo "Ma bai tu Apps Script: $MA_BAI"
+          fi
+          CHI_TAO_KICH_BAN="false"
+          if [ "$CHE_DO" = "chi_kich_ban" ]; then
+            CHI_TAO_KICH_BAN="true"
+          fi
           ARGS=("--so-tap" "1" "--xuat-meta-json" "out/thong_tin_chuan_bi.json" "--nguong-chia-chunk" "120")
           if [ -n "$CHU_DE_INPUT" ]; then
             ARGS+=("--chu-de" "$CHU_DE_INPUT")
@@ -175,6 +194,8 @@ jobs:
               fh.write(f"danh_sach_hoi={json.dumps(ds_hoi)}\n")
               fh.write(f"danh_sach_chunk={json.dumps(ds_chunk)}\n")
               fh.write(f"chi_tao_kich_ban={'true' if meta.get('chiTaoKichBan') else 'false'}\n")
+              tieu_de = " ".join(str(meta.get("tieuDe") or "").split())
+              fh.write(f"tieu_de={tieu_de}\n")
           PY
 
       - name: Tai len artifact trung gian gon nhe (retention 1 ngay)
@@ -290,6 +311,9 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
+    outputs:
+      link_video: ${{ steps.dang_youtube.outputs.link_video }}
+      tieu_de_youtube: ${{ steps.dang_youtube.outputs.tieu_de }}
 
     steps:
       - name: Lay ma nguon tu repo
@@ -385,18 +409,25 @@ jobs:
           python -X utf8 scripts/pipeline/san_xuat_lien_tuc.py --hoan-tat-tu-meta out/thong_tin_chuan_bi.json
 
       - name: Tu dong dang video len YouTube (hen gio 19:30 VN hoac rieng tu)
-        if: needs.chuan-bi.outputs.chi_tao_kich_ban != 'true' && (github.event_name != 'workflow_dispatch' || inputs.tu_dong_dang_youtube)
+        id: dang_youtube
+        if: needs.chuan-bi.outputs.chi_tao_kich_ban != 'true' && needs.chuan-bi.outputs.che_do != 'khong_dang'
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          CHE_DO_DANG: ${{ inputs.che_do_dang || 'hen_gio' }}
+          CHE_DO: ${{ needs.chuan-bi.outputs.che_do }}
         run: |
           ARGS=("--slug" "${{ needs.chuan-bi.outputs.slug }}" "--gio-cong-khai-vn" "19:30" "--cach-ngay" "0")
-          if [ "$CHE_DO_DANG" = "rieng_tu" ]; then
+          if [ "$CHE_DO" = "rieng_tu" ]; then
             ARGS+=("--chi-rieng-tu")
           fi
-          python -X utf8 scripts/pipeline/dang_youtube.py "${ARGS[@]}"
+          mkdir -p out
+          python -X utf8 scripts/pipeline/dang_youtube.py "${ARGS[@]}" | tee out/log_dang_youtube.txt
+          # Trich link + tieu de tu log de bao ve Google Apps Script (trong neu thieu Secret YouTube)
+          LINK="$(sed -n 's/^  - Lien ket : //p' out/log_dang_youtube.txt | head -n 1)"
+          TIEU_DE="$(sed -n 's/^  - Tieu de  : //p' out/log_dang_youtube.txt | head -n 1)"
+          echo "link_video=$LINK" >> "$GITHUB_OUTPUT"
+          echo "tieu_de=$TIEU_DE" >> "$GITHUB_OUTPUT"
 
       - name: Tai len artifact san pham hoan chinh (retention 14 ngay)
         if: always()
@@ -436,3 +467,85 @@ jobs:
           else
             echo "Khong co thay doi moi trong du_lieu/ de commit."
           fi
+
+  bao-ket-qua:
+    name: 4. Bao ket qua ve Google Apps Script
+    needs: [chuan-bi, render-song-song, ghep-va-luu]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      # Secret khong dung truc tiep trong `if:` duoc -> dua qua env cap job roi kiem tra rong
+      APPS_SCRIPT_WEBHOOK_URL: ${{ secrets.APPS_SCRIPT_WEBHOOK_URL }}
+
+    steps:
+      - name: Bao ket qua ve Google Apps Script
+        if: always() && env.APPS_SCRIPT_WEBHOOK_URL != ''
+        env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          MA_BAI_INPUT: ${{ inputs.ma_bai || '' }}
+          CHU_DE_INPUT: ${{ inputs.chu_de || '' }}
+          CHE_DO: ${{ needs.chuan-bi.outputs.che_do || inputs.che_do || 'full' }}
+          SLUG: ${{ needs.chuan-bi.outputs.slug }}
+          TIEU_DE: ${{ needs.ghep-va-luu.outputs.tieu_de_youtube || needs.chuan-bi.outputs.tieu_de }}
+          LINK_VIDEO: ${{ needs.ghep-va-luu.outputs.link_video }}
+          KQ_CHUAN_BI: ${{ needs.chuan-bi.result }}
+          KQ_RENDER: ${{ needs.render-song-song.result }}
+          KQ_GHEP: ${{ needs.ghep-va-luu.result }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python3 -X utf8 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          e = os.environ.get
+          ket_qua = {
+              "chuan-bi": e("KQ_CHUAN_BI", ""),
+              "render-song-song": e("KQ_RENDER", ""),
+              "ghep-va-luu": e("KQ_GHEP", ""),
+          }
+          # job.status cua job nay luon la success -> tong hop trang thai that tu 3 job san xuat
+          if any(v == "failure" for v in ket_qua.values()):
+              trang_thai = "failure"
+          elif any(v == "cancelled" for v in ket_qua.values()):
+              trang_thai = "cancelled"
+          elif ket_qua["chuan-bi"] == "success" and ket_qua["ghep-va-luu"] == "success":
+              trang_thai = "success"
+          else:
+              trang_thai = e("JOB_STATUS", "") or "unknown"
+
+          loi = ""
+          if trang_thai != "success":
+              chi_tiet = "; ".join(f"{k}: {v}" for k, v in ket_qua.items() if v not in ("success", "skipped"))
+              loi = (chi_tiet or "Workflow khong hoan tat thanh cong") + f" (xem log: {e('RUN_URL', '')})"
+
+          slug = e("SLUG", "")
+          payload = {
+              "loai": "callback_10p",
+              "secret": e("WEBHOOK_SECRET", ""),
+              "ma_bai": e("MA_BAI_INPUT", "") or slug or f"gh-{e('RUN_ID', '')}",
+              "chu_de": e("CHU_DE_INPUT", "") or e("TIEU_DE", "") or slug,
+              "tieu_de": e("TIEU_DE", ""),
+              "slug": slug,
+              "che_do": e("CHE_DO", ""),
+              "trang_thai": trang_thai,
+              "run_url": e("RUN_URL", ""),
+              "link_video": e("LINK_VIDEO", ""),
+              "loi": loi,
+          }
+          Path("payload_callback.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+          print(f"Trang thai gui ve Apps Script: {trang_thai}")
+          PY
+          # Khong ep method POST: --data-binary tu POST, -L theo dung chuyen huong 302 cua Apps Script Web App
+          if ! curl -sS -L --max-time 60 \
+            -H "Content-Type: application/json" \
+            --data-binary @payload_callback.json \
+            "$APPS_SCRIPT_WEBHOOK_URL"; then
+            echo "::warning::Khong gui duoc callback ve Google Apps Script."
+          fi
+          echo
+          rm -f payload_callback.json
