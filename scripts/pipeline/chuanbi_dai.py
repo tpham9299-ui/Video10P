@@ -20,13 +20,19 @@ GOC_DU_AN = Path(__file__).resolve().parents[2]
 if str(GOC_DU_AN) not in sys.path:
     sys.path.insert(0, str(GOC_DU_AN))
 
-from scripts.pipeline.chuan_hoa_doc_toan import chuan_hoa_doc_toan, tai_tu_dien_phat_am
+from scripts.pipeline.chuan_hoa_doc_toan import (
+    chuan_hoa_doc_toan,
+    tai_tu_dien_phat_am,
+    tao_loi_doc_tts,
+    tao_phu_de_hien_thi,
+)
 from scripts.pipeline.gemini_client import GeminiClient, tai_env
 from scripts.pipeline.tao_boi_canh_ai import (
     SO_LUONG_BOI_CANH_TOI_DA_MAC_DINH,
     sinh_boi_canh_cho_tap,
 )
 from scripts.pipeline.tao_kich_ban_10p import (
+    ap_dung_cong_thuc_giu_chan,
     kiem_tra_dau_tieng_viet,
     tu_dong_sua_dau_tieng_viet,
 )
@@ -705,6 +711,56 @@ def bam_noi_dung_tts(
     return hashlib.sha256(payload).hexdigest()
 
 
+def lay_ds_ten_nhan_vat(du_lieu: dict[str, Any]) -> list[str]:
+    """Danh sach ten hien thi cua nhan vat (de cat tien to "Ten: " khoi phu de/TTS)."""
+    ds: list[str] = []
+    for nv in du_lieu.get("danhSachNhanVat") or []:
+        if not isinstance(nv, dict):
+            continue
+        for khoa in ("ten", "tenHienThi", "tenDayDu"):
+            ten = str(nv.get(khoa) or "").strip()
+            if ten and ten not in ds:
+                ds.append(ten)
+    return ds
+
+
+def lam_sach_van_ban_hien_thi_kich_ban(du_lieu: dict[str, Any]) -> int:
+    """
+    v3.7: Chuan hoa tai cho moi chuoi HIEN THI (loiThoai, luotThoai[].noiDung, bongBongThoai, phuDe[]):
+    cat tien to ten nhan vat "Joan Clarke: " va khoi phuc chu so chuan ("năm một nghìn chín trăm năm mươi"
+    -> "năm 1950", "một hai ba bốn năm sáu" -> "123456"). Tra ve so chuoi da sua.
+    """
+    ds_ten = lay_ds_ten_nhan_vat(du_lieu)
+    so_sua = 0
+
+    def _sach(v: Any) -> Any:
+        nonlocal so_sua
+        if not isinstance(v, str) or not v.strip():
+            return v
+        moi = tao_phu_de_hien_thi(v, ds_ten)
+        if moi != re.sub(r"\s+", " ", v).strip():
+            so_sua += 1
+        return moi or v
+
+    for ch in du_lieu.get("chuong") or []:
+        if not isinstance(ch, dict):
+            continue
+        for canh in ch.get("canh") or []:
+            if not isinstance(canh, dict):
+                continue
+            if isinstance(canh.get("loiThoai"), str):
+                canh["loiThoai"] = _sach(canh["loiThoai"])
+            if isinstance(canh.get("phuDe"), list):
+                canh["phuDe"] = [_sach(d) for d in canh["phuDe"] if isinstance(d, str) and d.strip()]
+            for lt in canh.get("luotThoai") or []:
+                if isinstance(lt, dict) and isinstance(lt.get("noiDung"), str):
+                    lt["noiDung"] = _sach(lt["noiDung"])
+            for nv in canh.get("nhanVat") or []:
+                if isinstance(nv, dict) and isinstance(nv.get("bongBongThoai"), str):
+                    nv["bongBongThoai"] = _sach(nv["bongBongThoai"])
+    return so_sua
+
+
 def chia_phu_de(loi_thoai: str, max_ky_tu: int = 86) -> list[str]:
     """Chia loi thoai thanh cac dong phu de gon dep cho khung hinh 16:9."""
     sach = re.sub(r"\s+", " ", (loi_thoai or "").strip())
@@ -834,7 +890,7 @@ def tao_noi_dung_srt(
                 for lt in luot_thoai:
                     if not isinstance(lt, dict):
                         continue
-                    nd_lt = re.sub(r"\s+", " ", str(lt.get("noiDung") or "").strip())
+                    nd_lt = tao_phu_de_hien_thi(str(lt.get("noiDung") or ""))
                     if not nd_lt:
                         continue
                     bd_f = tu_frame + max(0, int(lt.get("batDauFrame") or 0))
@@ -854,7 +910,8 @@ def tao_noi_dung_srt(
                 continue
 
             ds_dong = canh.get("phuDe") if isinstance(canh.get("phuDe"), list) else []
-            ds_dong = [re.sub(r"\s+", " ", str(d).strip()) for d in ds_dong if str(d).strip()]
+            ds_dong = [tao_phu_de_hien_thi(str(d)) for d in ds_dong if str(d).strip()]
+            ds_dong = [d for d in ds_dong if d]
             if not ds_dong:
                 ds_dong = chia_phu_de(str(canh.get("loiThoai") or ""))
             if not ds_dong:
@@ -1338,13 +1395,15 @@ def tinh_toan_khung_hinh(
             # Giu nguyen chinh ta goc dep cho phuDe[] tren man hinh & .srt
             if isinstance(canh.get("luotThoai"), list) and canh["luotThoai"]:
                 dong_tu_luot = [
-                    re.sub(r"\s+", " ", str(lt.get("noiDung") or "").strip())
+                    tao_phu_de_hien_thi(str(lt.get("noiDung") or ""))
                     for lt in canh["luotThoai"]
                     if isinstance(lt, dict) and str(lt.get("noiDung") or "").strip()
                 ]
-                canh["phuDe"] = dong_tu_luot or chia_phu_de(canh.get("loiThoai", ""))
+                dong_tu_luot = [d for d in dong_tu_luot if d]
+                canh["phuDe"] = dong_tu_luot or chia_phu_de(tao_phu_de_hien_thi(canh.get("loiThoai", "")))
             else:
-                canh["phuDe"] = chia_phu_de(canh.get("loiThoai", ""))
+                # v3.7: phuDe giu nguyen chu so chuan & khong tien to ten (TACH HAN khoi loiDocTts)
+                canh["phuDe"] = chia_phu_de(tao_phu_de_hien_thi(canh.get("loiThoai", "")))
             _dieu_chinh_moc_noi_bo_canh(canh, so_frame, fps=fps)
 
             frame_hien_tai += so_frame
@@ -1612,6 +1671,19 @@ def chuan_bi_audio_va_du_lieu_render(
 
     danh_sach_nv = du_lieu_nhap.get("danhSachNhanVat") if isinstance(du_lieu_nhap.get("danhSachNhanVat"), list) else []
 
+    # v3.7: Tach tuyet doi chuoi HIEN THI (phuDe/.srt) va chuoi DOC (loiDocTts) truoc khi goi TTS
+    so_chuoi_hien_thi_da_sach = lam_sach_van_ban_hien_thi_kich_ban(du_lieu_nhap)
+    if so_chuoi_hien_thi_da_sach:
+        print(
+            f"[PhuDe v3.7] Da lam sach {so_chuoi_hien_thi_da_sach} chuoi hien thi "
+            "(cat tien to ten nhan vat / khoi phuc chu so chuan cho phu de)."
+        )
+    ds_ten_nv = lay_ds_ten_nhan_vat(du_lieu_nhap)
+    # v3.7: phong thu cho kich ban cu/cache: bang giang khong trong + bao co dung ma tranh (khong doi bo cuc khac)
+    du_lieu_nhap, nhat_ky_giu_chan = ap_dung_cong_thuc_giu_chan(du_lieu_nhap, ap_dung_doi_nhip=False)
+    if nhat_ky_giu_chan:
+        print(f"[Giu chan v3.7] Hau kiem truoc TTS: {len(nhat_ky_giu_chan)} muc (bang giang / tranh bao co / bang xanh).")
+
     # Tu dong nap tu_dien_phat_am tu du_lieu/<slug>/tu_lieu_nghien_cuu.json (+ tu dien mac dinh)
     file_tu_lieu = base_du_lieu / "tu_lieu_nghien_cuu.json"
     tu_dien_dung = tai_tu_dien_phat_am(
@@ -1693,7 +1765,8 @@ def chuan_bi_audio_va_du_lieu_render(
             for idx_lt, lt in enumerate(ds_luot_hop_le):
                 lt_id = f"{canh_id}_luot_{idx_lt + 1:02d}"
                 nv_id = str(lt.get("nhanVatId") or "")
-                van_ban_lt = chuan_hoa_doc_toan(str(lt.get("noiDung") or ""), tu_dien_phat_am=tu_dien_dung)
+                van_ban_lt = tao_loi_doc_tts(str(lt.get("noiDung") or ""), tu_dien_phat_am=tu_dien_dung, ds_ten=ds_ten_nv)
+                lt["loiDocTts"] = van_ban_lt
                 v_lt, r_lt, p_lt = lay_cau_hinh_giong_nhan_vat(
                     nhan_vat_id=nv_id,
                     danh_sach_nv=danh_sach_nv,
@@ -1761,7 +1834,8 @@ def chuan_bi_audio_va_du_lieu_render(
             canh_co_luot_thoai.append((canh_id, ds_luot_hop_le, meta_luot_list))
             continue
 
-        van_ban_doc = chuan_hoa_doc_toan(canh.get("loiThoai", ""), tu_dien_phat_am=tu_dien_dung)
+        van_ban_doc = tao_loi_doc_tts(str(canh.get("loiThoai") or ""), tu_dien_phat_am=tu_dien_dung, ds_ten=ds_ten_nv)
+        canh["loiDocTts"] = van_ban_doc
         cfg_tts = xac_dinh_cau_hinh_tts_canh(
             canh,
             env_cfg=env_cfg,

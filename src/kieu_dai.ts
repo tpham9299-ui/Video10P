@@ -34,6 +34,19 @@ export type BaoChiCoData = {
   nhanAnhMinhHoa?: string;
   daoCuMinhHoa?: LoaiDaoCu;
   congThucMinhHoa?: string;
+  /** Ma tranh minh hoa khop sat chu thich (v3.7, pipeline gan san) */
+  maTranhMinhHoa?:
+    | 'chien_tranh'
+    | 'mat_ma'
+    | 'phuong_tien'
+    | 'may_tinh'
+    | 'nha_tu'
+    | 'hoc_vien'
+    | 'hanh_trinh'
+    | 'vu_tru'
+    | 'pho_co'
+    | 'toan_hoc'
+    | 'ban_thao';
 };
 
 /** 4 kieu phan ung cam nhanh 1.5-2.5s cho CanhPhanUngCam (v3.5) */
@@ -410,6 +423,8 @@ export type LuotThoai = {
   ketThucFrame: number;
   /** Mang bien do RMS tuy chon rieng cho luot thoai nay */
   bienDoAmThanh?: number[];
+  /** Chuoi doc rieng cho Edge TTS (v3.7) - KHONG dung de hien thi */
+  loiDocTts?: string;
 };
 
 /** Cau hoi tuong tac khan gia co dong ho dem nguoc 3 giay + hop dap an (v2.0) */
@@ -669,6 +684,8 @@ export type Canh = {
   phuDeHoi?: string;
   namMoc?: string;
   loiThoai: string;
+  /** Chuoi doc rieng cho Edge TTS (v3.7: nam/day so doc thanh chu) - KHONG dung de hien thi phu de */
+  loiDocTts?: string;
   /** Nhan vai noi tuy chon cho TTS da giong (nguoi_dan | nhan_vat | binh_luan_hai) */
   vaiNoi?: VaiNoi;
   /** Phan tach ro 2 loai phat ngon (v3.6): 'dan_chuyen' (mac dinh) | 'doi_thoai' */

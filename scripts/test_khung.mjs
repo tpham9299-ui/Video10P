@@ -2141,7 +2141,26 @@ if (
 ) {
   baoLoi(`CanhBaoChiCo v3.6 chua giu dau tieng Viet hoac chon chu de minh hoa dung (tieuDe=${tieuDeBaoCoDau})`);
 }
+// v3.7: tranh bao co khop sat chu thich (cam roi ve tranh hinh hoc khi noi ve chien tranh / xe dap / mat ma)
+const caseTranhV37 = [
+  [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Thế chiến bùng nổ', nhanAnhMinhHoa: 'Quân đội tiến vào' } }, 'chien_tranh'],
+  [{ boiCanh: 'lop_hoc_bang_xanh', baoChiCo: { tieuDeBao: 'Giáo sư đạp xe', nhanAnhMinhHoa: 'Chiếc xe đạp tuột xích' } }, 'phuong_tien'],
+  [{ boiCanh: 'giang_duong_dai_hoc', baoChiCo: { tieuDeBao: 'Bẻ khóa Enigma!', maTranhMinhHoa: 'toan_hoc' } }, 'mat_ma'],
+  [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Tin nóng', maTranhMinhHoa: 'may_tinh' } }, 'may_tinh'],
+  [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Định lý mới chấn động' } }, 'toan_hoc'],
+];
+for (const [canhTranh, mongDoi] of caseTranhV37) {
+  const thucTe = chonChuDeMinhHoaBaoChi(canhTranh);
+  if (thucTe !== mongDoi) {
+    baoLoi(`v3.7 chonChuDeMinhHoaBaoChi sai: ${JSON.stringify(canhTranh.baoChiCo)} -> ${thucTe} (mong doi ${mongDoi})`);
+  }
+}
 const srcBaoChiV36 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhBaoChiCo.tsx'), 'utf8');
+for (const maTranh of ['chien_tranh', 'mat_ma', 'phuong_tien', 'may_tinh', 'toan_hoc']) {
+  if (!srcBaoChiV36.includes(`case '${maTranh}':`)) {
+    baoLoi(`CanhBaoChiCo.tsx v3.7 thieu tranh minh hoa '${maTranh}'`);
+  }
+}
 if (!srcBaoChiV36.includes('MinhHoaBaoChiTheoBoiCanh') || !srcBaoChiV36.includes('chuanHoaChuInHoaTiengViet')) {
   baoLoi('CanhBaoChiCo.tsx phai dung MinhHoaBaoChiTheoBoiCanh va chuanHoaChuInHoaTiengViet');
 }

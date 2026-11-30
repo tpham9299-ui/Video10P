@@ -491,3 +491,247 @@ def chuan_hoa_doc_toan(
     s = re.sub(r"\s+([,.;:!?])", r"\1", s)
     s = re.sub(r"\s{2,}", " ", s)
     return s.strip()
+
+
+# ==============================================================================
+# v3.7: TACH TUYET DOI `phuDe` (HIEN THI) VA `loiDocTts` (DOC AM THANH)
+# - phuDe / .srt: giu nguyen chu so chuan (1950, 123456), cat sach tien to ten nhan vat "Joan Clarke: ".
+# - loiDocTts: chuoi rieng cho Edge TTS (nam 4 chu so, day so ma/mat khau, ky hieu Toan doc thanh chu).
+# ==============================================================================
+
+_CHU_SO_SANG_SO: dict[str, int] = {
+    "không": 0,
+    "một": 1,
+    "mốt": 1,
+    "hai": 2,
+    "ba": 3,
+    "bốn": 4,
+    "tư": 4,
+    "năm": 5,
+    "lăm": 5,
+    "sáu": 6,
+    "bảy": 7,
+    "bẩy": 7,
+    "tám": 8,
+    "chín": 9,
+}
+_CHU_SO_DON_LE: frozenset[str] = frozenset(
+    {"không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "bẩy", "tám", "chín"}
+)
+
+# Nhan vai nguoi dan chuyen hay bi AI chen truoc loi thoai (khong viet hoa toan bo)
+_NHAN_VAI_DAN_CHUYEN: tuple[str, ...] = (
+    "người dẫn chuyện",
+    "người kể chuyện",
+    "dẫn chuyện",
+    "lời dẫn",
+    "narrator",
+    "giáo sư pi",
+    "mascot pi",
+    "mascot",
+)
+# Tu dau cum KHONG phai ten nguoi (nhan de thong thuong, khong duoc cat)
+_NHAN_KHONG_PHAI_TEN: frozenset[str] = frozenset(
+    {
+        "câu", "hỏi", "đáp", "bước", "ví", "kết", "gợi", "chú", "lưu", "mẹo", "tóm",
+        "định", "giả", "chứng", "lời", "bài", "đề", "ghi", "nhưng", "và", "vì", "nên",
+    }
+)
+_TIEU_TU_TEN_CHO_PHEP: frozenset[str] = frozenset(
+    {"de", "da", "di", "du", "von", "van", "le", "la", "der", "al", "bin", "ibn"}
+)
+
+_PAT_TIEN_TO_TEN = re.compile(
+    r"^\s*[\(\[]?\s*([^\W\d_][\w'’.\-]*(?:\s+[^\W\d_][\w'’.\-]*){0,4})\s*[\)\]]?\s*[:：]\s*",
+    flags=re.UNICODE,
+)
+
+
+def _la_cum_ten_nguoi(cum: str, ds_ten: list[str] | None = None) -> bool:
+    cum_sach = re.sub(r"\s+", " ", cum.strip())
+    if not cum_sach or len(cum_sach) > 42:
+        return False
+    thap = cum_sach.casefold()
+    if thap in _NHAN_VAI_DAN_CHUYEN:
+        return True
+    for ten in ds_ten or []:
+        ten_sach = re.sub(r"\s+", " ", str(ten or "").strip()).casefold()
+        if ten_sach and (thap == ten_sach or thap == ten_sach.split(" ")[-1]):
+            return True
+    tu_list = cum_sach.split(" ")
+    if tu_list[0].casefold() in _NHAN_KHONG_PHAI_TEN:
+        return False
+    for idx, tu in enumerate(tu_list):
+        if idx > 0 and tu.casefold() in _TIEU_TU_TEN_CHO_PHEP:
+            continue
+        if not tu[:1].isupper():
+            return False
+    return True
+
+
+def loc_tien_to_ten_nhan_vat(van_ban: str, ds_ten: list[str] | None = None) -> str:
+    """
+    Cat sach tien to ten nhan vat / nhan vai AI chen vao dau loi thoai hoac dau moi cau
+    (VD: "Joan Clarke: Mật khẩu là 123456." -> "Mật khẩu là 123456.").
+    Khong cat nhan de thong thuong ("Đáp án: 42", "Câu hỏi: ...") va khong dong den chu so.
+    """
+    if not van_ban:
+        return ""
+    doan_list = re.split(r"(\n+|(?<=[.!?…])\s+)", str(van_ban))
+    ket_qua: list[str] = []
+    for doan in doan_list:
+        if not doan or doan.isspace():
+            ket_qua.append(doan or "")
+            continue
+        sach = doan
+        for _ in range(2):  # ho tro "Mascot Pi: Alan Turing: ..." long nhau
+            m = _PAT_TIEN_TO_TEN.match(sach)
+            if not m or not _la_cum_ten_nguoi(m.group(1), ds_ten):
+                break
+            con_lai = sach[m.end():]
+            if not con_lai.strip():
+                break
+            sach = con_lai
+        ket_qua.append(sach)
+    return re.sub(r"[ \t]{2,}", " ", "".join(ket_qua)).strip()
+
+
+_DON_VI_SAU_MUOI = ("một", "hai", "ba", "bốn", "lăm", "năm", "sáu", "bảy", "bẩy", "tám", "chín")
+_DON_VI_SAU_MUOI_CHUC = ("mốt", "hai", "ba", "bốn", "tư", "lăm", "năm", "sáu", "bảy", "bẩy", "tám", "chín")
+
+
+def _doc_so_duoi_100(tokens: list[str], i: int) -> tuple[int, int] | None:
+    """Doc phan chuc/don vi sau 'trăm' (linh/lẻ X, mười X, X mươi Y). Tra ve (gia_tri, so_token)."""
+    if i >= len(tokens):
+        return None
+    t0 = tokens[i]
+    if t0 in ("linh", "lẻ") and i + 1 < len(tokens) and tokens[i + 1] in _CHU_SO_DON_LE and tokens[i + 1] != "không":
+        return _CHU_SO_SANG_SO[tokens[i + 1]], 2
+    if t0 == "mười":
+        if i + 1 < len(tokens) and tokens[i + 1] in _DON_VI_SAU_MUOI:
+            return 10 + _CHU_SO_SANG_SO[tokens[i + 1]], 2
+        return 10, 1
+    if t0 in _CHU_SO_DON_LE and t0 not in ("không", "một") and i + 1 < len(tokens) and tokens[i + 1] == "mươi":
+        chuc = _CHU_SO_SANG_SO[t0] * 10
+        if i + 2 < len(tokens) and tokens[i + 2] in _DON_VI_SAU_MUOI_CHUC:
+            return chuc + _CHU_SO_SANG_SO[tokens[i + 2]], 3
+        return chuc, 2
+    return None
+
+
+def _doc_nam_bang_chu(tokens: list[str], i: int) -> tuple[int, int] | None:
+    """Nhan dien 'một nghìn chín trăm năm mươi' (1000..2999) tai vi tri i. Tra ve (so, so_token)."""
+    if i + 1 >= len(tokens) or tokens[i] not in ("một", "hai") or tokens[i + 1] not in ("nghìn", "ngàn"):
+        return None
+    gia_tri = _CHU_SO_SANG_SO[tokens[i]] * 1000
+    j = i + 2
+    if j + 1 < len(tokens) and tokens[j] in _CHU_SO_DON_LE and tokens[j + 1] == "trăm":
+        gia_tri += _CHU_SO_SANG_SO[tokens[j]] * 100
+        j += 2
+        duoi = _doc_so_duoi_100(tokens, j)
+        if duoi:
+            gia_tri += duoi[0]
+            j += duoi[1]
+    elif j < len(tokens) and tokens[j] in ("linh", "lẻ"):
+        duoi = _doc_so_duoi_100(tokens, j)
+        if duoi:
+            gia_tri += duoi[0]
+            j += duoi[1]
+    if j - i < 3:  # "hai nghìn" don le (so luong) -> giu nguyen chu cho tu nhien
+        return None
+    return gia_tri, j - i
+
+
+def khoi_phuc_chu_so_hien_thi(van_ban: str) -> str:
+    """
+    Dao nguoc chuoi so bi viet thanh chu (AI viet loi doc TTS vao loiThoai) ve chu so chuan cho phu de:
+    - "năm một nghìn chín trăm năm mươi" -> "năm 1950"
+    - "mật khẩu một hai ba bốn năm sáu" -> "mật khẩu 123456" (day >= 4 chu so don doc lien tiep)
+    """
+    if not van_ban:
+        return ""
+    phan = re.split(r"(\s+)", str(van_ban))
+    tu_idx = [k for k, p in enumerate(phan) if p and not p.isspace()]
+
+    def _tach(p: str) -> tuple[str, str, str]:
+        m = re.match(r"^(\W*)(\w+?)(\W*)$", p, flags=re.UNICODE)
+        if not m:
+            return "", "", p
+        return m.group(1), m.group(2), m.group(3)
+
+    goc = [_tach(phan[k]) for k in tu_idx]
+    tokens = [g[1].casefold() for g in goc]
+    thay: dict[int, tuple[int, str]] = {}
+    i = 0
+    while i < len(tokens):
+        nam = _doc_nam_bang_chu(tokens, i)
+        if nam:
+            n_tok = nam[1]
+            # Cum so khong duoc vat qua dau cau o giua
+            if not any(goc[k][2] for k in range(i, i + n_tok - 1)) and not any(goc[k][0] for k in range(i + 1, i + n_tok)):
+                thay[i] = (n_tok, str(nam[0]))
+                i += n_tok
+                continue
+        j = i
+        while j < len(tokens) and tokens[j] in _CHU_SO_DON_LE and (j == i or (not goc[j - 1][2] and not goc[j][0])):
+            j += 1
+        if j - i >= 4:
+            thay[i] = (j - i, "".join(str(_CHU_SO_SANG_SO[t]) for t in tokens[i:j]))
+            i = j
+            continue
+        i += 1
+
+    if not thay:
+        return str(van_ban)
+    moi = list(phan)
+    for vi_tri, (so_tok, chuoi) in sorted(thay.items(), reverse=True):
+        k_dau = tu_idx[vi_tri]
+        k_cuoi = tu_idx[vi_tri + so_tok - 1]
+        moi[k_dau : k_cuoi + 1] = [goc[vi_tri][0] + chuoi + goc[vi_tri + so_tok - 1][2]]
+    return "".join(moi)
+
+
+def tao_phu_de_hien_thi(van_ban: str, ds_ten: list[str] | None = None) -> str:
+    """Chuoi HIEN THI chuan cho phuDe / .srt / bong bong: cat tien to ten nhan vat + giu chu so chuan."""
+    sach = loc_tien_to_ten_nhan_vat(str(van_ban or ""), ds_ten)
+    sach = khoi_phuc_chu_so_hien_thi(sach)
+    return re.sub(r"\s+", " ", sach).strip()
+
+
+_PAT_NGU_CANH_DAY_SO = re.compile(
+    r"(?i)\b(mật\s+khẩu|mã\s+số|mã\s+pin|mã|pin|password|dãy\s+số|dãy|số\s+điện\s+thoại|số\s+hiệu|"
+    r"biển\s+số|số\s+máy|chìa\s+khóa|khóa)((?:\s+[^\d\s.,;!?]+){0,5}?\s*(?:là|:)?\s*)(\d{3,12})(?![\d.,]\d)",
+    flags=re.UNICODE,
+)
+
+
+def doc_day_so_tung_chu_so(van_ban: str) -> str:
+    """Doc tung chu so cho ma/mat khau/day so (VD: 'mật khẩu 123456' -> 'mật khẩu một hai ba bốn năm sáu')."""
+    if not van_ban:
+        return ""
+
+    def _thay(m: re.Match[str]) -> str:
+        return m.group(1) + m.group(2) + " ".join(_CHU_SO_VIET[int(c)] for c in m.group(3))
+
+    s = _PAT_NGU_CANH_DAY_SO.sub(_thay, str(van_ban))
+    # Day so dai >= 7 chu so lien nhau (so dien thoai, ma) doc tung chu so
+    s = re.sub(r"(?<![\d.,])(\d{7,})(?![\d.,])", lambda m: " ".join(_CHU_SO_VIET[int(c)] for c in m.group(1)), s)
+    return s
+
+
+def tao_loi_doc_tts(
+    van_ban: str,
+    tu_dien_phat_am: dict[str, str] | None = None,
+    ds_ten: list[str] | None = None,
+    dung_tu_dien_mac_dinh: bool = True,
+) -> str:
+    """
+    Chuoi DOC rieng cho Edge TTS (`loiDocTts`): bat dau tu ban hien thi sach (khong tien to ten),
+    doc day so ma/mat khau tung chu so, roi chuan hoa ky hieu Toan + nam 4 chu so + phien am ten rieng.
+    """
+    hien_thi = tao_phu_de_hien_thi(van_ban, ds_ten)
+    return chuan_hoa_doc_toan(
+        doc_day_so_tung_chu_so(hien_thi),
+        tu_dien_phat_am=tu_dien_phat_am,
+        dung_tu_dien_mac_dinh=dung_tu_dien_mac_dinh,
+    )

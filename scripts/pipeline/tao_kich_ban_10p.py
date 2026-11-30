@@ -530,24 +530,48 @@ def lam_sach_end_screen_story_math(
     return ket_qua
 
 
+# v3.7: HIEU CHINH THEO THANH PHAM THAT (vi-VN-NamMinhNeural +10% + prosody cam xuc):
+# do tren 3 tap da render (Cantor 1910 tu/585s, Galois 1634 tu/509s, Ramanujan 2263 tu/696s) -> ~3.25 tu/giay
+# GOM khoang nghi, ~3.35 tu/giay loi thuan. He so cu 2.95 + san 3.2s/canh uoc du ~12% => kich ban "uoc 620s"
+# ra thanh pham chi ~533s ma vong bu khong kich hoat. Nay dung toc do thuc + nguong kich hoat bu 630s.
+TU_MOI_GIAY_THUC_TE_NAM_MINH = 3.35
+NGHI_MOI_CANH_UOC_LUONG_GIAY = 0.27
+NGHI_GIUA_LUOT_UOC_LUONG_GIAY = 0.3
+NGHI_CHUYEN_HOI_UOC_LUONG_GIAY = 0.75
+NGUONG_KICH_HOAT_BU_GIAY = 630.0
+MUC_TIEU_BU_GIAY = 660.0
+THOI_LUONG_MUC_TIEU_TOI_DA_GIAY = 720.0
+
+
+def uoc_luong_giay_canh_thuc_te(canh: dict[str, Any], tu_moi_giay: float = TU_MOI_GIAY_THUC_TE_NAM_MINH) -> float:
+    """Uoc luong thoi luong 1 canh sau TTS (giay) theo toc do thuc te NamMinhNeural +10%, gom khoang nghi."""
+    so_tu = dem_tu(str(canh.get("loiThoai") or ""))
+    luot = canh.get("luotThoai") if isinstance(canh.get("luotThoai"), list) else []
+    if luot:
+        so_tu = max(so_tu, sum(dem_tu(str(lt.get("noiDung") or "")) for lt in luot if isinstance(lt, dict)))
+    san = 1.5 if str(canh.get("boCuc") or "") == "phan_ung_cam" else 1.2
+    giay = max(san, so_tu / max(0.5, float(tu_moi_giay))) + NGHI_MOI_CANH_UOC_LUONG_GIAY
+    if len(luot) > 1:
+        giay += (len(luot) - 1) * NGHI_GIUA_LUOT_UOC_LUONG_GIAY
+    return giay
+
+
 def uoc_luong_tong_thoi_luong_giay(
     kich_ban: dict[str, Any],
-    tu_moi_giay: float = 2.95,
+    tu_moi_giay: float = TU_MOI_GIAY_THUC_TE_NAM_MINH,
 ) -> float:
-    """Uoc luong tong thoi luong (giay) toan tap o toc do ke chuyen YouTube (+10%)."""
+    """Uoc luong tong thoi luong (giay) toan tap SAU TTS o toc do thuc te vi-VN-NamMinhNeural (+10%)."""
     tong = 0.0
+    so_hoi = 0
     for ch in kich_ban.get("chuong") or []:
         if not isinstance(ch, dict):
             continue
-        for canh in ch.get("canh") or []:
-            if not isinstance(canh, dict):
-                continue
-            so_tu = dem_tu(str(canh.get("loiThoai") or ""))
-            bo_cuc = str(canh.get("boCuc") or "")
-            if bo_cuc == "phan_ung_cam":
-                tong += max(1.8, so_tu / tu_moi_giay) + 0.15
-            else:
-                tong += max(3.2, so_tu / tu_moi_giay) + 0.25
+        ds_canh = [c for c in (ch.get("canh") or []) if isinstance(c, dict)]
+        if ds_canh:
+            so_hoi += 1
+        for canh in ds_canh:
+            tong += uoc_luong_giay_canh_thuc_te(canh, tu_moi_giay=tu_moi_giay)
+    tong += max(0, so_hoi - 1) * NGHI_CHUYEN_HOI_UOC_LUONG_GIAY
     return round(tong, 2)
 
 _TU_KHOA_NGUOI_GIA_GIAI_THUONG: tuple[str, ...] = (
@@ -652,8 +676,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "bi_an",
         "vaiTro": "Cold Open 15 giây đầu gây sốc tò mò (Mascot kênh) & Nhập cuộc câu chuyện",
         "phutMucTieu": 1.6,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "BẮT BUỘC mở màn bằng COLD OPEN 15 GIÂY ĐẦU (2-3 cảnh đầu tiên, tổng 40-58 từ) có Mascot kênh (`mascot_pi`) "
@@ -671,8 +695,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "vui_tuoi",
         "vaiTro": "Nhân vật, Rắc rối thời đại & Hành trình đầu tiên",
         "phutMucTieu": 2.0,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Giới thiệu nhân vật chính với tính cách đời thường dí dỏm (dùng ẩn dụ hiện đại hài hước), kèm bài toán hóc búa. "
@@ -686,8 +710,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "bi_an",
         "vaiTro": "Khoảnh khắc 'Ơ-rê-ca!' & Giải mã Toán học phần 1",
         "phutMucTieu": 2.0,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Khai thác ý tưởng đột phá bằng ẩn dụ hiện đại cực dễ hiểu. BẮT BUỘC có tối thiểu 2 cảnh boCuc='giai_thich_toan' "
@@ -702,8 +726,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "kich_tinh",
         "vaiTro": "Bước ngoặt chấn động, Drama học thuật & Tình huống dở khóc dở cười",
         "phutMucTieu": 2.0,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Giai thoại thật thú vị, phản ứng 'cạn lời' của người đương thời. "
@@ -718,8 +742,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "vui_tuoi",
         "vaiTro": "Chiều sâu Toán học & Thế giới hiện đại",
         "phutMucTieu": 2.0,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Mở rộng bản chất định lý (thêm ít nhất 1 cảnh boCuc='giai_thich_toan' có congThucLatex & minhHoaToan trực quan), "
@@ -733,8 +757,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "tram_lang",
         "vaiTro": "Dư âm câu chuyện, Cái kết dí dỏm & End-Screen 15 giây (Mascot)",
         "phutMucTieu": 1.6,
-        "tuToiThieu": 280,
-        "tuMucTieu": "300-360",
+        "tuToiThieu": 340,
+        "tuMucTieu": "350-400",
         "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Khép lại vòng cung câu chuyện trên bối cảnh hoang_hon hoặc bau_troi_dem_vu_tru + ban_dem, "
@@ -745,10 +769,10 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
     },
 ]
 
-# v3.6.1: moi hoi sinh 8-10 canh, 280-360 tu NGAY LAN DAU; chi goi bu le khi hoi < 200 tu,
-# phan thieu tong the duoc gom bu DUY NHAT 1 lan o vong kiem tra tong thoi luong cuoi kich ban.
-HOI_TU_MUC_TIEU_MIN = 280
-HOI_TU_MUC_TIEU_MAX = 360
+# v3.7: moi hoi sinh 8-10 canh, 340-400 tu NGAY LAN DAU (6 hoi ~2.200 tu ~ 660-690s o 3.35 tu/giay);
+# chi goi bu le khi hoi < 200 tu, phan thieu tong the duoc gom bu 1 lan o vong kiem tra tong thoi luong (< 630s).
+HOI_TU_MUC_TIEU_MIN = 340
+HOI_TU_MUC_TIEU_MAX = 400
 NGUONG_TU_GOI_BU_LE_HOI = 200
 # Ngan sach maxOutputTokens cho tung lenh JSON bien kich (gemini_client khoa tran 12288 khi thu lai)
 MAX_TOKENS_DAN_Y = 8192
@@ -757,10 +781,10 @@ MAX_TOKENS_BO_SUNG_HOI = 4096
 MAX_TOKENS_MO_RONG_HOI = 6144
 MAX_TOKENS_TU_KIEM_DINH = 8192
 
-TONG_TU_TOI_THIEU = 1950
+TONG_TU_TOI_THIEU = 2100
 TONG_TU_TOI_DA = 2400
 THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY = 600.0
-TU_MOI_GIAY_TOC_DO_KE_CHUYEN = 2.95
+TU_MOI_GIAY_TOC_DO_KE_CHUYEN = TU_MOI_GIAY_THUC_TE_NAM_MINH
 
 SYSTEM_BIEN_KICH = (
     "Bạn đảm nhiệm 2 vai chuyên môn song song cho phim hoạt hình 2D kể chuyện lịch sử Toán học "
@@ -1777,6 +1801,8 @@ def chuan_hoa_canh(
                 bao_clean["nhanAnhMinhHoa"] = cat_gon_theo_tu(str(raw_bao["nhanAnhMinhHoa"]).strip(), 70)
             if raw_bao.get("daoCuMinhHoa"):
                 bao_clean["daoCuMinhHoa"] = chuan_hoa_enum(raw_bao["daoCuMinhHoa"], LOAI_DAO_CU, "cuon_giay")
+            if str(raw_bao.get("maTranhMinhHoa") or "").strip() in LOAI_TRANH_BAO_CHI_CO:
+                bao_clean["maTranhMinhHoa"] = str(raw_bao["maTranhMinhHoa"]).strip()
             if raw_bao.get("congThucMinhHoa"):
                 lx_bao, cb_bao = kiem_tra_latex(str(raw_bao["congThucMinhHoa"]))
                 if lx_bao:
@@ -2620,7 +2646,7 @@ def tao_prompt_tang_1(
         phan_phu = "\n\n" + phan_phu + "\n"
 
     return f"""
-Hay thiet ke DAN Y 6 HOI (Story Blueprint) cho 1 tap phim hoat hinh 2D ke chuyen lich su Toan hoc dai khoang {muc_tieu_phut:.1f} phut (CHAC CHAN >= 600 giay / 10 phut o toc do ke chuyen +10%, tong 1.950-2.400 tu).
+Hay thiet ke DAN Y 6 HOI (Story Blueprint) cho 1 tap phim hoat hinh 2D ke chuyen lich su Toan hoc dai khoang {muc_tieu_phut:.1f} phut (CHAC CHAN >= 600 giay / 10 phut o toc do ke chuyen +10%, tong 2.100-2.400 tu; toc do doc thuc te ~3,35 tu/giay nen 2.100 tu ~ 650 giay).
 - Chu de: "{chu_de}"
 - Giong ke: "{giong_ke}" (thien nhien + hai huoc di dom, KHONG danh dam bao luc, giai thich Toan de hieu, co chieu sau lich su)
 {phan_phu}
@@ -2762,6 +2788,38 @@ Tra ve DUY NHAT JSON dung cau truc sau:
 """.strip()
 
 
+def tao_khoi_cong_thuc_giu_chan(so_hoi: int) -> str:
+    """v3.7: Cong thuc bien kich giu chan nguoi xem YouTube 10 phut (chen vao prompt Tang 2 cua MOI hoi)."""
+    dong_cold_open = (
+        "- COLD OPEN 0-20 GIAY (Hoi 1): cau DAU TIEN cua phim BAT BUOC la 1 NGHICH LY, 1 tinh huong eo le hoac 1 CAU HOI NGUOC "
+        "dat thang vao nhan vat (vd: 'Neu ban la nguoi cuu hang trieu sinh mang, tai sao chinh phu lai bat ban uong thuoc?'). "
+        "CAM TUYET DOI mo dau kieu bai giang sach giao khoa: 'Hôm nay chúng ta tìm hiểu về...', 'Xin chào các bạn', "
+        "'Trong video này...', 'X sinh năm ... tại ...'.\n"
+        if so_hoi == 1
+        else ""
+    )
+    return (
+        "=== CONG THUC GIU CHAN NGUOI XEM v3.7 (BAT BUOC) ===\n"
+        + dong_cold_open
+        + "- NHIP HAI & CAO TRAO KIEU OVERSIMPLIFIED: hoi nay co IT NHAT 1 tinh huong doi thuong di dom HOAC 1 cu twist bat ngo, "
+        "co man TUNG HUNG giua Nguoi Dan Chuyen/Mascot (`mascot_pi`) va nhan vat lich su (Mascot binh luan xen ngang, nhan vat "
+        "dap lai bang 1 cau tinh bo), danh dau bang `boCuc='hai_huoc'` hoac `ngatNhacPunchline: true` hoac 1 canh `phan_ung_cam`. "
+        "Van phong ke chuyen dien anh tu nhien, TUYET DOI khong danh dam/bao luc.\n"
+        "- LUAT DOI NHIP THI GIAC (PATTERN INTERRUPT moi 15-25 giay): KHONG de qua 2 canh lien tiep nhan vat dung noi chay trong "
+        "cung 1 boiCanh. Xen ke da dang: `doi_thoai` (shot_reverse_shot), `bao_chi_co`, `ban_do_hanh_trinh`, `phan_ung_cam`, "
+        "`giai_thich_toan` va cutaway can canh vat the/dao cu (`laKhungTranhDacTa: true` + `mayQuay.gocQuay='zoom_dao_cu'`).\n"
+        "- CAM BANG GIANG TRONG: moi canh `giai_thich_toan` BAT BUOC co `congThucLatex[]` cu the HOAC `minhHoaToan` day du thamSo; "
+        "khong co noi dung bang thi KHONG duoc dung `giai_thich_toan` va KHONG dung `boiCanh='lop_hoc_bang_xanh'`.\n"
+        "- BAO CO DUNG TRANH: moi canh `bao_chi_co` BAT BUOC gan `baoChiCo.maTranhMinhHoa` khop SAT tieu de/chu thich, chon 1 trong: "
+        + ", ".join(LOAI_TRANH_BAO_CHI_CO)
+        + " (chien tranh -> chien_tranh; mat ma/giai ma/Enigma -> mat_ma; xe dap/xe/tau hoa -> phuong_tien; may tinh/co may -> may_tinh; "
+        "CHI dung toan_hoc khi chu thich noi ve dinh ly/cong thuc).\n"
+        "- SO & TEN TRONG LOI THOAI: viet so bang CHU SO chuan (1950, 123456) — he thong TU doc thanh tieng Viet cho TTS; "
+        "TUYET DOI khong viet so thanh chu ('một nghìn chín trăm năm mươi', 'một hai ba bốn') va KHONG chen tien to ten "
+        "nhan vat kieu 'Alan Turing: ' vao `loiThoai` / `luotThoai[].noiDung`."
+    )
+
+
 def tao_prompt_tang_2_hoi(
     blueprint: dict[str, Any],
     thong_tin_hoi: dict[str, Any],
@@ -2772,7 +2830,7 @@ def tao_prompt_tang_2_hoi(
     ngu_canh_hoc_hoi: str = "",
     su_kien_da_dung: list[str] | None = None,
 ) -> str:
-    """Tang 2: Viet chi tiet 8-10 canh day dan (280-360 tu) cho 1 Hoi (2 vai: Bien kich ke chuyen + Dao dien Storyboard)."""
+    """Tang 2: Viet chi tiet 8-10 canh day dan (340-400 tu) cho 1 Hoi (2 vai: Bien kich ke chuyen + Dao dien Storyboard)."""
     nv_json = json.dumps(blueprint["danhSachNhanVat"], ensure_ascii=False)
     ds_bc_ai = blueprint.get("danhSachBoiCanhAI") if isinstance(blueprint.get("danhSachBoiCanhAI"), list) else []
     bc_ai_json = (
@@ -2822,7 +2880,8 @@ def tao_prompt_tang_2_hoi(
             "va chen it nhat 1 diem nhan hai (`hieuUngHoatHinh` hoac `ngatNhacPunchline: true`)."
             f"{chi_tiet_hook}"
         )
-    phan_phu = "\n\n".join(x for x in (khoi_hook, khoi_chong_lap, khoi_tu_lieu, khoi_bo_nho) if x)
+    khoi_giu_chan = tao_khoi_cong_thuc_giu_chan(khung_hoi["soHoi"])
+    phan_phu = "\n\n".join(x for x in (khoi_hook, khoi_giu_chan, khoi_chong_lap, khoi_tu_lieu, khoi_bo_nho) if x)
     if phan_phu:
         phan_phu = "\n\n" + phan_phu + "\n"
 
@@ -2853,7 +2912,7 @@ Ban dang dam nhiem 2 VAI (BIEN KICH KE CHUYEN + DAO DIEN STORYBOARD) de viet CHI
 - Danh sach boi canh minh hoa AI da quy hoach (`maBoiCanhAI` de anh xa vao TUNG canh): {bc_ai_json}
 {phan_phu}
 === VAI 1: BIEN KICH KE CHUYEN v3.6 ===
-1. DO DAI BAT BUOC NGAY LAN VIET DAU TIEN (he thong KHONG goi bu tung hoi): sinh DUNG {khung_hoi['soCanh']} canh day dan (toi thieu 8, toi da 10 canh). Moi canh co `loiThoai` dai 30-42 tu tieng Viet tu nhien (rieng canh `phan_ung_cam` rat ngan 4-8 tu tuong duong 1.5-2.5 giay; canh `doi_thoai` thi `loiThoai` = toan bo noi dung cac `luotThoai` noi lien nhau). TONG SO TU `loiThoai` cua hoi nay BAT BUOC dat {HOI_TU_MUC_TIEU_MIN}-{HOI_TU_MUC_TIEU_MAX} tu (muc tieu ~330 tu, TUYET DOI khong duoi {HOI_TU_MUC_TIEU_MIN} tu) de 6 hoi cong lai o toc do +10% CHAC CHAN >= 600 giay (10 phut). Hay tu dem tong so tu truoc khi tra ve; thieu thi viet them chi tiet giai thoai/vi du vao cac canh hien co thay vi them canh moi.
+1. DO DAI BAT BUOC NGAY LAN VIET DAU TIEN (he thong KHONG goi bu tung hoi): sinh DUNG {khung_hoi['soCanh']} canh day dan (toi thieu 8, toi da 10 canh). Moi canh co `loiThoai` dai 30-42 tu tieng Viet tu nhien (rieng canh `phan_ung_cam` rat ngan 4-8 tu tuong duong 1.5-2.5 giay; canh `doi_thoai` thi `loiThoai` = toan bo noi dung cac `luotThoai` noi lien nhau). TONG SO TU `loiThoai` cua hoi nay BAT BUOC dat {HOI_TU_MUC_TIEU_MIN}-{HOI_TU_MUC_TIEU_MAX} tu (muc tieu ~370 tu, TUYET DOI khong duoi {HOI_TU_MUC_TIEU_MIN} tu) de 6 hoi cong lai o toc do +10% CHAC CHAN >= 600 giay (10 phut). Hay tu dem tong so tu truoc khi tra ve; thieu thi viet them chi tiet giai thoai/vi du vao cac canh hien co thay vi them canh moi.
    - GON JSON: chi khai bao cac truong can thiet cho tung canh (bo qua truong rong/null), de JSON ngan va KHONG bi cat cut.
    - CHONG LAP Y GIUA CAC HOI: Moi su kien lich su chi duoc ke 1 lan o dung hoi chinh; hoi sau CHI duoc nhac noi tiep ngan gon chu TUYET DOI KHONG ke lai chi tiet cu!
 2. PHAN TACH PHAT NGON (`kieuPhatNgon`), NHAN NHA CAM XUC (`camXucGiong`) & DOI THOAI SAC BEN (BAT BUOC):
@@ -2973,6 +3032,8 @@ def tao_prompt_bo_sung_hoi(
     v3.6: nhan them `su_kien_da_ke` (su kien da ke o CAC HOI KHAC) de chong lap su kien giua cac hoi.
     """
     can_them = max(80, muc_tieu_tu - so_tu_hien_tai)
+    so_canh_min = max(4, min(9, int(math.ceil(can_them / 34.0))))
+    so_canh_max = min(10, so_canh_min + 1)
     doan_cuoi = " | ".join(c.get("loiThoai", "") for c in canh_hien_co[-2:])
     ds_sk = [str(x).strip()[:140] for x in (su_kien_da_ke or []) if str(x).strip()][:30]
     khoi_chong_lap = ""
@@ -2984,11 +3045,13 @@ def tao_prompt_bo_sung_hoi(
         )
     return f"""
 Hồi "{thong_tin_hoi['tenChuong']}" hiện mới có {so_tu_hien_tai} từ (quá ngắn, cần thêm khoảng {can_them} từ).
-Hãy viết BỔ SUNG thêm 4-5 cảnh kể chi tiết giai thoại lịch sử mới (KHÔNG lặp lại ý đã kể), ví dụ đời sống dễ hiểu, 1 câu hỏi tương tác khán giả hoặc 1 tình huống hài hước dí dỏm (không đánh đấm) để chèn ngay trước cảnh kết của hồi này.
+Hãy viết BỔ SUNG thêm {so_canh_min}-{so_canh_max} cảnh (tổng khoảng {can_them} từ) kể chi tiết giai thoại lịch sử mới (KHÔNG lặp lại ý đã kể), ví dụ đời sống dễ hiểu, 1 câu hỏi tương tác khán giả hoặc 1 tình huống hài hước dí dỏm (không đánh đấm) để chèn ngay trước cảnh kết của hồi này.
 - Mạch đang kể: "{doan_cuoi}"{khoi_chong_lap}
 - Nhân vật cố định: {json.dumps(blueprint['danhSachNhanVat'], ensure_ascii=False)}
 - Bối cảnh chủ đạo: {thong_tin_hoi['boiCanhChinh']} | Thời tiết: {thong_tin_hoi['thoiTietChinh']}
-- Mỗi cảnh dài 22-35 từ, dùng đúng enum của hệ thống, BẮT BUỘC 100% tiếng Việt có dấu đầy đủ (CẤM viết không dấu).
+- Mỗi cảnh dài 28-40 từ, dùng đúng enum của hệ thống, BẮT BUỘC 100% tiếng Việt có dấu đầy đủ (CẤM viết không dấu).
+- ĐỔI NHỊP THỊ GIÁC: xen ít nhất 1 cảnh `bao_chi_co` / `ban_do_hanh_trinh` / `phan_ung_cam` / `giai_thich_toan` (có `congThucLatex` hoặc `minhHoaToan`), không để quá 2 cảnh nói chay liên tiếp cùng bối cảnh.
+- Viết số bằng CHỮ SỐ (1950, 123456), KHÔNG viết số thành chữ; KHÔNG chèn tiền tố tên nhân vật kiểu "Alan Turing: " vào `loiThoai`.
 
 Trả về DUY NHẤT JSON:
 {{
@@ -3738,6 +3801,10 @@ def kiem_dinh_guardrail_kich_ban(
     # Rule 9: Kiem tra tieng Viet khong dau >= 20 ky tu
     vi_pham.extend(kiem_tra_dau_tieng_viet(kich_ban))
 
+    # Rule 10 (v3.7): Cold Open 0-20s khong mo dau sach giao khoa
+    # (nhip hai moi hoi la canh bao mem -> dua vao prompt Tu kiem dinh, khong chan guardrail)
+    vi_pham.extend(phat_hien_mo_dau_sach_giao_khoa(kich_ban))
+
     return vi_pham
 
 
@@ -4399,7 +4466,7 @@ def tao_prompt_tu_kiem_dinh(
         if cb_thi_giac
         else "(Khong co canh bao dung yen thi giac >6-8s)"
     )
-    vi_pham_gr = kiem_dinh_guardrail_kich_ban(kich_ban)
+    vi_pham_gr = kiem_dinh_guardrail_kich_ban(kich_ban) + kiem_tra_nhip_hai_moi_hoi(kich_ban)
     canh_bao_gr_txt = (
         "\n".join(f"- [{vp['loai']}] {vp['moTa']}" for vp in vi_pham_gr[:12])
         if vi_pham_gr
@@ -4678,9 +4745,10 @@ def mo_rong_kich_ban_neu_thieu_thoi_luong(
     kich_ban: dict[str, Any],
     gemini: Any,
     blueprint: dict[str, Any] | None = None,
-    muc_tieu_giay: float = THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY,
+    muc_tieu_giay: float = NGUONG_KICH_HOAT_BU_GIAY,
     tu_moi_giay: float = TU_MOI_GIAY_TOC_DO_KE_CHUYEN,
     so_hoi_mo_rong_toi_da: int = 3,
+    muc_tieu_bu_giay: float = MUC_TIEU_BU_GIAY,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     v3.6: Neu kich ban SAU Tang 3 uoc tinh < muc_tieu_giay (toc do NamMinhNeural +10% ~ 2.95 tu/giay),
@@ -4712,7 +4780,8 @@ def mo_rong_kich_ban_neu_thieu_thoi_luong(
 
     # Chon cac hoi ngan nhat (tru hoi cuoi chua End-Screen)
     thu_tu = sorted(range(len(ds_chuong) - 1), key=lambda i: _so_tu_hoi(ds_chuong[i]))
-    thieu_giay = muc_tieu_giay - truoc
+    # v3.7: kich hoat khi < 630s (du phong hao hut sau TTS) va bu toi muc ~660s de thanh pham on dinh 600-720s
+    thieu_giay = max(muc_tieu_giay, muc_tieu_bu_giay) - truoc
     tu_can_them_tong = int(math.ceil(thieu_giay * tu_moi_giay)) + 40
     so_hoi = max(1, min(so_hoi_mo_rong_toi_da, len(thu_tu), int(math.ceil(tu_can_them_tong / 160.0))))
     hoi_chon = thu_tu[:so_hoi]
@@ -4824,10 +4893,381 @@ def mo_rong_kich_ban_neu_thieu_thoi_luong(
     return kich_ban, bao_cao
 
 
+# ==============================================================================
+# v3.7: CONG THUC GIU CHAN NGUOI XEM (COLD OPEN, NHIP HAI, PATTERN INTERRUPT, BANG GIANG & BAO CO)
+# ==============================================================================
+
+_PAT_MO_DAU_SACH_GIAO_KHOA = re.compile(
+    r"^\s*(?:"
+    r"xin\s+chào|chào\s+(?:mừng\s+)?(?:các\s+)?bạn|"
+    r"hôm\s+nay\s+(?:chúng\s+ta|mình|ta)|"
+    r"trong\s+(?:video|tập(?:\s+phim)?)\s+(?:này|hôm\s+nay)|"
+    r"(?:chúng\s+ta|mình)\s+(?:hãy\s+)?(?:sẽ\s+)?(?:cùng\s+)?(?:nhau\s+)?tìm\s+hiểu|"
+    r"[^\W\d_][\w\s\-'.]{1,40}?\s+sinh\s+(?:ngày|năm|ra\s+(?:ngày|năm|tại|ở))"
+    r")",
+    flags=re.IGNORECASE | re.UNICODE,
+)
+
+# Bo cuc "noi chay" (nhan vat dung noi trong 1 phong) vs bo cuc doi nhip thi giac
+_BO_CUC_NOI_CHAY: frozenset[str] = frozenset({"ke_chuyen", "doi_thoai", "hai_huoc"})
+_BO_CUC_DOI_NHIP: frozenset[str] = frozenset(
+    {"giai_thich_toan", "bao_chi_co", "ban_do_hanh_trinh", "phan_ung_cam", "dong_thoi_gian", "ket_thuc", "mo_dau"}
+)
+SO_CANH_NOI_CHAY_LIEN_TIEP_TOI_DA = 2
+
+# Ma tranh minh hoa bao co (khop src/canh/ke_chuyen_v35_logic.ts -> ChuDeMinhHoaBaoChi)
+LOAI_TRANH_BAO_CHI_CO: tuple[str, ...] = (
+    "chien_tranh",
+    "mat_ma",
+    "phuong_tien",
+    "may_tinh",
+    "nha_tu",
+    "hoc_vien",
+    "hanh_trinh",
+    "vu_tru",
+    "pho_co",
+    "toan_hoc",
+    "ban_thao",
+)
+# Thu tu uu tien: chu de dac thu (chien tranh/mat ma/phuong tien/may tinh) truoc chu de chung.
+_TU_KHOA_TRANH_BAO_CHI: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "chien_tranh",
+        re.compile(
+            r"chiến\s*tranh|thế\s*chiến|quân\s*đội|quân\s*sự|mặt\s*trận|chiến\s*trường|tàu\s*ngầm|u-?boat|"
+            r"phát\s*xít|đức\s*quốc\s*xã|không\s*kích|bom\b|xe\s*tăng|hải\s*quân|binh\s*lính|đồng\s*minh|"
+            r"\bwar\b|\bnazi",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "mat_ma",
+        re.compile(
+            r"mật\s*mã|mã\s*hóa|giải\s*mã|bẻ\s*khóa|enigma|bletchley|mật\s*khẩu|mật\s*thư|cipher|"
+            r"khóa\s*bí\s*mật|thông\s*điệp\s*bí\s*mật|mã\s*morse",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "phuong_tien",
+        re.compile(
+            r"xe\s*đạp|đạp\s*xe|xe\s*hơi|ô\s*tô|tàu\s*hỏa|đầu\s*máy|đường\s*sắt|xe\s*ngựa|xe\s*buýt|"
+            r"máy\s*bay|khinh\s*khí\s*cầu|bicycle|taxi",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "may_tinh",
+        re.compile(
+            r"máy\s*tính|máy\s*turing|máy\s*phân\s*tích|bombe|colossus|cỗ\s*máy|trí\s*tuệ\s*nhân\s*tạo|"
+            r"\bai\b|robot|điện\s*toán|bóng\s*đèn\s*chân\s*không|computer",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "nha_tu",
+        re.compile(
+            r"nhà\s*tù|ngục|bắt\s*giam|song\s*sắt|tù\s*nhân|phòng\s*giam|bị\s*bắt|kết\s*án|tòa\s*án",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "hanh_trinh",
+        re.compile(r"tàu\s*thủy|cảng\s*biển|vượt\s*biển|hải\s*trình|biển\s*khơi|du\s*học|di\s*cư", re.IGNORECASE | re.UNICODE),
+    ),
+    (
+        "vu_tru",
+        re.compile(r"vũ\s*trụ|thiên\s*văn|ngôi\s*sao|hành\s*tinh|sao\s*chổi|quỹ\s*đạo|mặt\s*trăng", re.IGNORECASE | re.UNICODE),
+    ),
+    (
+        "hoc_vien",
+        re.compile(
+            r"giảng\s*đường|học\s*viện|đại\s*học|viện\s*hàn\s*lâm|hội\s*đồng|kỳ\s*thi|khảo\s*thí|thi\s*trượt|"
+            r"giáo\s*sư|polytechnique|cambridge|princeton|oxford",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "toan_hoc",
+        re.compile(
+            r"định\s*lý|công\s*thức|phương\s*trình|chứng\s*minh|tam\s*giác|hình\s*tròn|số\s*nguyên\s*tố|"
+            r"vô\s*cực|tích\s*phân|đạo\s*hàm|hình\s*học|đại\s*số",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "pho_co",
+        re.compile(r"đường\s*phố|quảng\s*trường|thành\s*phố|cách\s*mạng|biểu\s*tình|paris|london", re.IGNORECASE | re.UNICODE),
+    ),
+)
+_BOI_CANH_SANG_TRANH: dict[str, str] = {
+    "phong_giam_co": "nha_tu",
+    "giang_duong_dai_hoc": "hoc_vien",
+    "giang_duong_hien_dai": "hoc_vien",
+    "lop_hoc_bang_xanh": "hoc_vien",
+    "cang_bien_tau_thuy": "hanh_trinh",
+    "bau_troi_dem_vu_tru": "vu_tru",
+    "khong_gian_vu_tru_toan": "vu_tru",
+    "dai_thien_van_phuc_hung": "vu_tru",
+    "pho_co_chau_au": "pho_co",
+    "duong_pho_xe_co": "pho_co",
+}
+
+
+def suy_luan_ma_tranh_bao_chi_co(canh: dict[str, Any]) -> str:
+    """
+    Gan ma tranh minh hoa bao co KHOP SAT tieu de/chu thich (uu tien chu thich anh > tieu de bao > tieu de phu
+    > tieuDeNho > loiThoai), roi moi den boiCanh. Cam roi ve tranh hinh hoc khi bao noi ve chien tranh, mat ma...
+    """
+    bao = canh.get("baoChiCo") if isinstance(canh.get("baoChiCo"), dict) else {}
+    ma_san = str(bao.get("maTranhMinhHoa") or "").strip()
+    cac_nguon = [
+        str(bao.get("nhanAnhMinhHoa") or ""),
+        f"{bao.get('tieuDeBao') or ''} {bao.get('tieuDePhu') or ''}",
+        str(canh.get("tieuDeNho") or ""),
+        str(canh.get("loiThoai") or ""),
+    ]
+    for nguon in cac_nguon:
+        if not nguon.strip():
+            continue
+        for ma, pat in _TU_KHOA_TRANH_BAO_CHI:
+            if pat.search(nguon):
+                return ma
+    if ma_san in LOAI_TRANH_BAO_CHI_CO:
+        return ma_san
+    return _BOI_CANH_SANG_TRANH.get(str(canh.get("boiCanh") or ""), "ban_thao")
+
+
+def _cong_thuc_hop_le(canh: dict[str, Any]) -> list[dict[str, Any]]:
+    cts = canh.get("congThucLatex")
+    return [x for x in cts if isinstance(x, dict) and str(x.get("latex") or "").strip()] if isinstance(cts, list) else []
+
+
+def _minh_hoa_hop_le(canh: dict[str, Any]) -> bool:
+    mh = canh.get("minhHoaToan")
+    if not isinstance(mh, dict) or not str(mh.get("loai") or "").strip():
+        return False
+    ban_sao = {k: v for k, v in canh.items() if k != "boCuc"}
+    loi = kiem_dinh_schema_du_lieu_canh({"chuong": [{"canh": [ban_sao]}]})
+    return not any("minhHoaToan" in m for m in loi)
+
+
+def _tach_buoc_suy_luan_tu_loi_thoai(loi_thoai: str, so_buoc_toi_da: int = 4) -> list[str]:
+    """Rut 2-4 'buoc' ngan (<= 60 ky tu) tu chinh loi thoai cua canh de lap bang giang (khong hardcode tap nao)."""
+    sach = re.sub(r"\s+", " ", str(loi_thoai or "").strip())
+    if not sach:
+        return []
+    manh = [m.strip(" ,;:-—") for m in re.split(r"(?<=[.!?;:])\s+|,\s+(?=(?:và|nên|vì|rồi|thì|suy ra|do đó)\b)", sach)]
+    buoc: list[str] = []
+    for m in manh:
+        if dem_tu(m) < 3:
+            continue
+        buoc.append(cat_gon_theo_tu(m, 60) if len(m) > 60 else m)
+        if len(buoc) >= so_buoc_toi_da:
+            break
+    return buoc
+
+
+def dam_bao_bang_giang_co_noi_dung(canh: dict[str, Any]) -> str:
+    """
+    BAT BUOC canh `giai_thich_toan` / `giang_toan` co noi dung bang (congThucLatex hoac minhHoaToan):
+    - Co cong thuc nhung thieu minh hoa -> tao `chuoi_suy_luan` tu nhan cong thuc.
+    - Thieu ca hai -> tao `chuoi_suy_luan` tu chinh loi thoai (>= 2 buoc); khong du -> ha ve `ke_chuyen`.
+    Tra ve ma hanh dong ('' neu khong doi).
+    """
+    if str(canh.get("boCuc") or "") != "giai_thich_toan" and str(canh.get("loaiCanh") or "") != "giang_toan":
+        return ""
+    cts = _cong_thuc_hop_le(canh)
+    if _minh_hoa_hop_le(canh):
+        return ""
+    if cts and not isinstance(canh.get("minhHoaToan"), dict):
+        return ""  # Co cong thuc ro rang -> bang da co noi dung
+    tieu_de = str(canh.get("tieuDeNho") or "Các bước suy luận")[:70]
+    if cts:
+        ds_buoc = [str(x.get("nhan") or x.get("latex") or "").strip()[:80] for x in cts]
+        ds_buoc = [b for b in ds_buoc if b] or [tieu_de]
+        canh["minhHoaToan"] = {"loai": "chuoi_suy_luan", "tieuDe": tieu_de, "thamSo": {"buoc": ds_buoc}}
+        return "bo_sung_minh_hoa_tu_cong_thuc"
+    ds_buoc = _tach_buoc_suy_luan_tu_loi_thoai(str(canh.get("loiThoai") or ""))
+    if len(ds_buoc) >= 2:
+        canh["minhHoaToan"] = {"loai": "chuoi_suy_luan", "tieuDe": tieu_de, "thamSo": {"buoc": ds_buoc}}
+        return "tao_minh_hoa_tu_loi_thoai"
+    canh["boCuc"] = "ke_chuyen"
+    if canh.get("loaiCanh") == "giang_toan":
+        canh["loaiCanh"] = "ke_chuyen"
+    canh.pop("minhHoaToan", None)
+    canh.pop("congThucLatex", None)
+    return "ha_ve_ke_chuyen"
+
+
+def _la_canh_noi_chay(canh: dict[str, Any]) -> bool:
+    bo_cuc = str(canh.get("boCuc") or "ke_chuyen")
+    if bo_cuc not in _BO_CUC_NOI_CHAY or canh.get("laKhungTranhDacTa"):
+        return False
+    if str(canh.get("loaiCanh") or "") == "tuong_tac_khan_gia" or isinstance(canh.get("cauHoiTuongTac"), dict):
+        return False
+    return any(isinstance(nv, dict) for nv in (canh.get("nhanVat") or []))
+
+
+def _la_canh_co_the_cutaway(canh: dict[str, Any]) -> bool:
+    """Chi canh loi dan (khong luotThoai, khong nhep mieng doi thoai) moi doi thanh cutaway an toan."""
+    if isinstance(canh.get("luotThoai"), list) and canh["luotThoai"]:
+        return False
+    if str(canh.get("kieuPhatNgon") or "dan_chuyen") == "doi_thoai" or str(canh.get("boCuc") or "") == "doi_thoai":
+        return False
+    return True
+
+
+def ap_dung_luat_doi_nhip_thi_giac(
+    kich_ban: dict[str, Any],
+    so_canh_lien_tiep_toi_da: int = SO_CANH_NOI_CHAY_LIEN_TIEP_TOI_DA,
+) -> list[dict[str, str]]:
+    """
+    Pattern Interrupt moi 15-25s: KHONG de qua `so_canh_lien_tiep_toi_da` canh "noi chay" lien tiep cung 1 boiCanh.
+    Canh vuot nguong (loi dan) duoc doi thanh cutaway can canh dao cu (`laKhungTranhDacTa`, `zoom_dao_cu`),
+    loi dan van chay de giu mach ke. Tra ve nhat ky sua.
+    """
+    nhat_ky: list[dict[str, str]] = []
+    for ch in kich_ban.get("chuong") or []:
+        if not isinstance(ch, dict):
+            continue
+        chuoi = 0
+        boi_canh_truoc = ""
+        for canh in ch.get("canh") or []:
+            if not isinstance(canh, dict):
+                continue
+            bc = str(canh.get("boiCanh") or "")
+            if not _la_canh_noi_chay(canh):
+                chuoi = 0
+                boi_canh_truoc = bc
+                continue
+            chuoi = chuoi + 1 if bc == boi_canh_truoc else 1
+            boi_canh_truoc = bc
+            if chuoi <= so_canh_lien_tiep_toi_da or not _la_canh_co_the_cutaway(canh):
+                continue
+            canh["laKhungTranhDacTa"] = True
+            may_quay = canh.get("mayQuay") if isinstance(canh.get("mayQuay"), dict) else {}
+            canh["mayQuay"] = {**may_quay, "gocQuay": "zoom_dao_cu"}
+            cam = canh.get("camera") if isinstance(canh.get("camera"), dict) else {}
+            canh["camera"] = {**cam, "kieu": "zoom_cham"}
+            canh["chuyenCanh"] = canh.get("chuyenCanh") or "quet_ngang"
+            for nv in canh.get("nhanVat") or []:
+                if isinstance(nv, dict):
+                    nv["dangNoi"] = False
+                    nv.pop("bongBongThoai", None)
+            nhat_ky.append(
+                {
+                    "id": str(canh.get("id") or ""),
+                    "loai": "pattern_interrupt",
+                    "moTa": f"Cảnh nói chay thứ {chuoi} liên tiếp trong '{bc}' -> đổi thành cutaway cận cảnh đạo cụ.",
+                }
+            )
+            chuoi = 0
+    return nhat_ky
+
+
+def phat_hien_mo_dau_sach_giao_khoa(kich_ban: dict[str, Any], so_canh_kiem: int = 2) -> list[dict[str, Any]]:
+    """Cold Open 0-20s: phat hien mo bai kieu sach giao khoa ('Hôm nay chúng ta tìm hiểu...', 'X sinh năm...')."""
+    vi_pham: list[dict[str, Any]] = []
+    ds_chuong = [ch for ch in (kich_ban.get("chuong") or []) if isinstance(ch, dict)]
+    if not ds_chuong:
+        return vi_pham
+    for canh in [c for c in (ds_chuong[0].get("canh") or []) if isinstance(c, dict)][:so_canh_kiem]:
+        cac_cau = [str(canh.get("loiThoai") or "")]
+        cac_cau += [str(lt.get("noiDung") or "") for lt in (canh.get("luotThoai") or []) if isinstance(lt, dict)][:1]
+        if any(_PAT_MO_DAU_SACH_GIAO_KHOA.search(c) for c in cac_cau if c.strip()):
+            vi_pham.append(
+                {
+                    "loai": "mo_dau_sach_giao_khoa",
+                    "canhId": str(canh.get("id") or ""),
+                    "moTa": (
+                        f"[{canh.get('id')}] Cold Open 0-20s mở đầu kiểu bài giảng/tiểu sử. BẮT BUỘC viết lại thành "
+                        "1 nghịch lý, tình huống éo le hoặc câu hỏi ngược trực tiếp vào nhân vật."
+                    ),
+                }
+            )
+    return vi_pham
+
+
+def _hoi_co_nhip_hai_hoac_twist(ch: dict[str, Any]) -> bool:
+    for canh in ch.get("canh") or []:
+        if not isinstance(canh, dict):
+            continue
+        if (
+            str(canh.get("boCuc") or "") in ("hai_huoc", "phan_ung_cam")
+            or canh.get("loiBinhHaiHuoc")
+            or canh.get("ngatNhacPunchline")
+            or canh.get("hieuUngHoatHinh")
+            or str(canh.get("camXucGiong") or "") == "hai_huoc"
+        ):
+            return True
+    return False
+
+
+def kiem_tra_nhip_hai_moi_hoi(kich_ban: dict[str, Any]) -> list[dict[str, Any]]:
+    """Moi hoi phai co >= 1 tinh huong hai/twist (hai_huoc, phan_ung_cam, punchline, loi binh, VFX hai)."""
+    vi_pham: list[dict[str, Any]] = []
+    for idx, ch in enumerate([c for c in (kich_ban.get("chuong") or []) if isinstance(c, dict)], start=1):
+        if (ch.get("canh") or []) and not _hoi_co_nhip_hai_hoac_twist(ch):
+            vi_pham.append(
+                {
+                    "loai": "thieu_nhip_hai_hoi",
+                    "canhId": "",
+                    "moTa": f"Hồi {idx} chưa có tình huống hài/twist nào (tung hứng mascot_pi ↔ nhân vật lịch sử).",
+                }
+            )
+    return vi_pham
+
+
+def ap_dung_cong_thuc_giu_chan(
+    kich_ban: dict[str, Any],
+    ap_dung_doi_nhip: bool = True,
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """
+    Hau kiem TAT DINH cuoi cung truoc khi xuat kich ban (chay sau moi vong AI, ke ca vong mo rong):
+    1. Bang giang `giai_thich_toan` khong bao gio trong.
+    2. Boi canh `lop_hoc_bang_xanh` chi dung cho canh co bang giang (tranh bang xanh trong tron o canh ke chuyen).
+    3. Bao co gan `maTranhMinhHoa` khop chu thich.
+    4. Pattern Interrupt: <= 2 canh noi chay lien tiep cung 1 phong.
+    """
+    nhat_ky: list[dict[str, str]] = []
+    for ch in kich_ban.get("chuong") or []:
+        if not isinstance(ch, dict):
+            continue
+        for canh in ch.get("canh") or []:
+            if not isinstance(canh, dict):
+                continue
+            cid = str(canh.get("id") or "")
+            hd = dam_bao_bang_giang_co_noi_dung(canh)
+            if hd:
+                nhat_ky.append({"id": cid, "loai": "bang_giang", "moTa": hd})
+            la_bang = str(canh.get("boCuc") or "") == "giai_thich_toan" or str(canh.get("loaiCanh") or "") == "giang_toan"
+            if str(canh.get("boiCanh") or "") == "lop_hoc_bang_xanh" and not la_bang:
+                canh["boiCanh"] = "thu_vien_co_dien"
+                ma_ai = str(canh.get("maBoiCanhAI") or "")
+                if ma_ai and not ma_ai.startswith("cc_"):
+                    canh.pop("maBoiCanhAI", None)
+                nhat_ky.append(
+                    {"id": cid, "loai": "bang_xanh_trong", "moTa": "Cảnh không giảng Toán -> rời lop_hoc_bang_xanh (tránh bảng trống)."}
+                )
+            if str(canh.get("boCuc") or "") == "bao_chi_co":
+                bao = canh.get("baoChiCo") if isinstance(canh.get("baoChiCo"), dict) else {}
+                if not str(bao.get("tieuDeBao") or "").strip():
+                    bao["tieuDeBao"] = str(canh.get("tieuDeNho") or "Tin chấn động")[:80]
+                ma = suy_luan_ma_tranh_bao_chi_co({**canh, "baoChiCo": bao})
+                if bao.get("maTranhMinhHoa") != ma:
+                    nhat_ky.append({"id": cid, "loai": "tranh_bao_co", "moTa": f"maTranhMinhHoa={ma}"})
+                bao["maTranhMinhHoa"] = ma
+                canh["baoChiCo"] = bao
+    if ap_dung_doi_nhip:
+        nhat_ky.extend(ap_dung_luat_doi_nhip_thi_giac(kich_ban))
+    return kich_ban, nhat_ky
+
+
 def tao_markdown_doc_duyet(
     du_lieu: dict[str, Any],
     canh_bao_latex: list[str] | None = None,
-    tu_moi_giay: float = 2.65,
+    tu_moi_giay: float = TU_MOI_GIAY_THUC_TE_NAM_MINH,
     bao_cao_kiem_dinh: dict[str, Any] | None = None,
 ) -> str:
     """Tang 3: Xuat file doc_duyet_kich_ban.md trinh bay dep theo 6 hoi de duyet nhanh trong 3 phut."""
@@ -5307,7 +5747,18 @@ def bien_kich_3_tang(
         kich_ban_sach, da_sua_dau = tu_dong_sua_dau_tieng_viet(kich_ban_sach, gemini=gemini)
         print(f"[Guardrail Tiếng Việt] Đã tự động khôi phục dấu cho {len(da_sua_dau)}/{len(vi_pham_dau)} chuỗi.")
 
-    # Kiem tra thoi luong muc tieu >= 600s (10 phut) o toc do ke chuyen +10% (v3.6)
+    # v3.7: Hau kiem TAT DINH cuoi cung (sau moi vong AI ke ca mo rong): bang giang khong trong, bao co dung tranh,
+    # pattern interrupt <= 2 canh noi chay lien tiep cung phong.
+    kich_ban_sach, nhat_ky_giu_chan = ap_dung_cong_thuc_giu_chan(kich_ban_sach)
+    if nhat_ky_giu_chan:
+        print(
+            f"[Giu chan v3.7] Da tu sua {len(nhat_ky_giu_chan)} muc: "
+            + ", ".join(sorted({str(m.get('loai')) for m in nhat_ky_giu_chan}))
+        )
+    for vp_go in phat_hien_mo_dau_sach_giao_khoa(kich_ban_sach) + kiem_tra_nhip_hai_moi_hoi(kich_ban_sach):
+        print(f"[Giu chan v3.7][CANH BAO] {vp_go['moTa']}")
+
+    # Kiem tra thoi luong muc tieu >= 600s (10 phut) o toc do thuc te NamMinhNeural +10% (v3.7: 3.35 tu/giay)
     uoc_luong_giay = uoc_luong_tong_thoi_luong_giay(kich_ban_sach)
     if uoc_luong_giay < THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY:
         print(

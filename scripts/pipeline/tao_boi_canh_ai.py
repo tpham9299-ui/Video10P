@@ -35,24 +35,32 @@ from scripts.pipeline.gemini_client import (
     tai_env,
 )
 
-# Khoa chat phong cach do hoa dong nhat cho toan bo boi canh video (truyen tranh chau Au Ligne Claire / 2.5D)
+# v3.7: Khoa chat phong cach "Flat Editorial 2.5D" (European Comic Gouache x Kurzgesagt clean vector lighting)
+# dong nhat cho toan bo boi canh video: anh sang dien anh tach mang am/lanh, chieu sau tien canh-hau canh,
+# khoang tho trong o vung trung tam thap cho nhan vat dung, tuyet doi khong chu & khong nguoi.
 STYLE_BIBLE_BOI_CANH = (
-    "2D hand-drawn graphic novel background illustration, crisp dark ink outlines (#1a1a1a), "
-    "flat cel-shading with warm atmospheric lighting and subtle shadows, rich historical "
-    "architecture and natural environment details, earthy cinematic color palette, eye-level "
-    "perspective with open flat ground in the lower 30% for animated characters to stand on, "
-    "COMPLETELY EMPTY foreground with ZERO people, ZERO human figures, ZERO text, ZERO "
-    "watermarks, 16:9 widescreen."
+    "Flat Editorial 2.5D background illustration: European comic gouache painting fused with "
+    "Kurzgesagt-style clean vector lighting. Matte gouache brush texture over simplified geometric "
+    "shapes, bold flat color blocks with soft gradient light, thin dark ink outlines (#1a1a1a) only on "
+    "key silhouettes. Cinematic lighting with clearly separated masses: warm golden key light against "
+    "cool blue-violet shadows (warm/cool split), gentle rim light on edges. Layered 2.5D depth: framing "
+    "foreground elements at the left and right edges, a readable midground set, and a hazy atmospheric "
+    "background with aerial perspective, parallax-ready layers. Composition keeps a calm, uncluttered "
+    "breathing space in the lower-center of the frame (open flat ground in the lower 30%) where animated "
+    "characters will stand. COMPLETELY EMPTY scene with ZERO people, ZERO human figures, ZERO faces, "
+    "ZERO silhouettes of people, ZERO text, ZERO letters, ZERO numbers, ZERO signage, ZERO logos, "
+    "ZERO watermarks, 16:9 widescreen."
 )
 
 # Khoa phong cach cho khung hinh can canh dac ta vat the (ban do co, so tay cong thuc, qua dia cau, tau buom...)
 STYLE_BIBLE_CAN_CANH_VAT_THE = (
-    "2D hand-drawn European graphic novel close-up insert illustration, crisp dark ink outlines "
-    "(#1a1a1a), flat cel-shading with warm atmospheric lighting and subtle shadows, richly "
-    "detailed historical centerpiece object (antique parchment map, candlelit leather formula "
-    "notebook, brass celestial globe, or wooden sailing ship at sea), earthy cinematic color "
-    "palette, tight cinematic composition with gentle depth framing, ZERO people, ZERO human "
-    "figures, ZERO hands, ZERO text, ZERO watermarks, 16:9 widescreen."
+    "Flat Editorial 2.5D close-up insert illustration: European comic gouache painting fused with "
+    "Kurzgesagt-style clean vector lighting, matte gouache texture, simplified geometric shapes, thin "
+    "dark ink outlines (#1a1a1a) on key silhouettes, richly detailed historical centerpiece object "
+    "(antique parchment map, candlelit leather notebook, brass celestial globe, or wooden sailing ship "
+    "at sea), warm key light against cool shadows (warm/cool split), shallow layered depth with soft "
+    "foreground framing, tight cinematic composition, ZERO people, ZERO human figures, ZERO hands, "
+    "ZERO text, ZERO letters, ZERO numbers, ZERO watermarks, 16:9 widescreen."
 )
 
 GEMINI_GENERATE_ENDPOINT_TEMPLATE = (
@@ -69,11 +77,14 @@ GEMINI_IMAGE_MODELS_LIST_URL = "https://generativelanguage.googleapis.com/v1beta
 #   gemini-2.0-flash-exp-image-generation / *-image-preview deu da ngung -> tra HTTP 404.
 # - gemini-2.5-flash-image con chay den 15/03/2027 nen chi giu lam du phong cuoi.
 # Co the doi ma khong sua code qua bien GEMINI_IMAGE_MODELS (.env / GitHub Secrets / Variables).
+# v3.7: bo sung ten model ban preview thuc te tren API (models.list van tu loai ten khong ton tai & tu phat hien them).
 MAC_DINH_IMAGE_MODELS: tuple[str, ...] = (
     "gemini-nano-banana-2.1",
     "gemini-3.1-flash-image",
+    "gemini-3.1-flash-image-preview",
     "gemini-3.1-flash-lite-image",
     "gemini-3-pro-image",
+    "gemini-3-pro-image-preview",
     "gemini-2.5-flash-image",
 )
 
@@ -278,6 +289,27 @@ _BOI_CANH_NOI_THAT_NEN: frozenset[str] = frozenset(
         "phong_giam_co",
     }
 )
+
+
+def _la_loi_key_bi_chan(status: int, body: str) -> bool:
+    """
+    v3.7: Loi o cap API KEY (khong phai model): 401/403 (PERMISSION_DENIED, 'not allowed by policy',
+    key bi gioi han API/IP/referrer) hoac 400 API_KEY_INVALID / key het han.
+    -> phai XOAY sang key khac thu lai CUNG model, khong duoc bo model.
+    """
+    if status in (401, 403):
+        return True
+    if status == 400:
+        thap = str(body or "").lower()
+        return "api_key_invalid" in thap or (
+            "api key" in thap and any(tk in thap for tk in ("not valid", "invalid", "expired"))
+        )
+    return False
+
+
+def _la_quota_anh_bang_0(status: int, body: str) -> bool:
+    """v3.7: HTTP 429 voi 'limit: 0' = project/key free tier KHONG duoc cap quota model tao anh (can bat billing)."""
+    return status == 429 and re.search(r"limit\W{0,3}\s*0(?!\d)", str(body or "")) is not None
 
 
 def _la_model_imagen(model: str) -> bool:
@@ -785,6 +817,10 @@ class TrinhTaoBoiCanhAI:
         self._sleep = sleep_fn or time.sleep
         self._models_khong_kha_dung: set[str] = set()
         self._het_sach_quota = False
+        # v3.7: key bi chan (401/403/API_KEY_INVALID) duoc ghi nho de xoay qua, khong lam bo model
+        self._keys_bi_chan: set[int] = set()
+        self._het_key_hop_le = False
+        self.chan_doan_loi: dict[str, int] = {}
         self.models_da_goi: list[str] = []
         self.nhat_ky_loi: list[str] = []
         self._http_get_caller = http_get_caller
@@ -831,8 +867,16 @@ class TrinhTaoBoiCanhAI:
             self.nhat_ky_loi.append(sach)
 
     def _xoay_key(self) -> None:
-        if self.api_keys:
-            self._chi_so_key = (self._chi_so_key + 1) % len(self.api_keys)
+        if not self.api_keys:
+            return
+        so_key = len(self.api_keys)
+        for _ in range(so_key):
+            self._chi_so_key = (self._chi_so_key + 1) % so_key
+            if self._chi_so_key not in self._keys_bi_chan:
+                return
+
+    def _dem_chan_doan(self, nhan: str) -> None:
+        self.chan_doan_loi[nhan] = self.chan_doan_loi.get(nhan, 0) + 1
 
     @staticmethod
     def _dung_yeu_cau(model: str, prompt: str, co_image_config: bool = True) -> tuple[str, dict[str, Any]]:
@@ -874,6 +918,13 @@ class TrinhTaoBoiCanhAI:
             )
             self._ghi_nhan_loi(ly_do)
             return None, None, ly_do
+        if self._het_key_hop_le:
+            ly_do = (
+                "SKIP (all_keys_blocked): toan bo GEMINI_API_KEYS bi tu choi 401/403/API_KEY_INVALID "
+                "(key bi gioi han API/chinh sach) -> fallback SVG."
+            )
+            self._ghi_nhan_loi(ly_do)
+            return None, None, ly_do
         if self._het_sach_quota:
             ly_do = (
                 "SKIP (quota_exhausted): toan bo key va model tao anh da het quota HTTP 429 "
@@ -899,6 +950,8 @@ class TrinhTaoBoiCanhAI:
             keys_bi_429: set[int] = set()
 
             for luot in range(tong_luot_moi_model):
+                if self._chi_so_key in self._keys_bi_chan:
+                    self._xoay_key()
                 key = self.api_keys[self._chi_so_key]
                 key_an = f"...{key[-4:]}" if len(key) >= 4 else "***"
                 try:
@@ -938,7 +991,27 @@ class TrinhTaoBoiCanhAI:
                     print(f"[BoiCanhAI][RETRY] Model '{model}' khong ho tro imageConfig -> goi lai khong kem aspectRatio.")
                     continue
 
-                if _la_loi_model_khong_hop_le(status, body) or status in (400, 403):
+                if _la_loi_key_bi_chan(status, body):
+                    # v3.7 (va loi 0 anh AI): 403 'not allowed by policy' / key loi CHI la loi cua 1 key ->
+                    # danh dau key, xoay sang key khac va goi lai CUNG model thay vi bo model.
+                    self._keys_bi_chan.add(self._chi_so_key)
+                    self._dem_chan_doan(f"key_bi_chan_http_{status}")
+                    co_loi_quota_toan_cuc = False
+                    if len(self._keys_bi_chan) >= so_key:
+                        self._het_key_hop_le = True
+                        print(
+                            f"[BoiCanhAI][FAIL] Tat ca {so_key} key bi tu choi HTTP {status} (key bi gioi han API/chinh sach) "
+                            f"-> dung goi anh AI, fallback SVG | chi_tiet={body[:160]}"
+                        )
+                        return None, None, loi_cuoi
+                    print(
+                        f"[BoiCanhAI][RETRY] Key #{self._chi_so_key + 1} {key_an} bi tu choi HTTP {status} "
+                        f"-> danh dau & xoay key khac (model '{model}' giu nguyen) | chi_tiet={body[:120]}"
+                    )
+                    self._xoay_key()
+                    continue
+
+                if _la_loi_model_khong_hop_le(status, body) or status == 400:
                     # Model khong ho tro tao anh / sai ten / khong co quyen -> bo qua model nay ngay
                     if status in (404, 400):
                         self._models_khong_kha_dung.add(model)
@@ -950,11 +1023,19 @@ class TrinhTaoBoiCanhAI:
                     break
 
                 if _la_loi_quota_hoac_tam_thoi(status, body):
-                    if _la_loi_het_quota_429(status, body):
+                    if _la_quota_anh_bang_0(status, body):
+                        self._dem_chan_doan("quota_anh_free_tier_bang_0")
+                        print(
+                            f"[BoiCanhAI][CHAN DOAN] Model '{model}' tra HTTP 429 'limit: 0' tren key #{self._chi_so_key + 1}: "
+                            "project free tier KHONG co quota model tao anh -> can bat billing cho project cua key nay."
+                        )
+                    else:
+                        self._dem_chan_doan(f"http_{status}")
+                    if _la_loi_het_quota_429(status, body) or _la_quota_anh_bang_0(status, body):
                         keys_bi_429.add(self._chi_so_key)
                     self._xoay_key()
 
-                    if len(keys_bi_429) >= so_key:
+                    if len(keys_bi_429 | self._keys_bi_chan) >= so_key:
                         print(
                             f"[BoiCanhAI][FAIL] Model '{model}' het quota HTTP {status} tren tat ca {so_key} key "
                             "-> chuyen model du phong..."
@@ -1582,6 +1663,13 @@ def sinh_boi_canh_cho_tap(
             f"[BoiCanhAI][TONG KET LOI] {len(ly_do_tong_hop)} ly do skip/fail: "
             + " || ".join(ly_do_tong_hop[:4])
         )
+    chan_doan = dict(getattr(trinh, "chan_doan_loi", {}) or {})
+    if chan_doan:
+        print(
+            "[BoiCanhAI][CHAN DOAN] "
+            + ", ".join(f"{k}={v}" for k, v in sorted(chan_doan.items()))
+            + (f" | key bi chan: {len(trinh._keys_bi_chan)}/{len(trinh.api_keys)}" if trinh.api_keys else "")
+        )
 
     thong_ke = {
         "trangThai": "hoan_tat",
@@ -1599,6 +1687,7 @@ def sinh_boi_canh_cho_tap(
         "modelsDaGoi": models_da_goi,
         "modelsThanhCong": sorted(models_thanh_cong),
         "lyDoBoQuaHoacLoi": ly_do_tong_hop,
+        "chanDoanLoi": chan_doan,
         "danhSachBoiCanh": [
             {
                 "maBoiCanh": m["maBoiCanh"],

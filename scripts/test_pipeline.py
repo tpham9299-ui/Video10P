@@ -7,6 +7,7 @@ import array
 import io
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -4816,10 +4817,14 @@ class TestTaoBoiCanhAIV30Offline(unittest.TestCase):
     def test_v30_prompt_khoa_style_bible_va_can_canh_vat_the(self) -> None:
         # 1. STYLE_BIBLE_BOI_CANH phai chua du cac chi dan khoa phong cach dong nhat
         for yeu_cau in (
-            "2D hand-drawn graphic novel background illustration",
+            "Flat Editorial 2.5D background illustration",
+            "European comic gouache",
+            "Kurzgesagt-style clean vector lighting",
+            "warm/cool split",
+            "foreground",
             "#1a1a1a",
-            "flat cel-shading",
             "lower 30%",
+            "breathing space",
             "ZERO people",
             "ZERO human figures",
             "ZERO text",
@@ -6700,7 +6705,8 @@ class TestGeminiOnDinhHoi6V361(unittest.TestCase):
         import scripts.pipeline.tao_kich_ban_10p as tkb
 
         self.assertEqual(tkb.NGUONG_TU_GOI_BU_LE_HOI, 200)
-        self.assertEqual((tkb.HOI_TU_MUC_TIEU_MIN, tkb.HOI_TU_MUC_TIEU_MAX), (280, 360))
+        # v3.7: muc tieu moi hoi nang len 340-400 tu theo toc do doc thuc te 3.35 tu/giay
+        self.assertEqual((tkb.HOI_TU_MUC_TIEU_MIN, tkb.HOI_TU_MUC_TIEU_MAX), (340, 400))
         self.assertTrue(all(k["soCanh"] == "8-10" for k in tkb.KHUNG_6_HOI))
         bp = {
             "tieuDe": "Thử nghiệm",
@@ -6710,7 +6716,7 @@ class TestGeminiOnDinhHoi6V361(unittest.TestCase):
         hoi = {"tenChuong": "6. Hồi kết", "tomTat": "Kết", "boiCanhChinh": "hoang_hon", "thoiTietChinh": "nang_dep"}
         p = tkb.tao_prompt_tang_2_hoi(bp, hoi, tkb.KHUNG_6_HOI[5], "di_dom_gan_gui", "Mạch trước")
         self.assertIn("8-10 canh", p)
-        self.assertIn("280-360 tu", p)
+        self.assertIn("340-400 tu", p)
         self.assertNotIn("toi thieu 16 canh", p)
 
         # Hoi dat 200-279 tu KHONG bi goi bu le giua chung
@@ -6732,7 +6738,7 @@ class TestGeminiOnDinhHoi6V361(unittest.TestCase):
                     return {"diemTongThe": 9, "nhanXetChung": "Tốt", "canhCanSua": [], "baiHocMoi": []}
                 if "canhBoSung" in prompt:
                     return {"canhBoSung": []}
-                # 9 canh x 25 tu = 225 tu/hoi (>= 200, < 280)
+                # 9 canh x 25 tu = 225 tu/hoi (>= 200, < 340)
                 return {
                     "canh": [
                         {"boCuc": "ke_chuyen", "loiThoai": " ".join(["Lời kể lịch sử Toán học có dấu đầy đủ"] * 2) + " nữa nhé bạn ơi hay"}
@@ -6757,6 +6763,326 @@ class TestGeminiOnDinhHoi6V361(unittest.TestCase):
             # Phan thieu tong the chi duoc gom bu o 1 vong cuoi (toi da so_hoi_mo_rong_toi_da luot), khong bu tung hoi
             so_goi_bu = sum(1 for pr in fake.prompts if "canhBoSung" in pr)
             self.assertLessEqual(so_goi_bu, 3)
+
+
+class TestNangCapV37Offline(unittest.TestCase):
+    """v3.7: tach phuDe/loiDocTts, bang giang khong trong, bao co dung tranh, pattern interrupt, san 600s, anh AI."""
+
+    def test_v37_a_phu_de_giu_chu_so_va_cat_tien_to_ten_loi_doc_tts_doc_thanh_chu(self) -> None:
+        from scripts.pipeline.chuan_hoa_doc_toan import (
+            khoi_phuc_chu_so_hien_thi,
+            loc_tien_to_ten_nhan_vat,
+            tao_loi_doc_tts,
+            tao_phu_de_hien_thi,
+        )
+
+        # 1. Ham thuan: phuDe giu "1950", "123456", cat "Joan Clarke: "; loiDocTts doc thanh chu
+        goc = "Joan Clarke: Năm 1950, mật khẩu của Bletchley là 123456."
+        pd = tao_phu_de_hien_thi(goc, ["Joan Clarke", "Alan Turing"])
+        self.assertEqual(pd, "Năm 1950, mật khẩu của Bletchley là 123456.")
+        self.assertNotIn("Joan Clarke", pd)
+        tts = tao_loi_doc_tts(goc, ds_ten=["Joan Clarke"])
+        self.assertNotIn("1950", tts)
+        self.assertNotIn("123456", tts)
+        self.assertNotIn("Joan Clarke:", tts)
+        self.assertIn("một nghìn chín trăm năm mươi", tts)
+        self.assertIn("một hai ba bốn năm sáu", tts)
+
+        # 2. Ro ri nguoc (AI viet so thanh chu vao loiThoai) -> phuDe khoi phuc chu so chuan
+        self.assertEqual(
+            tao_phu_de_hien_thi("Alan Turing: Mật khẩu là một hai ba bốn năm sáu."),
+            "Mật khẩu là 123456.",
+        )
+        self.assertEqual(
+            khoi_phuc_chu_so_hien_thi("Vào năm một nghìn chín trăm năm mươi, ông công bố bài báo."),
+            "Vào năm 1950, ông công bố bài báo.",
+        )
+        self.assertEqual(khoi_phuc_chu_so_hien_thi("Năm một nghìn tám trăm linh năm"), "Năm 1805")
+        # Khong dong vao cau tu nhien / nhan de / tien to giua cau
+        self.assertEqual(loc_tien_to_ten_nhan_vat("Đáp án: 42 nhé."), "Đáp án: 42 nhé.")
+        self.assertEqual(loc_tien_to_ten_nhan_vat("Câu hỏi: năm năm là mấy?"), "Câu hỏi: năm năm là mấy?")
+        self.assertEqual(
+            loc_tien_to_ten_nhan_vat("Năm 1950, Turing hỏi: máy có biết nghĩ không?"),
+            "Năm 1950, Turing hỏi: máy có biết nghĩ không?",
+        )
+        self.assertEqual(loc_tien_to_ten_nhan_vat("Người dẫn chuyện: Bắt đầu nào!"), "Bắt đầu nào!")
+        self.assertEqual(khoi_phuc_chu_so_hien_thi("hai nghìn người đến xem"), "hai nghìn người đến xem")
+
+        # 3. End-to-end chuanbi_dai: du_lieu_render.json + phu_de.srt tach han khoi loiDocTts
+        du_lieu = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=1)
+        du_lieu["danhSachNhanVat"] = [{"id": "joan", "ten": "Joan Clarke"}, {"id": "turing", "ten": "Alan Turing"}]
+        du_lieu["chuong"][0]["canh"][0]["loiThoai"] = "Joan Clarke: Năm một nghìn chín trăm năm mươi, mật khẩu là một hai ba bốn năm sáu."
+        du_lieu["chuong"][1]["canh"][0]["boCuc"] = "doi_thoai"
+        du_lieu["chuong"][1]["canh"][0]["luotThoai"] = [
+            {"nhanVatId": "turing", "noiDung": "Alan Turing: Năm 1950 tôi hỏi máy có biết nghĩ không?"},
+            {"nhanVatId": "joan", "noiDung": "Joan Clarke: Mã số 123456 thì máy cũng chịu!"},
+        ]
+        van_ban_tts: dict[str, str] = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            du_lieu_dir = root / "du_lieu"
+            slug = "v37_phu_de"
+            (du_lieu_dir / slug).mkdir(parents=True)
+            (du_lieu_dir / slug / "nhap_kich_ban.json").write_text(json.dumps(du_lieu, ensure_ascii=False), encoding="utf-8")
+
+            def gen(cid: str, txt: str, path: Path) -> None:
+                van_ban_tts[cid] = txt
+                path.write_bytes(b"MP3_" + cid.encode("ascii"))
+
+            with mock.patch("sys.stdout", io.StringIO()):
+                f_render, _ = chuan_bi_audio_va_du_lieu_render(
+                    slug=slug,
+                    thu_muc_du_lieu=du_lieu_dir,
+                    thu_muc_public=root / "public",
+                    thu_muc_out=root / "out",
+                    tts_generator=gen,
+                    duration_prober=lambda _: 4.0,
+                    audio_concatenator=lambda ds, out, nghi: out.write_bytes(b"MP3") or out,
+                )
+            render = json.loads(f_render.read_text(encoding="utf-8"))
+            srt = (root / "out" / slug / "phu_de.srt").read_text(encoding="utf-8")
+
+        c0 = render["chuong"][0]["canh"][0]
+        self.assertEqual(c0["loiThoai"], "Năm 1950, mật khẩu là 123456.")
+        self.assertEqual(c0["phuDe"], ["Năm 1950, mật khẩu là 123456."])
+        self.assertIn("một nghìn chín trăm năm mươi", c0["loiDocTts"])
+        self.assertIn("một hai ba bốn năm sáu", c0["loiDocTts"])
+        self.assertEqual(van_ban_tts["canh_001"], c0["loiDocTts"])
+        c1 = render["chuong"][1]["canh"][0]
+        self.assertEqual(c1["phuDe"][0], "Năm 1950 tôi hỏi máy có biết nghĩ không?")
+        self.assertEqual(c1["luotThoai"][1]["noiDung"], "Mã số 123456 thì máy cũng chịu!")
+        self.assertIn("một hai ba bốn năm sáu", c1["luotThoai"][1]["loiDocTts"])
+        self.assertIn("1950", srt)
+        self.assertIn("123456", srt)
+        for ro_ri in ("Joan Clarke:", "Alan Turing:", "một nghìn chín trăm", "một hai ba bốn"):
+            self.assertNotIn(ro_ri, srt)
+            self.assertNotIn(ro_ri, " ".join(" ".join(c.get("phuDe") or []) for ch in render["chuong"] for c in ch["canh"]))
+
+    def test_v37_b_canh_giai_thich_toan_khong_bao_gio_trong_bang(self) -> None:
+        from scripts.pipeline.tao_kich_ban_10p import (
+            ap_dung_cong_thuc_giu_chan,
+            chuan_hoa_toan_bo_kich_ban,
+            dam_bao_bang_giang_co_noi_dung,
+            suy_luan_ma_tranh_bao_chi_co,
+        )
+
+        def _bang_co_noi_dung(c: dict[str, Any]) -> bool:
+            co_ct = any(isinstance(x, dict) and str(x.get("latex") or "").strip() for x in (c.get("congThucLatex") or []))
+            mh = c.get("minhHoaToan")
+            co_mh = isinstance(mh, dict) and bool(mh.get("loai")) and bool(mh.get("thamSo") or mh.get("buocVe"))
+            return co_ct or co_mh
+
+        kb = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=3)
+        ds = [c for ch in kb["chuong"] for c in ch["canh"]]
+        # (1) bang trong tron nhung loi thoai du y -> sinh chuoi_suy_luan tu chinh loi thoai
+        ds[3].update({"boCuc": "giai_thich_toan", "boiCanh": "lop_hoc_bang_xanh", "loiThoai": (
+            "Ta giả sử căn hai là phân số tối giản p/q. Bình phương hai vế được p bình phương bằng hai q bình phương. "
+            "Vậy p chẵn, rồi q cũng chẵn, mâu thuẫn!")})
+        ds[3].pop("congThucLatex", None)
+        ds[3].pop("minhHoaToan", None)
+        # (2) chi co cong thuc, minh hoa hong -> minh hoa tu nhan cong thuc
+        ds[4].update({"boCuc": "giai_thich_toan", "congThucLatex": [{"latex": "a^2+b^2=c^2", "nhan": "Định lý Pythagoras"}],
+                      "minhHoaToan": {"loai": "tam_giac_vuong", "thamSo": {}}})
+        # (3) bang trong + loi thoai qua ngan -> ha ve ke_chuyen & roi bang xanh
+        ds[5].update({"boCuc": "giai_thich_toan", "loaiCanh": "giang_toan", "boiCanh": "lop_hoc_bang_xanh", "loiThoai": "Ồ!"})
+        ds[5].pop("congThucLatex", None)
+        ds[5].pop("minhHoaToan", None)
+        # (4) bao co noi ve chien tranh / xe dap / mat ma
+        ds[6].update({"boCuc": "bao_chi_co", "baoChiCo": {"tieuDeBao": "Thế chiến bùng nổ", "nhanAnhMinhHoa": "Quân đội tiến vào Ba Lan"}})
+        ds[7].update({"boCuc": "bao_chi_co", "baoChiCo": {"tieuDeBao": "Nhà toán học đạp xe đeo mặt nạ phòng độc",
+                                                            "nhanAnhMinhHoa": "Chiếc xe đạp tuột xích nổi tiếng"}})
+        ds[8].update({"boCuc": "bao_chi_co", "baoChiCo": {"tieuDeBao": "Bẻ khóa Enigma!", "maTranhMinhHoa": "toan_hoc"}})
+
+        kb_sach, nhat_ky = ap_dung_cong_thuc_giu_chan(kb)
+        ds = [c for ch in kb_sach["chuong"] for c in ch["canh"]]
+        for c in ds:
+            if c.get("boCuc") == "giai_thich_toan" or c.get("loaiCanh") == "giang_toan":
+                self.assertTrue(_bang_co_noi_dung(c), f"{c['id']} bang giang trong!")
+            if c.get("boiCanh") == "lop_hoc_bang_xanh":
+                self.assertEqual(c.get("boCuc"), "giai_thich_toan", f"{c['id']} dung bang xanh ma khong giang")
+        self.assertEqual(ds[3]["minhHoaToan"]["loai"], "chuoi_suy_luan")
+        self.assertGreaterEqual(len(ds[3]["minhHoaToan"]["thamSo"]["buoc"]), 2)
+        self.assertEqual(ds[4]["minhHoaToan"]["thamSo"]["buoc"], ["Định lý Pythagoras"])
+        self.assertEqual(ds[5]["boCuc"], "ke_chuyen")
+        self.assertNotEqual(ds[5]["boiCanh"], "lop_hoc_bang_xanh")
+        self.assertEqual(ds[6]["baoChiCo"]["maTranhMinhHoa"], "chien_tranh")
+        self.assertEqual(ds[7]["baoChiCo"]["maTranhMinhHoa"], "phuong_tien")
+        self.assertEqual(ds[8]["baoChiCo"]["maTranhMinhHoa"], "mat_ma")  # chu thich thang ma AI gan sai
+        self.assertTrue(any(m["loai"] == "bang_giang" for m in nhat_ky))
+        self.assertEqual(suy_luan_ma_tranh_bao_chi_co({"baoChiCo": {"tieuDeBao": "Định lý mới chấn động"}}), "toan_hoc")
+        self.assertEqual(dam_bao_bang_giang_co_noi_dung({"boCuc": "ke_chuyen"}), "")
+
+        # (5) Sanitizer giu maTranhMinhHoa hop le
+        kb_raw = {"tieuDe": "T", "danhSachNhanVat": [{"id": "a", "ten": "A"}], "chuong": [{"id": "chuong_1", "canh": [
+            {"boCuc": "bao_chi_co", "loiThoai": "Tin nóng hổi về mật mã.",
+             "baoChiCo": {"tieuDeBao": "Mật mã!", "maTranhMinhHoa": "mat_ma"}}]}]}
+        sach, _ = chuan_hoa_toan_bo_kich_ban(kb_raw)
+        self.assertEqual(sach["chuong"][0]["canh"][0]["baoChiCo"].get("maTranhMinhHoa"), "mat_ma")
+
+    def test_v37_b2_pattern_interrupt_va_cold_open(self) -> None:
+        from scripts.pipeline.tao_kich_ban_10p import (
+            ap_dung_luat_doi_nhip_thi_giac,
+            kiem_dinh_guardrail_kich_ban,
+            phat_hien_mo_dau_sach_giao_khoa,
+            tao_khoi_cong_thuc_giu_chan,
+            tao_prompt_tang_2_hoi,
+            KHUNG_6_HOI,
+        )
+
+        canh = [
+            {"id": f"c{i}", "boCuc": "ke_chuyen", "boiCanh": "thu_vien_co_dien", "loiThoai": "Lời dẫn chuyện có dấu.",
+             "nhanVat": [{"id": "nv", "x": 700, "y": 810, "dangNoi": True}]}
+            for i in range(5)
+        ]
+        canh[4]["boCuc"] = "doi_thoai"
+        canh[4]["luotThoai"] = [{"nhanVatId": "nv", "noiDung": "Xin chào"}]
+        kb = {"chuong": [{"id": "chuong_1", "canh": canh}]}
+        nk = ap_dung_luat_doi_nhip_thi_giac(kb)
+        self.assertEqual([m["id"] for m in nk], ["c2"])
+        self.assertTrue(canh[2]["laKhungTranhDacTa"])
+        self.assertEqual(canh[2]["mayQuay"]["gocQuay"], "zoom_dao_cu")
+        self.assertFalse(canh[2]["nhanVat"][0]["dangNoi"])
+        # Khong bao gio co qua 2 canh noi chay lien tiep cung phong (tru canh doi_thoai nhep mieng)
+        chuoi = 0
+        for c in canh:
+            chuoi = chuoi + 1 if (not c.get("laKhungTranhDacTa") and c["boCuc"] != "doi_thoai") else 0
+            self.assertLessEqual(chuoi, 2)
+
+        # Cold Open sach giao khoa bi guardrail bat
+        kb_go = {"chuong": [{"id": "chuong_1", "canh": [{"id": "canh_001", "boCuc": "mo_dau",
+                                                       "loiThoai": "Hôm nay chúng ta tìm hiểu về Alan Turing."}]}]}
+        self.assertEqual(phat_hien_mo_dau_sach_giao_khoa(kb_go)[0]["loai"], "mo_dau_sach_giao_khoa")
+        self.assertTrue(any(v["loai"] == "mo_dau_sach_giao_khoa" for v in kiem_dinh_guardrail_kich_ban(kb_go)))
+        kb_tot = {"chuong": [{"id": "chuong_1", "canh": [{"id": "canh_001", "boCuc": "mo_dau",
+                                                        "loiThoai": "Nếu bạn cứu hàng triệu người, tại sao chính phủ lại xét xử bạn?"}]}]}
+        self.assertEqual(phat_hien_mo_dau_sach_giao_khoa(kb_tot), [])
+        self.assertEqual(
+            phat_hien_mo_dau_sach_giao_khoa({"chuong": [{"canh": [{"id": "x", "loiThoai": "Alan Turing sinh năm 1912 tại London."}]}]})[0]["loai"],
+            "mo_dau_sach_giao_khoa",
+        )
+
+        # Prompt Tang 2 chua cong thuc giu chan
+        self.assertIn("COLD OPEN 0-20 GIAY", tao_khoi_cong_thuc_giu_chan(1))
+        self.assertNotIn("COLD OPEN 0-20 GIAY", tao_khoi_cong_thuc_giu_chan(3))
+        bp = {"tieuDe": "T", "danhSachNhanVat": [{"id": "nv_a", "ten": "A"}], "cacHoi": []}
+        hoi = {"tenChuong": "1. Mở màn", "tomTat": "Mở", "boiCanhChinh": "thu_vien_co_dien", "thoiTietChinh": "nang_dep"}
+        p = tao_prompt_tang_2_hoi(bp, hoi, KHUNG_6_HOI[0], "di_dom", "")
+        for tu_khoa in ("PATTERN INTERRUPT", "CAM BANG GIANG TRONG", "maTranhMinhHoa", "TUNG HUNG", "CHU SO chuan"):
+            self.assertIn(tu_khoa, p)
+
+    def test_v37_c_he_so_uoc_luong_va_vong_bu_vuot_san_600s(self) -> None:
+        import scripts.pipeline.tao_kich_ban_10p as tkb
+
+        # 1. He so khop toc do thuc te NamMinhNeural +10% (~3.25-3.4 tu/giay), nguong kich hoat bu 630s
+        self.assertAlmostEqual(tkb.TU_MOI_GIAY_TOC_DO_KE_CHUYEN, 3.35)
+        self.assertEqual(tkb.NGUONG_KICH_HOAT_BU_GIAY, 630.0)
+        self.assertGreaterEqual(tkb.TONG_TU_TOI_THIEU / tkb.TU_MOI_GIAY_TOC_DO_KE_CHUYEN, 600.0)
+
+        # 2. Tai hien tap 533s: 6 hoi x 12 canh x 24 tu = 1728 tu. He so cu (2.95 + san 3.2s) uoc ~610s (>=600 -> KHONG bu),
+        #    he so moi uoc dung ~545s (< 630 -> PHAI bu).
+        kb = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=12)
+        for ch in kb["chuong"]:
+            for c in ch["canh"]:
+                c["loiThoai"] = " ".join(["tiếng"] * 24)
+                c["tieuDeNho"] = f"Sự kiện {c['id']}"
+        tong_tu = sum(tkb.dem_tu(c["loiThoai"]) for ch in kb["chuong"] for c in ch["canh"])
+        uoc_cu = sum(max(3.2, tkb.dem_tu(c["loiThoai"]) / 2.95) + 0.25 for ch in kb["chuong"] for c in ch["canh"])
+        self.assertGreaterEqual(uoc_cu, 600.0)
+        truoc = tkb.uoc_luong_tong_thoi_luong_giay(kb)
+        self.assertLess(truoc, tkb.NGUONG_KICH_HOAT_BU_GIAY)
+        thuc_te_mo_phong = tong_tu / 3.25  # toc do do duoc tren thanh pham (gom nghi)
+        self.assertLess(abs(truoc - thuc_te_mo_phong), 30.0)
+
+        # 3. Vong bu kich hoat & dua uoc luong vuot san 600s (muc tieu ~660s)
+        class GeminiGia:
+            def __init__(self) -> None:
+                self.prompts: list[str] = []
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> dict[str, Any]:
+                self.prompts.append(prompt)
+                m = re.search(r"thêm (\d+)-(\d+) cảnh", prompt)
+                so_canh = int(m.group(2)) if m else 5
+                return {
+                    "canhBoSung": [
+                        {"boCuc": "ke_chuyen", "tieuDeNho": f"Giai thoại {len(self.prompts)}-{k}",
+                         "loiThoai": " ".join(f"moi{len(self.prompts)}x{k}x{w}" for w in range(36))}
+                        for k in range(so_canh)
+                    ]
+                }
+
+        gem = GeminiGia()
+        with mock.patch("sys.stdout", io.StringIO()):
+            kb_moi, bc = tkb.mo_rong_kich_ban_neu_thieu_thoi_luong(kb, gemini=gem)
+        self.assertTrue(bc["daMoRong"])
+        self.assertLessEqual(len(gem.prompts), 3)
+        self.assertGreaterEqual(bc["thoiLuongSauGiay"], 600.0)
+        self.assertGreaterEqual(tkb.uoc_luong_tong_thoi_luong_giay(kb_moi), 630.0)
+
+        # 4. Kich ban da >= 630s -> khong goi Gemini
+        gem2 = GeminiGia()
+        with mock.patch("sys.stdout", io.StringIO()):
+            _, bc2 = tkb.mo_rong_kich_ban_neu_thieu_thoi_luong(kb_moi, gemini=gem2)
+        self.assertFalse(bc2["daMoRong"])
+        self.assertEqual(gem2.prompts, [])
+
+    def test_v37_d_anh_ai_xoay_key_khi_403_va_chan_doan_quota_0(self) -> None:
+        import base64
+        from contextlib import redirect_stdout
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 36), color=(200, 120, 40)).save(buf, format="PNG")
+        png_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        luot: list[tuple[str, str]] = []
+
+        def fake_post(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            luot.append((url, key))
+            if key == "k_chan":
+                return 403, '{"error":{"code":403,"message":"Request not allowed by policy","status":"PERMISSION_DENIED"}}'
+            return 200, json.dumps({"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": png_b64}}]}}]})
+
+        trinh = TrinhTaoBoiCanhAI(
+            api_keys=["k_chan", "k_tot"], image_models=["gemini-3.1-flash-image-preview", "gemini-2.5-flash-image"],
+            http_caller=fake_post, sleep_fn=lambda _: None,
+        )
+        with redirect_stdout(io.StringIO()):
+            anh, model_ok, loi = trinh.goi_tao_anh_tho("prompt")
+        self.assertIsNotNone(anh)
+        self.assertIsNone(loi)
+        self.assertEqual(model_ok, "gemini-3.1-flash-image-preview")  # KHONG bo model chi vi 1 key bi 403
+        self.assertEqual([k for _, k in luot], ["k_chan", "k_tot"])
+        self.assertIn(0, trinh._keys_bi_chan)
+        # Lan goi sau bo qua key bi chan ngay tu dau
+        luot.clear()
+        with redirect_stdout(io.StringIO()):
+            trinh.goi_tao_anh_tho("prompt 2")
+        self.assertEqual([k for _, k in luot], ["k_tot"])
+
+        # Tat ca key 403 -> dung som, fallback SVG an toan (khong lap lai o moi canh)
+        trinh_chan = TrinhTaoBoiCanhAI(api_keys=["k_chan"], image_models=["a-image", "b-image"], http_caller=fake_post, sleep_fn=lambda _: None)
+        with redirect_stdout(io.StringIO()):
+            anh_x, _, _ = trinh_chan.goi_tao_anh_tho("p")
+            luot.clear()
+            _, _, ly_do = trinh_chan.goi_tao_anh_tho("p2")
+        self.assertIsNone(anh_x)
+        self.assertEqual(luot, [])
+        self.assertIn("all_keys_blocked", ly_do or "")
+
+        # 429 'limit: 0' (free tier khong co quota anh) -> ghi chan doan ro rang
+        def post_quota_0(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            return 429, '{"error":{"code":429,"message":"Quota exceeded for metric: generate_content_free_tier_requests, limit: 0","status":"RESOURCE_EXHAUSTED"}}'
+
+        trinh_q = TrinhTaoBoiCanhAI(api_keys=["k1"], image_models=["gemini-2.5-flash-image"], http_caller=post_quota_0, sleep_fn=lambda _: None)
+        with redirect_stdout(io.StringIO()) as out:
+            anh_q, _, _ = trinh_q.goi_tao_anh_tho("p")
+        self.assertIsNone(anh_q)
+        self.assertGreaterEqual(trinh_q.chan_doan_loi.get("quota_anh_free_tier_bang_0", 0), 1)
+        self.assertIn("billing", out.getvalue())
+
+        # Danh sach mac dinh co ten model preview thuc te
+        self.assertIn("gemini-3.1-flash-image-preview", MAC_DINH_IMAGE_MODELS)
+        self.assertIn("gemini-3-pro-image-preview", MAC_DINH_IMAGE_MODELS)
 
 
 def main() -> int:

@@ -138,12 +138,39 @@ export const VUNG_END_SCREEN_YOUTUBE = {
 } as const;
 
 export type ChuDeMinhHoaBaoChi =
+  | 'chien_tranh'
+  | 'mat_ma'
+  | 'phuong_tien'
+  | 'may_tinh'
   | 'nha_tu'
   | 'hoc_vien'
   | 'pho_co'
   | 'hanh_trinh'
   | 'vu_tru'
+  | 'toan_hoc'
   | 'ban_thao';
+
+const MA_TRANH_BAO_CHI_HOP_LE: readonly ChuDeMinhHoaBaoChi[] = [
+  'chien_tranh',
+  'mat_ma',
+  'phuong_tien',
+  'may_tinh',
+  'nha_tu',
+  'hoc_vien',
+  'pho_co',
+  'hanh_trinh',
+  'vu_tru',
+  'toan_hoc',
+  'ban_thao',
+];
+
+/** Tu khoa chu de dac thu (v3.7) - uu tien truoc boi canh de tranh minh hoa khop sat chu thich */
+const TU_KHOA_TRANH_DAC_THU: ReadonlyArray<[ChuDeMinhHoaBaoChi, RegExp]> = [
+  ['chien_tranh', /(?:chiến\s*tranh|thế\s*chiến|quân\s*đội|quân\s*sự|mặt\s*trận|chiến\s*trường|tàu\s*ngầm|u-?boat|phát\s*xít|không\s*kích|xe\s*tăng|hải\s*quân|đồng\s*minh)/i],
+  ['mat_ma', /(?:mật\s*mã|mã\s*hóa|giải\s*mã|bẻ\s*khóa|enigma|bletchley|mật\s*khẩu|mật\s*thư|cipher|mã\s*morse)/i],
+  ['phuong_tien', /(?:xe\s*đạp|đạp\s*xe|xe\s*hơi|ô\s*tô|tàu\s*hỏa|đầu\s*máy|đường\s*sắt|xe\s*ngựa|xe\s*buýt|máy\s*bay|khinh\s*khí\s*cầu)/i],
+  ['may_tinh', /(?:máy\s*tính|máy\s*turing|bombe|colossus|cỗ\s*máy|trí\s*tuệ\s*nhân\s*tạo|robot|điện\s*toán)/i],
+];
 
 /**
  * Giu nguyen 100% tieng Viet co dau khi chuyen in hoa cho tieu de bao co (v3.6).
@@ -172,6 +199,29 @@ export function chonChuDeMinhHoaBaoChi(
   ]
     .join(' ')
     .toLowerCase();
+
+  // v3.7: chu thich/tieu de bao noi ve chu de dac thu -> uu tien tuyet doi (cam roi ve tranh hinh hoc)
+  const vbChuThich = [
+    canh.baoChiCo?.nhanAnhMinhHoa || '',
+    canh.baoChiCo?.tieuDeBao || '',
+    canh.baoChiCo?.tieuDePhu || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  for (const [ma, re] of TU_KHOA_TRANH_DAC_THU) {
+    if (re.test(vbChuThich)) {
+      return ma;
+    }
+  }
+  const maSan = canh.baoChiCo?.maTranhMinhHoa;
+  if (maSan && MA_TRANH_BAO_CHI_HOP_LE.includes(maSan)) {
+    return maSan;
+  }
+  for (const [ma, re] of TU_KHOA_TRANH_DAC_THU) {
+    if (re.test(vb)) {
+      return ma;
+    }
+  }
 
   if (
     canh.boiCanh === 'phong_giam_co' ||
@@ -211,6 +261,9 @@ export function chonChuDeMinhHoaBaoChi(
     /(?:paris|cách\s*mạng|đường\s*phố|đấu\s*súng|quảng\s*trường|thành\s*phố)/i.test(vb)
   ) {
     return 'pho_co';
+  }
+  if (/(?:định\s*lý|công\s*thức|phương\s*trình|chứng\s*minh|tam\s*giác|hình\s*tròn|hình\s*học|số\s*nguyên\s*tố)/i.test(vb)) {
+    return 'toan_hoc';
   }
   return 'ban_thao';
 }
