@@ -18,6 +18,7 @@ import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
 import { LopCauHoiTuongTac } from './LopCauHoiTuongTac';
 import {
   coDuLieuMinhHoaHopLe,
+  trichTuKhoaSoDoTuLoiThoai,
   layDanhSachBuocSuyLuan,
 } from '../daocu/minh_hoa_hop_le';
 
@@ -131,6 +132,73 @@ type Props = {
 };
 
 /**
+ * So do khoi tu khoa rut gon tu loi thoai (v4.0): hien khi canh chua co cong thuc KaTeX
+ * de bang xanh / cuon giay KHONG BAO GIO trong tron. Cac o hien lan luot noi bang mui ten phan.
+ */
+const SoDoTuKhoaTrenBang: React.FC<{
+  tuKhoa: string[];
+  frame: number;
+  bangPhan: boolean;
+}> = ({ tuKhoa, frame, bangPhan }) => {
+  const mauChu = bangPhan ? '#F7F3E6' : '#2A1F1A';
+  const mauVien = bangPhan ? 'rgba(247, 243, 230, 0.75)' : '#5B4636';
+  const mauNhan = bangPhan ? '#FDE68A' : '#B45309';
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'nowrap',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 14,
+        padding: '10px 6px',
+      }}
+    >
+      {tuKhoa.map((tk, idx) => {
+        const hien = interpolate(frame, [8 + idx * 16, 22 + idx * 16], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        });
+        const laCuoi = idx === tuKhoa.length - 1;
+        return (
+          <React.Fragment key={`sdtk-${idx}`}>
+            <div
+              style={{
+                opacity: hien,
+                transform: `translateY(${((1 - hien) * 16).toFixed(1)}px)`,
+                flex: '1 1 0',
+                minWidth: 180,
+                maxWidth: 380,
+                padding: '18px 24px',
+                borderRadius: 16,
+                border: `3px ${idx === 0 ? 'solid' : 'dashed'} ${idx === 0 ? mauNhan : mauVien}`,
+                backgroundColor: bangPhan ? 'rgba(9, 43, 25, 0.55)' : 'rgba(255, 253, 247, 0.92)',
+                color: idx === 0 ? mauNhan : mauChu,
+                fontSize: 30,
+                fontWeight: 800,
+                lineHeight: 1.25,
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: 15, fontWeight: 900, letterSpacing: 2, opacity: 0.75, marginBottom: 6 }}>
+                {idx === 0 ? 'Ý CHÍNH' : `BƯỚC ${idx}`}
+              </div>
+              {tk}
+            </div>
+            {!laCuoi && (
+              <svg width={54} height={30} viewBox="0 0 54 30" style={{ opacity: hien, flexShrink: 0 }}>
+                <path d="M 4 15 L 42 15" stroke={mauVien} strokeWidth={4} strokeLinecap="round" />
+                <path d="M 32 5 L 48 15 L 32 25" fill="none" stroke={mauVien} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+/**
  * San khau giang Toan hai hoa voi phim hoat hinh (v0.2):
  * - Boi canh lop hoc bang xanh am ap
  * - Ben trai (~25%): nhan vat dung tren san go chi bang, hieu ung hoat hinh (bong den nay so...)
@@ -166,6 +234,14 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
     coMinhHoa && canh.minhHoaToan?.loai === 'chuoi_suy_luan' && buocMinhHoa.length <= 2;
   const hienMinhHoaPhai = coMinhHoa && !minhHoaMong;
   const congThucIt = danhSachCongThuc.length <= 2;
+  // v4.0: chua co cong thuc & khong co minh hoa lon -> tu dung so do tu khoa tu loi thoai (cam bang trong)
+  const tuKhoaSoDo =
+    danhSachCongThuc.length === 0 && !hienMinhHoaPhai
+      ? trichTuKhoaSoDoTuLoiThoai(
+          [canh.loiThoai, ...(canh.phuDe ?? [])].filter(Boolean).join('. '),
+          buocMinhHoa.length > 0 ? 3 : 4,
+        )
+      : [];
   const hienKhayTrangTri = !hienMinhHoaPhai && congThucIt;
   const daoCuHienThi = locDaoCuKhongTrungLap(canh.daoCu, danhSachNhanVat, canh);
   const boiCanhHieuLuc = chuanHoaBoiCanhTheoNguCanh(
@@ -366,6 +442,9 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
                 overflow: 'hidden',
               }}
             >
+              {tuKhoaSoDo.length > 0 && (
+                <SoDoTuKhoaTrenBang tuKhoa={tuKhoaSoDo} frame={frame} bangPhan={dungBangPhanGo} />
+              )}
               {danhSachCongThuc.map((ct, idx) => {
                 const batDau = ct.tuFrame ?? idx * 24;
                 const doMo = interpolate(frame, [batDau, batDau + 12], [0, 1], {
@@ -644,6 +723,7 @@ export const CanhGiaiThichToan: React.FC<Props> = ({
             );
           })}
           <HieuUngHoatHinh
+            thoiLuongCanh={thoiLuong}
             danhSach={canh.hieuUngHoatHinh}
             nhanVat={danhSachNhanVat}
             tiLeNhanVat={1.28}

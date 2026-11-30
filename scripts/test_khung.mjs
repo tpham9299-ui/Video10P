@@ -165,6 +165,32 @@ export {
   tinhToaDoHieuUngAnToan,
 } from './src/vfx/vi_tri_vfx.ts';
 export { coHienKhungLoiBinh } from './src/canh/loi_binh_logic.ts';
+export {
+  DEM_AN_TOAN_VFX_PX,
+  tinhViTriDauNhanVat,
+} from './src/vfx/vi_tri_vfx.ts';
+export { bocCucChiaDoiManHinh } from './src/canh/tuong_tac.ts';
+export { trichTuKhoaSoDoTuLoiThoai } from './src/daocu/minh_hoa_hop_le.ts';
+export {
+  DANH_SACH_BO_MAT_EDITORIAL,
+  chonBoMatTheoBieuCam,
+  chonKieuGheTheoBoiCanh,
+  giaiTuTheHieuLuc,
+  phanElipDuoiDuongNgang,
+  tinhThamSoBoMat,
+} from './src/nhanvat/bieu_cam_mat.ts';
+export {
+  BANG_MAU_DA_TU_NHIEN,
+  chuanHoaMauDaTuNhien,
+  doSangMauHex,
+  tinhBoMauDa,
+  tinhVienDongTong,
+} from './src/nhanvat/hoa_trang_va_anh_sang.ts';
+export {
+  lapKeHoachDiChuyen,
+  tinhDieuKhienDiBo,
+  viTriTheoKeHoach,
+} from './src/xuong/buoc_chan.ts';
 `;
 
   await esbuildBuild({
@@ -291,6 +317,24 @@ const {
   tinhDauNhanVatY,
   tinhToaDoHieuUngAnToan,
   coHienKhungLoiBinh,
+  DEM_AN_TOAN_VFX_PX,
+  tinhViTriDauNhanVat,
+  bocCucChiaDoiManHinh,
+  trichTuKhoaSoDoTuLoiThoai,
+  DANH_SACH_BO_MAT_EDITORIAL,
+  chonBoMatTheoBieuCam,
+  chonKieuGheTheoBoiCanh,
+  giaiTuTheHieuLuc,
+  phanElipDuoiDuongNgang,
+  tinhThamSoBoMat,
+  BANG_MAU_DA_TU_NHIEN,
+  chuanHoaMauDaTuNhien,
+  doSangMauHex,
+  tinhBoMauDa,
+  tinhVienDongTong,
+  lapKeHoachDiChuyen,
+  tinhDieuKhienDiBo,
+  viTriTheoKeHoach,
 } = await napCacModuleTs();
 
 const LOAI_BO_CUC_BAT_BUOC = [
@@ -1560,8 +1604,10 @@ const posBongDen = tinhToaDoHieuUngAnToan(
   [nvNgoiBan],
   1.25,
 );
-if (Math.abs(posBongDen.y - Math.round(headYCantor - 75)) > 2 || posBongDen.y >= headYCantor) {
-  baoLoi(`bong_den_nay_so phai o phia tren dau (headY - 75 = ${Math.round(headYCantor - 75)}), nhan y=${posBongDen.y}`);
+// v4.0: bong den neo theo DINH TOC thuc te (khung xuong FK) + dem an toan >= 36px (day bong den gom quang sang)
+const dauCantor = tinhViTriDauNhanVat(nvNgoiBan, 1.25, 30);
+if (posBongDen.y >= headYCantor || posBongDen.y + 40 * 1.2 > dauCantor.yDinhToc - DEM_AN_TOAN_VFX_PX + 0.5) {
+  baoLoi(`bong_den_nay_so phai noi tren dinh toc + dem 36px (dinhToc=${dauCantor.yDinhToc.toFixed(1)}), nhan y=${posBongDen.y}`);
 }
 const posUaKhoanDa = tinhToaDoHieuUngAnToan(
   { loai: 'nhan_chu_hai_huoc', x: 780, y: 720, tuFrame: 10, chuHienThi: 'Ủa khoan đã?!' },
@@ -2144,7 +2190,7 @@ if (
 // v3.7: tranh bao co khop sat chu thich (cam roi ve tranh hinh hoc khi noi ve chien tranh / xe dap / mat ma)
 const caseTranhV37 = [
   [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Thế chiến bùng nổ', nhanAnhMinhHoa: 'Quân đội tiến vào' } }, 'chien_tranh'],
-  [{ boiCanh: 'lop_hoc_bang_xanh', baoChiCo: { tieuDeBao: 'Giáo sư đạp xe', nhanAnhMinhHoa: 'Chiếc xe đạp tuột xích' } }, 'phuong_tien'],
+  [{ boiCanh: 'lop_hoc_bang_xanh', baoChiCo: { tieuDeBao: 'Giáo sư đạp xe', nhanAnhMinhHoa: 'Chiếc xe đạp tuột xích' } }, 'xe_dap'],
   [{ boiCanh: 'giang_duong_dai_hoc', baoChiCo: { tieuDeBao: 'Bẻ khóa Enigma!', maTranhMinhHoa: 'toan_hoc' } }, 'mat_ma'],
   [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Tin nóng', maTranhMinhHoa: 'may_tinh' } }, 'may_tinh'],
   [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Định lý mới chấn động' } }, 'toan_hoc'],
@@ -2277,6 +2323,226 @@ console.log(
   }
   console.log('[OK] v3.6.1 Tong kiem toan thi giac: khung an toan 14% sau camera, bong bong khong che mat nguoi nghe, bao co nhan chu de nha tu khi mat dau pass 100%.');
 }
+
+// 5m. Kiem dinh v4.0 Flat Editorial 2.5D: nhan vat da am + vien dong tong, 6 bo mat co mi/long may,
+// tay chan Bezier, squash & stretch spring, ngoi co ghe, di bo khong truot chan, the ten dien anh,
+// chinh mau boi canh Editorial, TheTenHoi phu toi, chia doi 50/50, VFX tren dinh toc, bang khong trong, tranh bao co
+{
+  const BIEU_CAM_V40 = ['binh_thuong', 'vui_tuoi', 'ngac_nhien', 'tuc_gian', 'hoang_mang', 'tinh_quai', 'tram_tu', 'can_loi_mat_do', 'tu_man'];
+  // 1. 6 bo mat Editorial phu du 9 bieu cam
+  if (DANH_SACH_BO_MAT_EDITORIAL.length !== 6) {
+    baoLoi(`DANH_SACH_BO_MAT_EDITORIAL phai co 6 bo mat (nhan ${DANH_SACH_BO_MAT_EDITORIAL.length})`);
+  }
+  const boMatPhu = new Set(BIEU_CAM_V40.map((bc) => chonBoMatTheoBieuCam(bc)));
+  for (const bo of DANH_SACH_BO_MAT_EDITORIAL) {
+    if (!boMatPhu.has(bo)) {
+      baoLoi(`Bo mat Editorial "${bo}" khong duoc bieu cam nao su dung`);
+    }
+  }
+  const tsMoTo = tinhThamSoBoMat('ngac_nhien');
+  const tsCuoi = tinhThamSoBoMat('vui_tuoi');
+  const tsNheo = tinhThamSoBoMat('tinh_quai');
+  const tsNhiu = tinhThamSoBoMat('tram_tu');
+  const tsMet = tinhThamSoBoMat('can_loi_mat_do');
+  if (tsMoTo.phuMiTren !== 0 || tsMoTo.rDiemSang < 1 || tsMoTo.ry <= tinhThamSoBoMat('binh_thuong').ry) {
+    baoLoi('Bo mat mo_to_bat_ngo phai mo to, khong phu mi va co diem sang mat (khong tron vo hon)');
+  }
+  if (!tsCuoi.matCuoiCong || tsNheo.phuMiTren < 0.4 || tsNheo.mayLechSau >= 0 || !tsNhiu.nepNhan || tsNhiu.mayTrong <= 0 || tsMet.phuMiTren < 0.5 || !tsMet.quangTham) {
+    baoLoi('6 bo mat Editorial sai dac trung (cuoi cong / nheo di dom / nhiu suy tu / met moi)');
+  }
+  if (phanElipDuoiDuongNgang(0, 0, 4, 5, 6) !== '' || !phanElipDuoiDuongNgang(0, 0, 4, 5, -6).includes('A') || !phanElipDuoiDuongNgang(0, 0, 4, 5, 1).startsWith('M')) {
+    baoLoi('phanElipDuoiDuongNgang (mi mat che tron mat) tinh sai');
+  }
+
+  // 2. Da am tu nhien + vien dong tong (colored lineart)
+  const daCu = chuanHoaMauDaTuNhien('#FFFDF7', 3);
+  if (daCu === '#FFFDF7' || !BANG_MAU_DA_TU_NHIEN.includes(daCu) || chuanHoaMauDaTuNhien('#E0A57E', 1) !== '#E0A57E') {
+    baoLoi(`chuanHoaMauDaTuNhien phai doi mat trang bech sang da am va giu da hop le (nhan ${daCu})`);
+  }
+  const vienXanh = tinhVienDongTong('#2563EB');
+  if (vienXanh === MAU_MUC_TRUYEN_TRANH || doSangMauHex(vienXanh) >= doSangMauHex('#2563EB') || tinhVienDongTong('#2563EB') === tinhVienDongTong('#B91C1C')) {
+    baoLoi('tinhVienDongTong phai cho vien dam dong tong (khac muc den cung, toi hon mau nen, doi theo mau)');
+  }
+  const boDa = tinhBoMauDa(daCu);
+  if (doSangMauHex(boDa.daBong) >= doSangMauHex(boDa.da) || doSangMauHex(boDa.vienDa) >= doSangMauHex(boDa.daBong)) {
+    baoLoi('tinhBoMauDa phai co 2 sac do cel-shading (da > daBong > vienDa)');
+  }
+  const srcNguoiQueV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'nhanvat', 'NguoiQueDong.tsx'), 'utf8');
+  const srcTrangPhucV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'nhanvat', 'TrangPhucVaToc.tsx'), 'utf8');
+  if (!srcNguoiQueV40.includes('chuanHoaMauDaTuNhien(') || !srcNguoiQueV40.includes('tinhThamSoBoMat(') || srcNguoiQueV40.includes('strokeWidth={5.2}')) {
+    baoLoi('NguoiQueDong.tsx phai dung da am + 6 bo mat Editorial va bo vien den day 5.2 cu');
+  }
+  if (!srcTrangPhucV40.includes('taoOngThonBezier') || !srcTrangPhucV40.includes('tinhVienDongTong(') || srcTrangPhucV40.includes('MAU_MUC_TRUYEN_TRANH')) {
+    baoLoi('TrangPhucVaToc.tsx phai ve tay chan ong thon Bezier + vien dong tong (khong con muc den cung)');
+  }
+
+  // 3. Squash & stretch spring 3-5% + the ten dien anh 2.5s
+  if (!srcNguoiQueV40.includes('spring({') || !srcNguoiQueV40.includes('0.95, 1.05') || !srcNguoiQueV40.includes('scale(${nhunX.toFixed(4)}, ${nhunY.toFixed(4)})')) {
+    baoLoi('NguoiQueDong.tsx thieu squash & stretch spring() gioi han 0.95..1.05');
+  }
+  if (!srcNguoiQueV40.includes('SO_FRAME_HIEN_THE_TEN = 75') || !srcNguoiQueV40.includes('doMoTheTen') || !srcNguoiQueV40.includes('fill="#0E1118"')) {
+    baoLoi('The ten phai la the dien anh nen toi ban trong suot, chi hien ~2.5s roi an muot');
+  }
+
+  // 4. Luat vat ly san khau: ngoi co ghe, di bo khong truot chan
+  if (giaiTuTheHieuLuc('dung', 'ngoi_doc_sach') !== 'ngoi_ban' || giaiTuTheHieuLuc(undefined, 'ngoi_doc_sach') !== 'ngoi_ban' || giaiTuTheHieuLuc('dung', 'di_bo') !== 'dung') {
+    baoLoi('giaiTuTheHieuLuc phai tu nang ngoi_doc_sach len tu the ngoi_ban (cam ngoi lo lung)');
+  }
+  if (chonKieuGheTheoBoiCanh('rung_nui_thien_nhien') !== 'tang_da_ngoai_troi' || chonKieuGheTheoBoiCanh('giang_duong_hien_dai') !== 'hien_dai' || chonKieuGheTheoBoiCanh('thu_vien_co_dien') !== 'go_co_dien') {
+    baoLoi('chonKieuGheTheoBoiCanh chon sai ghe theo boi canh');
+  }
+  if (!srcNguoiQueV40.includes('veNenTuThePhiaSau(tuThe, kieuGhe') || !srcNguoiQueV40.includes('giaiTuTheHieuLuc(trangThai.tuThe, trangThai.hanhDong)')) {
+    baoLoi('NguoiQueDong.tsx phai tu ve ghe/ban theo boi canh cho tu the ngoi');
+  }
+  const tiLeDi = 1.25;
+  const nvDi = { x: 900, hanhDong: 'di_bo' };
+  const keHoach = lapKeHoachDiChuyen(nvDi, 'phai', 300, tiLeDi);
+  if (!keHoach || keHoach.x1 !== 900 || keHoach.x0 >= 900) {
+    baoLoi('lapKeHoachDiChuyen phai tu "di vao vi tri" khi di_bo khong co diChuyenDenX');
+  } else {
+    let truotMax = 0;
+    let phaTruoc = -Infinity;
+    let viTriTruoc = null;
+    for (let f = 1; f <= keHoach.soFrame + 6; f++) {
+      const dk = tinhDieuKhienDiBo(keHoach, f, tiLeDi);
+      if (dk.pha < phaTruoc - 1e-6) {
+        baoLoi(`Pha buoc chan di_bo khong duoc giam (f=${f})`);
+        break;
+      }
+      phaTruoc = dk.pha;
+      const xg = tinhKhungXuongCoBan('di_bo', f, 'phai', { dieuKhienDiBo: (ff) => tinhDieuKhienDiBo(keHoach, ff, tiLeDi) });
+      const xThan = viTriTheoKeHoach(keHoach, f);
+      const chanTrai = { x: xThan + xg.banChanTrai.x * tiLeDi, y: xg.banChanTrai.y };
+      const chanPhai = { x: xThan + xg.banChanPhai.x * tiLeDi, y: xg.banChanPhai.y };
+      if (viTriTruoc) {
+        // Chan tru (cham dat ca 2 frame) gan nhu dung yen tren mat dat -> khong truot tai cho
+        // Chan tru = chan thap nhat o CA 2 frame va thap hon chan con lai ro rang (pha don tru)
+        const truTrai = chanTrai.y > chanPhai.y + 1.5 && viTriTruoc.trai.y > viTriTruoc.phai.y + 1.5;
+        const truPhai = chanPhai.y > chanTrai.y + 1.5 && viTriTruoc.phai.y > viTriTruoc.trai.y + 1.5;
+        if (truTrai) truotMax = Math.max(truotMax, Math.abs(chanTrai.x - viTriTruoc.trai.x));
+        if (truPhai) truotMax = Math.max(truotMax, Math.abs(chanPhai.x - viTriTruoc.phai.x));
+      }
+      viTriTruoc = { trai: chanTrai, phai: chanPhai };
+    }
+    const vanTocDinh = (Math.PI / 2) * Math.abs(keHoach.x1 - keHoach.x0) / keHoach.soFrame;
+    if (truotMax > vanTocDinh * 0.35) {
+      baoLoi(`di_bo truot chan: ban chan tru truot ${truotMax.toFixed(2)}px/frame (van toc dinh ${vanTocDinh.toFixed(2)})`);
+    }
+    const dkCuoi = tinhDieuKhienDiBo(keHoach, keHoach.soFrame + 4, tiLeDi);
+    const dkGiua = tinhDieuKhienDiBo(keHoach, Math.round(keHoach.soFrame / 2), tiLeDi);
+    if (dkCuoi.bienDo > 0.01 || dkGiua.bienDo < 0.35) {
+      baoLoi(`Bien do buoc phai ti le van toc (giua=${dkGiua.bienDo.toFixed(2)}, cuoi=${dkCuoi.bienDo.toFixed(2)})`);
+    }
+    console.log(`[OK] v4.0 di_bo dong bo buoc chan: truot chan tru toi da ${truotMax.toFixed(2)}px/frame (van toc dinh ${vanTocDinh.toFixed(2)}px/frame).`);
+  }
+
+  // 5. VFX neo tren DINH TOC thuc te + dem an toan >= 36px (ca khi dung, ngoi, can mat)
+  const dsNvVfx = [
+    { id: 'a', x: 760, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'b', x: 760, y: 805, huong: 'phai', hanhDong: 'ngoi_doc_sach', bieuCam: 'tram_tu' },
+    { id: 'c', x: 900, y: 860, huong: 'trai', hanhDong: 'chi_tro_giai_thich', bieuCam: 'vui_tuoi', tamKhung: 'ban_than' },
+    { id: 'd', x: 960, y: 980, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'ngac_nhien', tamKhung: 'can_mat' },
+  ];
+  for (const nv of dsNvVfx) {
+    for (const loai of ['bong_den_nay_so', 'bong_den_y_tuong', 'dau_cham_hoi', 'cham_hoi_nay', 'soc_set_danh']) {
+      const dau = tinhViTriDauNhanVat(nv, 1.25, 30);
+      const pos = tinhToaDoHieuUngAnToan({ loai, x: nv.x, y: 760, tuFrame: 0, thoiLuong: 60 }, [nv], 1.25, 30);
+      const dayVfx = pos.y + ({ bong_den_nay_so: 40, bong_den_y_tuong: 40, dau_cham_hoi: 34, cham_hoi_nay: 34, soc_set_danh: 24 }[loai] ?? 34) * 1.2;
+      const oTren = dayVfx <= dau.yDinhToc - DEM_AN_TOAN_VFX_PX + 0.5;
+      const oBen = Math.abs(pos.x - dau.x) >= dau.banKinh + DEM_AN_TOAN_VFX_PX;
+      if (!oTren && !oBen) {
+        baoLoi(`VFX ${loai} de len dau/toc nhan vat ${nv.id} (pos=${JSON.stringify(pos)}, dinhToc=${dau.yDinhToc.toFixed(1)})`);
+      }
+    }
+  }
+
+  // 6. Chia doi man hinh 50/50: khoa tam moi nua, xoay mat vao nhau, bong bong khong cut chu
+  const bcChia = bocCucChiaDoiManHinh([
+    { id: 'p', x: 1500, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'q', x: 940, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+  ]);
+  if (bcChia.trai.viTriX[0] !== 480 || bcChia.phai.viTriX[0] !== 1440 || bcChia.trai.nhanVat[0].id !== 'q' || bcChia.trai.nhanVat[0].huong !== 'phai' || bcChia.phai.nhanVat[0].huong !== 'trai') {
+    baoLoi(`bocCucChiaDoiManHinh phai khoa 2 nhan vat vao tam 480/1440 va xoay mat vao nhau (${JSON.stringify(bcChia.trai.viTriX)} | ${JSON.stringify(bcChia.phai.viTriX)})`);
+  }
+  const bcChia3 = bocCucChiaDoiManHinh([
+    { id: 'p', x: 300, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'q', x: 600, y: 810, huong: 'phai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+    { id: 'r', x: 1500, y: 810, huong: 'trai', hanhDong: 'dung_tho', bieuCam: 'binh_thuong' },
+  ]);
+  if (bcChia3.trai.viTriX.some((x) => x < 250 || x > 710) || bcChia3.phai.viTriX.some((x) => x < 1210 || x > 1670)) {
+    baoLoi('bocCucChiaDoiManHinh phai giu nhan vat cach vach cat & mep >= 250px');
+  }
+  const srcChiaDoiV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhChiaDoiManHinh.tsx'), 'utf8');
+  if (!srcChiaDoiV40.includes('<clipPath') || !srcChiaDoiV40.includes('gioiHanBongBong') || !srcChiaDoiV40.includes('ID_MASCOT_KENH')) {
+    baoLoi('CanhChiaDoiManHinh.tsx phai dung clipPath doc lap moi nua, gioi han bong bong theo nua & bu nhan vat khi chi co 1 nguoi');
+  }
+  const bbNua = tinhBoCucBongBongChat({
+    noiDung: 'Mọi người cứ tưởng là máy móc sẽ thay thế hoàn toàn con người trong việc giải mã những bức điện bí mật nhất.',
+    nhanVatWorldX: 1440,
+    nhanVatWorldY: 810,
+    tiLeNhanVat: 1.3,
+    dauLocalX: 0,
+    dauLocalY: -188,
+    dir: -1,
+    gioiHanTheGioi: { trai: 996, phai: 1884, tren: 64, duoi: 880 },
+  });
+  const traiBb = bbNua.worldX - (bbNua.width / 2) * 1.3;
+  const phaiBb = bbNua.worldX + (bbNua.width / 2) * 1.3;
+  if (traiBb < 996 - 1 || phaiBb > 1884 + 1 || bbNua.dong.some((d) => d.includes('...') || d.includes('…'))) {
+    baoLoi(`Bong bong chia doi tran nua khung hoac cut chu (trai=${traiBb.toFixed(1)}, phai=${phaiBb.toFixed(1)})`);
+  }
+
+  // 7. Bang giang Toan khong bao gio trong: so do tu khoa tu loi thoai
+  const tuKhoa = trichTuKhoaSoDoTuLoiThoai('Cỗ máy Bombe quét hàng nghìn trạng thái rotor mỗi phút, rồi loại trừ các cấu hình mâu thuẫn để tìm ra khóa đúng của Enigma.');
+  if (tuKhoa.length < 2 || tuKhoa.length > 4 || tuKhoa.some((t) => t.split(' ').length > 5) || !tuKhoa.join(' ').includes('Cỗ máy Bombe')) {
+    baoLoi(`trichTuKhoaSoDoTuLoiThoai sai: ${JSON.stringify(tuKhoa)}`);
+  }
+  const srcGiangToanV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhGiaiThichToan.tsx'), 'utf8');
+  if (!srcGiangToanV40.includes('SoDoTuKhoaTrenBang') || !srcGiangToanV40.includes('trichTuKhoaSoDoTuLoiThoai(')) {
+    baoLoi('CanhGiaiThichToan.tsx phai tu dung so do tu khoa khi chua co cong thuc KaTeX');
+  }
+
+  // 8. Tranh bao co khop chu thich (uu tien chu thich anh) + bo tranh mo rong
+  const caseTranhV40 = [
+    [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'MẬT MÃ VÀ TÁCH TRÀ', nhanAnhMinhHoa: 'Alan Turing và chiếc xe đạp' } }, 'xe_dap'],
+    [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Tin chiến sự', nhanAnhMinhHoa: 'Bản đồ chiến dịch đổ bộ' } }, 'ban_do_chien_su'],
+    [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Thiên tài trẻ', nhanAnhMinhHoa: 'Chân dung chàng sinh viên' } }, 'chan_dung'],
+    [{ boiCanh: 'phong_giam_co', baoChiCo: { tieuDeBao: 'Phát hiện mới', nhanAnhMinhHoa: 'Cuốn sách cổ phủ bụi' } }, 'sach_co'],
+    [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Tin vui', nhanAnhMinhHoa: 'Com-pa và tam giác của Euclid' } }, 'hinh_hoc'],
+    [{ boiCanh: 'thu_vien_co_dien', baoChiCo: { tieuDeBao: 'Bánh răng bí ẩn', nhanAnhMinhHoa: 'Ảnh minh họa' } }, 'mat_ma'],
+  ];
+  for (const [canhTranh, mongDoi] of caseTranhV40) {
+    const thucTe = chonChuDeMinhHoaBaoChi(canhTranh);
+    if (thucTe !== mongDoi) {
+      baoLoi(`v4.0 chonChuDeMinhHoaBaoChi sai: ${JSON.stringify(canhTranh.baoChiCo)} -> ${thucTe} (mong doi ${mongDoi})`);
+    }
+  }
+  const srcBaoChiV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhBaoChiCo.tsx'), 'utf8');
+  for (const maTranh of ['xe_dap', 'ban_do_chien_su', 'sach_co', 'hinh_hoc', 'chan_dung', 'mat_ma']) {
+    if (!srcBaoChiV40.includes(`case '${maTranh}':`)) {
+      baoLoi(`CanhBaoChiCo.tsx v4.0 thieu tranh minh hoa '${maTranh}'`);
+    }
+  }
+
+  // 9. Giao dien dien anh: TheTenHoi phu toi toan khung, the tieu de mo dau lui sau the Hoi, phu de sac net, chinh mau boi canh
+  const srcTheHoiV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'TheTenHoi.tsx'), 'utf8');
+  const srcMoDauV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'canh', 'CanhMoDau.tsx'), 'utf8');
+  const srcVideoDaiV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'VideoDai.tsx'), 'utf8');
+  if (!srcTheHoiV40.includes('rgba(10, 11, 18') || !srcTheHoiV40.includes('inset: 0') || !srcMoDauV40.includes('treTieuDe') || !srcVideoDaiV40.includes('treTieuDe={treTieuDeMoDau}')) {
+    baoLoi('TheTenHoi phai co lop phu toi toan khung & the tieu de canh mo dau phai lui sau the Hoi');
+  }
+  if (!srcVideoDaiV40.includes("paintOrder: 'stroke fill'") || !srcVideoDaiV40.includes('BoiCanhHienTaiContext.Provider')) {
+    baoLoi('VideoDai.tsx phai co phu de vien sac net (paint-order) va cap ngu canh boi canh cho nhan vat');
+  }
+  const pathMauEditorial = path.join(gocDuAn, 'src', 'boicanh', 'PhanLoaiMauEditorial.tsx');
+  const srcBoiCanhV40 = fs.readFileSync(path.join(gocDuAn, 'src', 'boicanh', 'BoiCanhHoatHinh.tsx'), 'utf8');
+  if (!fs.existsSync(pathMauEditorial) || !srcBoiCanhV40.includes('<LopPhanLoaiMauEditorial') || srcBoiCanhV40.includes('width={1360} height={42}')) {
+    baoLoi('Boi canh SVG phai co lop chinh mau Editorial va bo thanh san cam choi cat ngang mat ca chan');
+  }
+}
+console.log(
+  '[OK] v4.0 Flat Editorial 2.5D: da am + vien dong tong, 6 bo mat co mi/long may, tay chan Bezier, squash & stretch spring, ngoi co ghe, di bo khong truot chan, the ten dien anh 2.5s, VFX tren dinh toc (dem >= 36px), chia doi 50/50, bang khong trong, tranh bao co khop chu thich pass 100%.',
+);
 
 // 6. Quet quy tac cam blur va Math.random() trong src/
 const quyTacCam = [

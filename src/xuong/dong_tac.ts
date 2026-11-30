@@ -210,10 +210,11 @@ function taoTuTheTrungTinh(f: number): ThongSoTuTheFK {
     doCongThan: 2 + tho * 1.8,
     gocDau: Math.sin(f * 0.08 + 0.5) * 2.2,
     nhunVai: tho * 1.1,
-    vaiPhaiGoc: 15 + Math.sin(f * 0.12) * 3.5,
-    khuyuPhaiGoc: 20 + Math.sin(f * 0.12 - 0.5) * 3,
-    vaiTraiGoc: -16 - Math.sin(f * 0.12) * 3.2,
-    khuyuTraiGoc: 16 + Math.cos(f * 0.12) * 2.5,
+    // Flat Editorial v4.0: dung nghi buong tay thoai mai sat than, khuyu cong nhe tu nhien
+    vaiPhaiGoc: 9 + Math.sin(f * 0.12) * 2.6,
+    khuyuPhaiGoc: 17 + Math.sin(f * 0.12 - 0.5) * 2.6,
+    vaiTraiGoc: -8 - Math.sin(f * 0.12) * 2.4,
+    khuyuTraiGoc: 14 + Math.cos(f * 0.12) * 2.2,
     duiPhaiGoc: 12,
     goiPhaiGoc: -12,
     duiTraiGoc: -11,
@@ -280,10 +281,26 @@ function tinhChanDiBo(pha: number, bienDo = 1): { dui: number; goi: number } {
  * Tinh toan tham so goc khop FK cho 14 hanh dong dien xuat & hai huoc.
  * Tat dinh 100% theo frameCucBo, co pha vao-the muot 8-12 frame va lop cu chi khi dangNoi.
  */
+export type DieuKhienDiBo = {
+  /** Pha chu ky buoc chan (radian) tich phan theo quang duong dich ngang thuc te */
+  pha: number;
+  /** Bien do dong tac than tren (0..1) ti le voi van toc */
+  bienDo: number;
+  /** Sai buoc cua pha tru hien tai (px cuc bo), co dinh trong ca pha tru -> chan tru dung yen tren mat dat */
+  saiBuoc: number;
+  /** Sai buoc cua pha tru truoc (diem nhac chan vung) */
+  saiBuocTruoc?: number;
+  /** Sai buoc du kien cho lan dat chan tiep theo (diem dat chan vung) */
+  saiBuocTiep?: number;
+  /** He so tron chan IK (1 khi dang di, giam dan ve 0 trong ~10 frame sau khi dung han) */
+  tronIK?: number;
+};
+
 export function tinhGocKhopDongTac(
   hanhDong: LoaiHanhDong,
   frameCucBo: number,
   dangNoi = false,
+  dieuKhienDiBo?: DieuKhienDiBo,
 ): ThongSoTuTheFK {
   const f = Number.isFinite(frameCucBo) ? frameCucBo : 0;
   const fDuong = Math.max(0, f);
@@ -299,9 +316,11 @@ export function tinhGocKhopDongTac(
 
   switch (hanhDong) {
     case 'di_bo': {
-      // Chu ky 4 pha: 24 frame / 2 buoc, hong nhun 2 lan moi chu ky
-      const pha = f * ((Math.PI * 2) / 24);
-      const bienDo = 0.25 + 0.75 * vaoThe8;
+      // Chu ky 4 pha: 24 frame / 2 buoc, hong nhun 2 lan moi chu ky.
+      // v4.0: neu co dieuKhienDiBo -> pha & bien do dong bo voi dich ngang thuc (khong truot chan tai cho)
+      const dk = dieuKhienDiBo;
+      const pha = dk && Number.isFinite(dk.pha) ? dk.pha : f * ((Math.PI * 2) / 24);
+      const bienDo = dk ? kepGiaTri(dk.bienDo, 0, 1) : 0.25 + 0.75 * vaoThe8;
       const chanPhai = tinhChanDiBo(pha, bienDo);
       const chanTrai = tinhChanDiBo(pha + Math.PI, bienDo);
 
@@ -337,6 +356,11 @@ export function tinhGocKhopDongTac(
         huongNhinX: 1.4,
         huongNhinY: -0.2,
       };
+      if (dk) {
+        // Van toc giam ve 0 -> tron muot ve tu the dung tho (khong giat khi dung lai)
+        const a = kepGiaTri(bienDo * 3.2, 0, 1);
+        ketQua = tronTuTheFK(trungTinh, ketQua, a * a * (3 - 2 * a));
+      }
       break;
     }
 
@@ -430,8 +454,9 @@ export function tinhGocKhopDongTac(
         doCongThan: 4.5,
         gocDau: -2 + Math.sin(f * 0.15) * 4,
         nhunVai: 1.5 + Math.max(0, Math.sin(f * 0.19)) * 2.2,
-        vaiPhaiGoc: 84 + nhipChi,
-        khuyuPhaiGoc: 30 + nhipKhuyu,
+        // v4.0: tay chi mem mai (khuyu gap 45-50 do) thay vi chia thang ngang nhu nguoi may
+        vaiPhaiGoc: 64 + nhipChi * 0.8,
+        khuyuPhaiGoc: 48 + nhipKhuyu,
         vaiTraiGoc: -28 + Math.cos(f * 0.16) * 6,
         khuyuTraiGoc: 56 + Math.sin(f * 0.16) * 8,
         duiPhaiGoc: 15,
@@ -1027,8 +1052,8 @@ export function tinhGocKhopDongTac(
         doCongThan: 5.2,
         gocDau: -4 + liec * 4.5,
         nhunVai: 2.2 + Math.max(0, Math.sin(f * 0.21)) * 2.0,
-        vaiPhaiGoc: 108 + nhipChi,
-        khuyuPhaiGoc: 24 + Math.sin(f * 0.21 - 0.5) * 8,
+        vaiPhaiGoc: 102 + nhipChi * 0.85,
+        khuyuPhaiGoc: 34 + Math.sin(f * 0.21 - 0.5) * 8,
         vaiTraiGoc: 32 + Math.cos(f * 0.17) * 9,
         khuyuTraiGoc: 52 + Math.sin(f * 0.17) * 8,
         duiPhaiGoc: 15,

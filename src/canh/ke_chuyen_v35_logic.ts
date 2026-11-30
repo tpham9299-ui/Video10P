@@ -148,7 +148,12 @@ export type ChuDeMinhHoaBaoChi =
   | 'hanh_trinh'
   | 'vu_tru'
   | 'toan_hoc'
-  | 'ban_thao';
+  | 'ban_thao'
+  | 'xe_dap'
+  | 'ban_do_chien_su'
+  | 'sach_co'
+  | 'hinh_hoc'
+  | 'chan_dung';
 
 const MA_TRANH_BAO_CHI_HOP_LE: readonly ChuDeMinhHoaBaoChi[] = [
   'chien_tranh',
@@ -162,15 +167,47 @@ const MA_TRANH_BAO_CHI_HOP_LE: readonly ChuDeMinhHoaBaoChi[] = [
   'vu_tru',
   'toan_hoc',
   'ban_thao',
+  'xe_dap',
+  'ban_do_chien_su',
+  'sach_co',
+  'hinh_hoc',
+  'chan_dung',
 ];
 
 /** Tu khoa chu de dac thu (v3.7) - uu tien truoc boi canh de tranh minh hoa khop sat chu thich */
 const TU_KHOA_TRANH_DAC_THU: ReadonlyArray<[ChuDeMinhHoaBaoChi, RegExp]> = [
+  ['xe_dap', /(?:xe\s*đạp|đạp\s*xe|xích\s*xe|bàn\s*đạp|bicycle)/i],
+  ['ban_do_chien_su', /(?:bản\s*đồ\s*(?:chiến|quân|mặt\s*trận|tác\s*chiến)|sa\s*bàn|chiến\s*dịch|hành\s*quân|tiền\s*tuyến|đổ\s*bộ|phòng\s*tác\s*chiến)/i],
   ['chien_tranh', /(?:chiến\s*tranh|thế\s*chiến|quân\s*đội|quân\s*sự|mặt\s*trận|chiến\s*trường|tàu\s*ngầm|u-?boat|phát\s*xít|không\s*kích|xe\s*tăng|hải\s*quân|đồng\s*minh)/i],
-  ['mat_ma', /(?:mật\s*mã|mã\s*hóa|giải\s*mã|bẻ\s*khóa|enigma|bletchley|mật\s*khẩu|mật\s*thư|cipher|mã\s*morse)/i],
-  ['phuong_tien', /(?:xe\s*đạp|đạp\s*xe|xe\s*hơi|ô\s*tô|tàu\s*hỏa|đầu\s*máy|đường\s*sắt|xe\s*ngựa|xe\s*buýt|máy\s*bay|khinh\s*khí\s*cầu)/i],
+  ['mat_ma', /(?:mật\s*mã|mã\s*hóa|giải\s*mã|bẻ\s*khóa|enigma|bletchley|mật\s*khẩu|mật\s*thư|cipher|mã\s*morse|bánh\s*răng|rotor|rô-?to)/i],
+  ['phuong_tien', /(?:xe\s*hơi|ô\s*tô|tàu\s*hỏa|đầu\s*máy|đường\s*sắt|xe\s*ngựa|xe\s*buýt|máy\s*bay|khinh\s*khí\s*cầu)/i],
   ['may_tinh', /(?:máy\s*tính|máy\s*turing|bombe|colossus|cỗ\s*máy|trí\s*tuệ\s*nhân\s*tạo|robot|điện\s*toán)/i],
 ];
+
+/** Chu de chi xet tren chu thich anh / tieu de bao (v4.0) - tranh nham khi loi thoai nhac thoang qua */
+const TU_KHOA_TRANH_CHU_THICH: ReadonlyArray<[ChuDeMinhHoaBaoChi, RegExp]> = [
+  ['chan_dung', /(?:chân\s*dung|bức\s*ảnh|ảnh\s*chụp|gương\s*mặt|khuôn\s*mặt|ảnh\s*thẻ)/i],
+  ['hinh_hoc', /(?:hình\s*học|tam\s*giác|hình\s*tròn|đường\s*tròn|đa\s*giác|com-?pa|thước\s*kẻ|góc\s*vuông|euclid)/i],
+  ['sach_co', /(?:sách\s*cổ|cuốn\s*sách|quyển\s*sách|trang\s*sách|cổ\s*thư|thư\s*viện|luận\s*văn|bài\s*báo\s*khoa\s*học|tạp\s*chí|công\s*trình)/i],
+];
+
+/** Tim chu de tranh theo danh sach tu khoa tren 1 doan van ban */
+function timChuDeTheoTuKhoa(
+  vanBan: string,
+  ...danhSach: ReadonlyArray<ReadonlyArray<[ChuDeMinhHoaBaoChi, RegExp]>>
+): ChuDeMinhHoaBaoChi | null {
+  if (!vanBan.trim()) {
+    return null;
+  }
+  for (const ds of danhSach) {
+    for (const [ma, re] of ds) {
+      if (re.test(vanBan)) {
+        return ma;
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * Giu nguyen 100% tieng Viet co dau khi chuyen in hoa cho tieu de bao co (v3.6).
@@ -200,18 +237,19 @@ export function chonChuDeMinhHoaBaoChi(
     .join(' ')
     .toLowerCase();
 
-  // v3.7: chu thich/tieu de bao noi ve chu de dac thu -> uu tien tuyet doi (cam roi ve tranh hinh hoc)
-  const vbChuThich = [
-    canh.baoChiCo?.nhanAnhMinhHoa || '',
-    canh.baoChiCo?.tieuDeBao || '',
-    canh.baoChiCo?.tieuDePhu || '',
-  ]
+  // v4.0: CHU THICH ANH duoc uu tien tuyet doi (tranh phai khop dung dong chu ngay duoi tranh),
+  // sau do moi den tieu de/tieu de phu -> vd "MAT MA VA TACH TRA" + chu thich "xe dap" => tranh xe dap.
+  const chuThichAnh = (canh.baoChiCo?.nhanAnhMinhHoa || '').toLowerCase();
+  const theoChuThich = timChuDeTheoTuKhoa(chuThichAnh, TU_KHOA_TRANH_DAC_THU, TU_KHOA_TRANH_CHU_THICH);
+  if (theoChuThich) {
+    return theoChuThich;
+  }
+  const vbTieuDe = [canh.baoChiCo?.tieuDeBao || '', canh.baoChiCo?.tieuDePhu || '']
     .join(' ')
     .toLowerCase();
-  for (const [ma, re] of TU_KHOA_TRANH_DAC_THU) {
-    if (re.test(vbChuThich)) {
-      return ma;
-    }
+  const theoTieuDe = timChuDeTheoTuKhoa(vbTieuDe, TU_KHOA_TRANH_DAC_THU, TU_KHOA_TRANH_CHU_THICH);
+  if (theoTieuDe) {
+    return theoTieuDe;
   }
   const maSan = canh.baoChiCo?.maTranhMinhHoa;
   if (maSan && MA_TRANH_BAO_CHI_HOP_LE.includes(maSan)) {

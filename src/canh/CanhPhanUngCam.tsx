@@ -160,6 +160,7 @@ export const CanhPhanUngCam: React.FC<Props> = ({ canh, banDoNhanVat }) => {
           )}
           {/* VFX dat CHUNG he toa do voi nhan vat can mat de giot mo hoi / dau hoi bam dung dau nhan vat */}
           <HieuUngHoatHinh
+            thoiLuongCanh={thoiLuong}
             danhSach={hieuUngMacDinh.map((hu) => ({
               ...hu,
               // Giot mo hoi dat o thai duong phia SAU dau (nguoc huong nhin), cao hon mat -> khong de len mat

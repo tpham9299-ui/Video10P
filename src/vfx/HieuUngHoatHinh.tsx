@@ -16,6 +16,8 @@ type HieuUngHoatHinhProps = {
   /** Danh sach nhan vat trong canh de dinh vi bong_den tren dau (headY - 75) & tranh de mat/than */
   nhanVat?: readonly NhanVatTrongCanh[];
   tiLeNhanVat?: number;
+  /** Thoi luong canh (frame) de tinh vi tri nhan vat dang di khi neo VFX (v4.0, tuy chon) */
+  thoiLuongCanh?: number;
 };
 
 const veBongDenNaySo = (delta: number, t: number, frame: number, mau: string) => {
@@ -524,6 +526,7 @@ export const HieuUngHoatHinh: React.FC<HieuUngHoatHinhProps> = ({
   danhSach,
   nhanVat,
   tiLeNhanVat = 1.25,
+  thoiLuongCanh = 9999,
 }) => {
   const frame = useCurrentFrame();
   const cam = useCameraParallax();
@@ -559,8 +562,18 @@ export const HieuUngHoatHinh: React.FC<HieuUngHoatHinhProps> = ({
         const t = delta / thoiLuong;
         const tiLe = item.tiLe ?? 1;
         const seed = (idx + 1) * 47;
+        // v4.0: neo theo dinh toc THUC TE (khung xuong FK + vi tri dang di) + dem an toan >= 36px,
+        // gioi han tren tinh SAU camera de khong bao gio bi day nguoc xuong de len toc/tran
+        const leTrenVfx = 96 * tiLe * zoomCam;
         const pos = kepTheoManHinh(
-          tinhToaDoHieuUngAnToan(item, nhanVat, tiLeNhanVat),
+          tinhToaDoHieuUngAnToan(
+            item,
+            nhanVat,
+            tiLeNhanVat,
+            frame,
+            { yMin: 540 + (leTrenVfx - 540 - panYCam) / zoomCam },
+            thoiLuongCanh,
+          ),
           tiLe,
         );
 

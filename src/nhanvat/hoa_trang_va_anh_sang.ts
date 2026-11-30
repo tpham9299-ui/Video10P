@@ -94,6 +94,77 @@ export function lamSangMauHex(hex: string | undefined, heSo = 0.22): string {
   return ghepMauHex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f);
 }
 
+/** Tron tuyen tinh 2 mau hex theo ti le t (0 = a, 1 = b) */
+export function tronMauHex(a: string | undefined, b: string | undefined, t: number): string {
+  const [r1, g1, b1] = tachMauHex(a);
+  const [r2, g2, b2] = tachMauHex(b);
+  const k = kepGiaTri(t, 0, 1);
+  return ghepMauHex(r1 + (r2 - r1) * k, g1 + (g2 - g1) * k, b1 + (b2 - b1) * k);
+}
+
+/** Do sang cam nhan (0..1) cua mau hex */
+export function doSangMauHex(hex: string | undefined): number {
+  const [r, g, b] = tachMauHex(hex);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+/**
+ * Flat Editorial 2.5D (v4.0): VIEN MAU DAM DONG TONG (colored lineart) thay cho muc den cung.
+ * Lam toi manh mau nen va keo nhe ve tong nau-tim am de net ve hai hoa voi mang mau ben trong.
+ */
+export function tinhVienDongTong(hex: string | undefined, heSo = 0.6): string {
+  const toi = lamToiMauHex(hex, kepGiaTri(heSo, 0.3, 0.85));
+  return tronMauHex(toi, '#2A1B2D', 0.28);
+}
+
+/** 6 sac da tu nhien am ap (tat dinh theo id) thay cho mat tron trang bech */
+export const BANG_MAU_DA_TU_NHIEN: readonly string[] = [
+  '#F2C7A5',
+  '#EDB98F',
+  '#F5D1B5',
+  '#E3A57F',
+  '#D99A6C',
+  '#F0BE98',
+] as const;
+
+/**
+ * Chuan hoa mau da: du lieu cu de mauDa trang (#FFFDF7, #FFFFFF, #FEF3C7...) -> doi sang sac da am tu nhien
+ * (chon tat dinh theo seed). Mau da hop le (co sac do/vang ro) duoc giu nguyen.
+ */
+export function chuanHoaMauDaTuNhien(mauDa: string | undefined, seed = 0): string {
+  const macDinh = BANG_MAU_DA_TU_NHIEN[Math.abs(Math.floor(seed)) % BANG_MAU_DA_TU_NHIEN.length];
+  const s = (mauDa || '').trim();
+  if (!/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(s)) {
+    return macDinh;
+  }
+  const [r, g, b] = tachMauHex(s);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const doBaoHoa = max > 0 ? (max - min) / max : 0;
+  // Gan trang / xam nhat (do bao hoa thap & rat sang) -> khong phai sac da that
+  if (doSangMauHex(s) > 0.86 && doBaoHoa < 0.3) {
+    return macDinh;
+  }
+  return s.toUpperCase();
+}
+
+/** Bo mau da cel-shading 2 sac do + vien dong tong + ma ung */
+export function tinhBoMauDa(mauDa: string): {
+  da: string;
+  daBong: string;
+  daSang: string;
+  vienDa: string;
+  maUng: string;
+} {
+  return {
+    da: mauDa,
+    daBong: tronMauHex(mauDa, '#B4664E', 0.38),
+    daSang: lamSangMauHex(mauDa, 0.3),
+    vienDa: tronMauHex(lamToiMauHex(mauDa, 0.62), '#4A1F1A', 0.35),
+    maUng: tronMauHex(mauDa, '#E8606A', 0.62),
+  };
+}
+
 /**
  * Tinh lop phu dong bo anh sang moi truong len nhan vat (SVG phang do mo 0.08..0.22,
  * TUYET DOI KHONG dung hieu ung lam mo CSS hay SVG nang).

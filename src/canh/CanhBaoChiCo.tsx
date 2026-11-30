@@ -189,25 +189,173 @@ const MinhHoaBaoChiTheoBoiCanh: React.FC<{
         </svg>
       );
 
+    case 'xe_dap':
+      return (
+        <svg width={520} height={290} viewBox="0 0 520 290">
+          <rect x={0} y={0} width={520} height={290} fill="#D9E2E4" />
+          <rect x={0} y={208} width={520} height={82} fill="#B7AE97" />
+          <path d="M 0 208 Q 130 196 260 206 T 520 202 L 520 214 L 0 214 Z" fill="#8F9E7A" />
+          {/* Hang rao & cot den pho xa */}
+          {[40, 90, 140, 380, 430, 480].map((cx) => (
+            <rect key={`xd-r-${cx}`} x={cx} y={168} width={8} height={42} fill="#7A6A55" />
+          ))}
+          <rect x={30} y={176} width={130} height={6} fill="#7A6A55" />
+          <rect x={370} y={176} width={130} height={6} fill="#7A6A55" />
+          {/* Xe dap co dien + nguoi dap xe bong toi (silhouette) */}
+          <g transform={`translate(${(258 + nhip * 2.4).toFixed(1)}, 222)`}>
+            <circle cx={-66} cy={0} r={40} fill="none" stroke="#2A211B" strokeWidth={5} />
+            <circle cx={66} cy={0} r={40} fill="none" stroke="#2A211B" strokeWidth={5} />
+            {[0, 45, 90, 135].map((g) => (
+              <g key={`xd-nan-${g}`}>
+                <line x1={-66} y1={0} x2={-66 + Math.cos((g * Math.PI) / 180) * 38} y2={Math.sin((g * Math.PI) / 180) * 38} stroke="#6B5E52" strokeWidth={1.4} />
+                <line x1={66} y1={0} x2={66 + Math.cos(((g + frame * 4) * Math.PI) / 180) * 38} y2={Math.sin(((g + frame * 4) * Math.PI) / 180) * 38} stroke="#6B5E52" strokeWidth={1.4} />
+              </g>
+            ))}
+            <path d="M -66 0 L -12 0 L 34 -56 L -30 -56 Z M -12 0 L -34 -60 M 34 -56 L 66 0" fill="none" stroke="#8C2F25" strokeWidth={5} strokeLinejoin="round" />
+            <path d="M -44 -64 L -22 -64" stroke="#2A211B" strokeWidth={7} strokeLinecap="round" />
+            <path d="M 34 -56 L 28 -78 L 50 -82" fill="none" stroke="#2A211B" strokeWidth={4} strokeLinecap="round" />
+            {/* Nguoi dap xe: than, dau doi mu bao hiem/mat na, chan dap */}
+            <path d="M -30 -66 Q -18 -118 6 -126 L 18 -116 Q 0 -100 -10 -64 Z" fill="#3A4A5A" stroke="#1E2830" strokeWidth={3} strokeLinejoin="round" />
+            <circle cx={14} cy={-138} r={15} fill="#E6B48E" stroke="#5A3A2A" strokeWidth={3} />
+            <path d="M 0 -146 Q 14 -162 30 -146 Z" fill="#4C5B3E" stroke="#2A211B" strokeWidth={2.5} />
+            <circle cx={24} cy={-136} r={5} fill="#9AA79A" stroke="#2A211B" strokeWidth={2} />
+            <path d="M 14 -116 Q 30 -98 44 -80" fill="none" stroke="#3A4A5A" strokeWidth={8} strokeLinecap="round" />
+            <path d="M -20 -66 Q -4 -36 -12 0" fill="none" stroke="#2C3540" strokeWidth={9} strokeLinecap="round" />
+          </g>
+        </svg>
+      );
+
+    case 'ban_do_chien_su':
+      return (
+        <svg width={520} height={290} viewBox="0 0 520 290">
+          <rect x={0} y={0} width={520} height={290} fill="#4A3B2C" />
+          <rect x={34} y={26} width={452} height={238} rx={6} fill="#E8DAB6" stroke="#2A211B" strokeWidth={4} />
+          {/* Duong bo bien & song */}
+          <path d="M 60 70 Q 140 50 200 90 Q 250 120 220 170 Q 200 220 260 240 L 60 240 Z" fill="#B9C7A0" stroke="#5A4A36" strokeWidth={2.5} />
+          <path d="M 300 50 Q 380 70 460 60 L 460 140 Q 400 160 340 130 Q 300 100 300 50 Z" fill="#B9C7A0" stroke="#5A4A36" strokeWidth={2.5} />
+          <path d="M 120 110 Q 160 150 150 200" fill="none" stroke="#6E8FB0" strokeWidth={3} />
+          {/* Luoi toa do */}
+          {[90, 150, 210, 270, 330, 390, 450].map((gx) => (
+            <line key={`bd-gx-${gx}`} x1={gx} y1={30} x2={gx} y2={260} stroke="#8C7A5C" strokeOpacity={0.35} strokeWidth={1} />
+          ))}
+          {[70, 120, 170, 220].map((gy) => (
+            <line key={`bd-gy-${gy}`} x1={38} y1={gy} x2={482} y2={gy} stroke="#8C7A5C" strokeOpacity={0.35} strokeWidth={1} />
+          ))}
+          {/* Mui ten chien dich & co hieu */}
+          <path d={`M 120 200 Q 230 ${(150 + nhip).toFixed(1)} 330 112`} fill="none" stroke="#9E2B25" strokeWidth={6} strokeLinecap="round" strokeDasharray="14 8" />
+          <path d="M 320 96 L 346 108 L 322 126 Z" fill="#9E2B25" />
+          <path d="M 380 190 Q 330 200 270 180" fill="none" stroke="#2F4F7A" strokeWidth={5} strokeLinecap="round" />
+          <path d="M 278 166 L 258 178 L 280 192 Z" fill="#2F4F7A" />
+          {[
+            [120, 200, '#9E2B25'],
+            [390, 190, '#2F4F7A'],
+          ].map(([cx, cy, mau], i) => (
+            <g key={`bd-co-${i}`} transform={`translate(${cx}, ${cy})`}>
+              <line x1={0} y1={0} x2={0} y2={-30} stroke="#2A211B" strokeWidth={3} />
+              <path d="M 0 -30 L 22 -24 L 0 -16 Z" fill={String(mau)} stroke="#2A211B" strokeWidth={1.5} />
+            </g>
+          ))}
+          <circle cx={460} cy={232} r={18} fill="none" stroke="#5A4A36" strokeWidth={2} />
+          <path d="M 460 214 L 465 232 L 460 250 L 455 232 Z" fill="#5A4A36" />
+        </svg>
+      );
+
+    case 'sach_co':
+      return (
+        <svg width={520} height={290} viewBox="0 0 520 290">
+          <rect x={0} y={0} width={520} height={290} fill="#33271E" />
+          <rect x={20} y={214} width={480} height={76} fill="#5C3F2A" stroke="#1E1610" strokeWidth={3} />
+          {/* Cuon sach co mo rong, trang giay ngà + chu viet tay */}
+          <path d="M 260 82 Q 190 62 112 74 L 112 222 Q 190 210 260 230 Z" fill="#F2E6C8" stroke="#3A2A1E" strokeWidth={3.5} strokeLinejoin="round" />
+          <path d="M 260 82 Q 330 62 408 74 L 408 222 Q 330 210 260 230 Z" fill="#EADBB8" stroke="#3A2A1E" strokeWidth={3.5} strokeLinejoin="round" />
+          <line x1={260} y1={82} x2={260} y2={230} stroke="#8C7356" strokeWidth={2.5} />
+          {[100, 120, 140, 160, 180, 200].map((ly) => (
+            <g key={`sc-l-${ly}`}>
+              <path d={`M 128 ${ly} Q 190 ${ly - 6} 246 ${ly + 2}`} fill="none" stroke="#5B4A3E" strokeWidth={2.4} strokeLinecap="round" />
+              <path d={`M 274 ${ly + 2} Q 330 ${ly - 6} 392 ${ly}`} fill="none" stroke="#5B4A3E" strokeWidth={2.4} strokeLinecap="round" />
+            </g>
+          ))}
+          <rect x={136} y={86} width={22} height={22} rx={2} fill="#9E2B25" />
+          {/* Chong sach cu & dai danh dau */}
+          <rect x={410} y={150} width={84} height={22} rx={3} fill="#6B2E26" stroke="#1E1610" strokeWidth={2.5} />
+          <rect x={404} y={172} width={92} height={22} rx={3} fill="#2F4F5A" stroke="#1E1610" strokeWidth={2.5} />
+          <rect x={414} y={194} width={80} height={22} rx={3} fill="#7A5A2A" stroke="#1E1610" strokeWidth={2.5} />
+          <path d={`M 300 228 L 300 ${(262 + nhip).toFixed(1)} L 308 254 L 316 ${(262 + nhip).toFixed(1)} L 316 228`} fill="#B5382C" />
+        </svg>
+      );
+
+    case 'hinh_hoc':
+      return (
+        <svg width={520} height={290} viewBox="0 0 520 290">
+          <rect x={0} y={0} width={520} height={290} fill="#E9E0C9" />
+          {[40, 80, 120, 160, 200, 240].map((gy) => (
+            <line key={`hh-g-${gy}`} x1={0} y1={gy} x2={520} y2={gy} stroke="#B9AE95" strokeOpacity={0.5} strokeWidth={1} />
+          ))}
+          {/* Hinh hoc ve tay: duong tron ngoai tiep, tam giac, da giac deu */}
+          <circle cx={170} cy={150} r={90} fill="none" stroke="#2F4F7A" strokeWidth={3.5} />
+          <polygon points="170,60 248,195 92,195" fill="#F2B544" fillOpacity={0.35} stroke="#8C2F25" strokeWidth={3.5} strokeLinejoin="round" />
+          <line x1={170} y1={60} x2={170} y2={195} stroke="#5B4A3E" strokeWidth={2} strokeDasharray="7 6" />
+          <rect x={170} y={183} width={12} height={12} fill="none" stroke="#5B4A3E" strokeWidth={2} />
+          <polygon points="380,70 436,110 416,176 344,176 324,110" fill="none" stroke="#2F6B4F" strokeWidth={3.5} strokeLinejoin="round" />
+          {/* Com-pa dang quay */}
+          <g transform={`translate(380, 150) rotate(${(nhip * 6).toFixed(1)})`}>
+            <line x1={0} y1={-90} x2={-26} y2={0} stroke="#3A2A1E" strokeWidth={5} strokeLinecap="round" />
+            <line x1={0} y1={-90} x2={26} y2={0} stroke="#3A2A1E" strokeWidth={5} strokeLinecap="round" />
+            <circle cx={0} cy={-92} r={7} fill="#B08A3A" stroke="#3A2A1E" strokeWidth={2.5} />
+          </g>
+          <rect x={60} y={238} width={300} height={22} rx={3} fill="#D9B98A" stroke="#5B4A3E" strokeWidth={2.5} />
+          {[80, 110, 140, 170, 200, 230, 260, 290, 320].map((tx) => (
+            <line key={`hh-t-${tx}`} x1={tx} y1={238} x2={tx} y2={248} stroke="#5B4A3E" strokeWidth={2} />
+          ))}
+        </svg>
+      );
+
+    case 'chan_dung':
+      return (
+        <svg width={520} height={290} viewBox="0 0 520 290">
+          <rect x={0} y={0} width={520} height={290} fill="#3E3128" />
+          {/* Khung anh co dien hinh oval + chan dung ban than kieu khac go */}
+          <rect x={150} y={14} width={220} height={262} rx={10} fill="#8C6A3E" stroke="#2A211B" strokeWidth={4} />
+          <ellipse cx={260} cy={145} rx={88} ry={112} fill="#E6DCC4" stroke="#2A211B" strokeWidth={3.5} />
+          <path d="M 196 248 Q 204 186 260 176 Q 316 186 324 248 Z" fill="#3A4A5A" stroke="#2A211B" strokeWidth={3} />
+          <path d="M 244 178 L 260 204 L 276 178 Z" fill="#F2EDE2" stroke="#2A211B" strokeWidth={2} />
+          <ellipse cx={260} cy={124} rx={34} ry={40} fill="#D9A983" stroke="#5A3A2A" strokeWidth={3} />
+          <path d="M 226 112 Q 230 80 260 78 Q 292 80 294 112 Q 280 96 260 98 Q 240 96 226 112 Z" fill="#4A3426" />
+          <circle cx={248} cy={126} r={3} fill="#3A2418" />
+          <circle cx={272} cy={126} r={3} fill="#3A2418" />
+          <path d="M 250 146 Q 260 152 270 146" fill="none" stroke="#5A3A2A" strokeWidth={2.4} strokeLinecap="round" />
+          {/* Net khac go cheo (stipple) */}
+          {[0, 1, 2, 3, 4, 5].map((k) => (
+            <line key={`cd-k-${k}`} x1={186 + k * 6} y1={60 + k * 10} x2={206 + k * 6} y2={44 + k * 10} stroke="#B8AA8C" strokeWidth={1.2} />
+          ))}
+          <circle cx={432} cy={64} r={16 + nhip * 0.4} fill="#F2B544" fillOpacity={0.22} />
+        </svg>
+      );
+
     case 'phuong_tien':
       return (
         <svg width={520} height={290} viewBox="0 0 520 290">
-          <rect x={0} y={0} width={520} height={290} fill="#BFDBFE" />
-          <rect x={0} y={200} width={520} height={90} fill="#A3A3A3" />
-          <line x1={0} y1={246} x2={520} y2={246} stroke="#F5F5F4" strokeWidth={4} strokeDasharray="26 18" />
-          {/* Hang cay & nha xa */}
-          <rect x={30} y={120} width={90} height={80} fill="#E7D3B1" stroke="#1A1A1A" strokeWidth={3} />
-          <rect x={400} y={110} width={96} height={90} fill="#D6BE96" stroke="#1A1A1A" strokeWidth={3} />
-          <circle cx={170} cy={150} r={30} fill="#65A30D" stroke="#1A1A1A" strokeWidth={3} />
-          {/* Xe dap co dien */}
-          <g transform={`translate(${(260 + nhip * 2).toFixed(1)}, 214)`}>
-            <circle cx={-62} cy={0} r={38} fill="none" stroke="#1A1A1A" strokeWidth={5} />
-            <circle cx={62} cy={0} r={38} fill="none" stroke="#1A1A1A" strokeWidth={5} />
-            <circle cx={-62} cy={0} r={4} fill="#1A1A1A" />
-            <circle cx={62} cy={0} r={4} fill="#1A1A1A" />
-            <path d="M -62 0 L -14 0 L 30 -52 L -30 -52 Z M -14 0 L -30 -52 M 30 -52 L 62 0" fill="none" stroke="#B91C1C" strokeWidth={5} strokeLinejoin="round" />
-            <path d="M -38 -60 L -20 -60" stroke="#1A1A1A" strokeWidth={6} strokeLinecap="round" />
-            <path d="M 30 -52 L 24 -72 L 44 -76" fill="none" stroke="#1A1A1A" strokeWidth={4} strokeLinecap="round" />
+          <rect x={0} y={0} width={520} height={290} fill="#C9D6DC" />
+          <rect x={0} y={214} width={520} height={76} fill="#9C9480" />
+          <line x1={0} y1={232} x2={520} y2={232} stroke="#5B4A3E" strokeWidth={4} />
+          {Array.from({ length: 14 }).map((_, k) => (
+            <rect key={`pt-tv-${k}`} x={k * 40 - ((frame * 3) % 40)} y={228} width={18} height={8} fill="#6B5A48" />
+          ))}
+          {/* Dau may hoi nuoc co dien + toa xe (phuong tien chung, xe dap co tranh rieng) */}
+          <g transform={`translate(${(150 + nhip * 1.5).toFixed(1)}, 0)`}>
+            <rect x={0} y={130} width={170} height={82} rx={8} fill="#2F4F5A" stroke="#1E2830" strokeWidth={3.5} />
+            <rect x={110} y={96} width={66} height={116} rx={6} fill="#3A2F2A" stroke="#1E2830" strokeWidth={3.5} />
+            <rect x={122} y={110} width={40} height={30} rx={3} fill="#F2E6C8" stroke="#1E2830" strokeWidth={2.5} />
+            <rect x={28} y={96} width={22} height={36} fill="#3A2F2A" stroke="#1E2830" strokeWidth={3} />
+            <circle cx={40} cy={74 - nhip} r={14} fill="#EDEAE2" fillOpacity={0.85} />
+            <circle cx={58} cy={52 - nhip * 1.5} r={18} fill="#EDEAE2" fillOpacity={0.7} />
+            {[30, 86, 146].map((cx) => (
+              <g key={`pt-bx-${cx}`}>
+                <circle cx={cx} cy={214} r={22} fill="#8C2F25" stroke="#1E2830" strokeWidth={3.5} />
+                <circle cx={cx} cy={214} r={6} fill="#1E2830" />
+              </g>
+            ))}
+            <path d="M -4 206 L -26 220 L 0 220 Z" fill="#8C2F25" stroke="#1E2830" strokeWidth={2.5} />
           </g>
         </svg>
       );

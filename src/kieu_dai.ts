@@ -46,7 +46,12 @@ export type BaoChiCoData = {
     | 'vu_tru'
     | 'pho_co'
     | 'toan_hoc'
-    | 'ban_thao';
+    | 'ban_thao'
+    | 'xe_dap'
+    | 'ban_do_chien_su'
+    | 'sach_co'
+    | 'hinh_hoc'
+    | 'chan_dung';
 };
 
 /** 4 kieu phan ung cam nhanh 1.5-2.5s cho CanhPhanUngCam (v3.5) */

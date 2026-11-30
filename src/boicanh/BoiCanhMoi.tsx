@@ -60,7 +60,7 @@ const NhaCoPhongSinhLop2Tinh = React.memo(() => (
 const NhaCoPhongSinhLop3Tinh = React.memo(() => (
   <g>
     <rect x={-180} y={712} width={2280} height={450} fill="#B45309" />
-    <rect x={-180} y={704} width={2280} height={14} fill="#D97706" />
+    <rect x={-180} y={704} width={2280} height={10} fill="#7A5236" />
     {[775, 845, 920, 1005].map((sy) => (
       <line key={`nc-s-${sy}`} x1={-180} y1={sy} x2={2100} y2={sy} stroke="#78350F" strokeWidth={3} />
     ))}
@@ -160,7 +160,7 @@ const CangBienLop3Tinh = React.memo(() => (
   <g>
     {/* Cau cang go & cot neo tau tien canh */}
     <rect x={-180} y={705} width={2280} height={450} fill="#78350F" />
-    <rect x={-180} y={695} width={2280} height={20} fill="#B45309" stroke="#451A03" strokeWidth={3} />
+    <rect x={-180} y={697} width={2280} height={12} fill="#6B4632" stroke="#3E2416" strokeWidth={2} />
     {[760, 825, 895, 975].map((y) => (
       <line key={`cb-pl-${y}`} x1={-180} y1={y} x2={2100} y2={y} stroke="#451A03" strokeWidth={3.5} />
     ))}
@@ -560,7 +560,7 @@ const GiangDuongDaiHocLop3Tinh = React.memo(() => (
   <g>
     {/* San go & buc giang + hang ghe sinh vien phia duoi */}
     <rect x={-180} y={715} width={2280} height={445} fill="#78350F" />
-    <rect x={-180} y={708} width={2280} height={14} fill="#B45309" />
+    <rect x={-180} y={708} width={2280} height={10} fill="#6B4632" />
     {/* Buc giang giao su ben phai */}
     <g transform="translate(1545, 728)">
       <rect x={-72} y={-148} width={144} height={148} rx={6} fill="#92400E" stroke="#451A03" strokeWidth={5} />

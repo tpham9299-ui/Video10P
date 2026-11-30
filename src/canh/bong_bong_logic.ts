@@ -46,18 +46,39 @@ export function tinhBoCucBongBongChat(thamSo: {
   gioiHanTheGioi?: { trai: number; phai: number; tren: number; duoi: number };
 }): BoCucBongBongChat {
   const kieu: KieuBongBongChat = thamSo.kieu ?? 'thuong';
-  const dong = chiaDongBongBong(thamSo.noiDung);
   const tiLe = Math.max(0.25, Number.isFinite(thamSo.tiLeNhanVat) ? thamSo.tiLeNhanVat : 1);
   const banKinhDau = thamSo.banKinhDau ?? 26;
 
-  const fontSize = dong.length >= 4 ? 15.5 : 17.5;
-  const lineHeight = dong.length >= 4 ? 21 : 23.5;
+  // v4.0: tu xuong dong / co chu de bong bong LUON vua be ngang vung an toan (vd: nua khung chia doi 960px)
+  const ghTam = thamSo.gioiHanTheGioi;
+  const beNgangKhaDung = ghTam
+    ? Math.max(160, Math.min(1886, ghTam.phai) - Math.max(34, ghTam.trai) - 24)
+    : 1852;
+  const tinhKichThuoc = (kyTuMoiDong: number, coChu: number) => {
+    const dongTam = chiaDongBongBong(thamSo.noiDung, kyTuMoiDong);
+    const fs = dongTam.length >= 4 ? Math.min(coChu, 15.5) : coChu;
+    const lh = dongTam.length >= 4 ? Math.round(fs * 1.36) : Math.round(fs * 1.34);
+    const doDai = dongTam.reduce((m, s) => Math.max(m, s.length), 0);
+    const w = Math.max(
+      150,
+      Math.min(430, Math.ceil(doDai * fs * 0.58 + (kieu === 'quat_thao' ? 62 : 48))),
+    );
+    return { dong: dongTam, fontSize: fs, lineHeight: lh, width: w };
+  };
+  let kt = tinhKichThuoc(32, 17.5);
+  for (const [kyTu, coChu] of [
+    [26, 17],
+    [22, 16],
+    [18, 15],
+    [15, 14],
+  ] as const) {
+    if (kt.width * tiLe <= beNgangKhaDung) {
+      break;
+    }
+    kt = tinhKichThuoc(kyTu, coChu);
+  }
+  const { dong, fontSize, lineHeight, width } = kt;
   const paddingY = kieu === 'quat_thao' ? 18 : 15;
-  const doDaiMax = dong.reduce((m, s) => Math.max(m, s.length), 0);
-  const width = Math.max(
-    188,
-    Math.min(430, Math.ceil(doDaiMax * fontSize * 0.58 + (kieu === 'quat_thao' ? 62 : 48))),
-  );
   const height = Math.max(54, dong.length * lineHeight + paddingY * 2);
 
   // Toa do tam dau & mieng trong he toa do the gioi 1920x1080

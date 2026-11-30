@@ -149,3 +149,31 @@ export function chiaNhomNhanVatChiaDoi<T extends NhanVatTrongCanh>(
   }
   return { benTrai, benPhai };
 }
+
+export type NuaKhungChiaDoi<T> = {
+  nhanVat: T[];
+  /** Toa do x the gioi da khoa vao tam nua khung (480 / 1440) hoac rai deu trong nua */
+  viTriX: number[];
+};
+
+/**
+ * Bo cuc chia doi man hinh chuan 50/50 (v4.0): moi nua khoa nhan vat vao DUNG TAM (480 / 1440),
+ * nhieu nguoi trong 1 nua thi rai deu trong [tam - 230, tam + 230] (cach mep cat >= 250px),
+ * va xoay mat 2 ben huong vao nhau qua vach chia.
+ */
+export function bocCucChiaDoiManHinh<T extends NhanVatTrongCanh>(
+  danhSach: readonly T[],
+): { trai: NuaKhungChiaDoi<T>; phai: NuaKhungChiaDoi<T> } {
+  const { benTrai, benPhai } = chiaNhomNhanVatChiaDoi(danhSach);
+  const xep = (nhom: T[], xTam: number, huong: 'trai' | 'phai'): NuaKhungChiaDoi<T> => {
+    const n = nhom.length;
+    return {
+      nhanVat: nhom.map((nv) => ({ ...nv, huong })),
+      viTriX: nhom.map((_, i) => (n <= 1 ? xTam : xTam - 230 + (460 * i) / (n - 1))),
+    };
+  };
+  return {
+    trai: xep(benTrai, 480, 'phai'),
+    phai: xep(benPhai, 1440, 'trai'),
+  };
+}

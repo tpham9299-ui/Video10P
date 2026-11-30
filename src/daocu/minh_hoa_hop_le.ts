@@ -202,3 +202,65 @@ export function coDuLieuMinhHoaHopLe(
       return false;
   }
 }
+
+const TACH_MENH_DE =
+  /[,.;:!?…]+|\s+[-–—]\s+|\s+(?:và|rồi|nên|để|khi|thì|nhưng|vì|do|bằng cách|từ đó|sau đó|trong khi|cho nên)\s+/i;
+const TU_CUOI_LUNG_LUNG =
+  /\s+(?:của|các|những|và|là|với|cho|để|mỗi|một|hàng|đã|đang|sẽ|rất|thì|mà|về|trong|tại|từ|bằng)$/i;
+const TU_DEM_DAU =
+  /^(?:và|rồi|thế là|vậy là|nhưng|còn|thì|là|bởi vì|vì vậy|chính|đó là|đây là|cuối cùng|sau cùng)\s+/i;
+
+/**
+ * Rut gon loi thoai thanh 2-4 tu khoa/menh de ngan (<= 5 tu) cho so do khoi tren bang (v4.0),
+ * dung khi canh giai_thich_toan chua co cong thuc KaTeX -> bang xanh khong bao gio trong tron.
+ * Tat dinh 100%, giu nguyen tieng Viet co dau, khong cat cut bang dau "...".
+ */
+export function trichTuKhoaSoDoTuLoiThoai(vanBan: string | undefined, toiDa = 4): string[] {
+  const sach = String(vanBan || '')
+    .normalize('NFC')
+    .replace(/["“”'‘’()[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!sach) {
+    return [];
+  }
+  const ketQua: string[] = [];
+  const daCo = new Set<string>();
+  for (const menhDeGoc of sach.split(TACH_MENH_DE)) {
+    let menhDe = (menhDeGoc || '').trim();
+    for (let lap = 0; lap < 2; lap++) {
+      menhDe = menhDe.replace(TU_DEM_DAU, '').trim();
+    }
+    const tu = menhDe.split(' ').filter(Boolean);
+    if (tu.length < 2) {
+      continue;
+    }
+    // Toi da 5 tu, bo tu chuc nang lung lung o cuoi ("... cua", "... hang") de cum tu tron nghia
+    let rutGon = tu.slice(0, 5).join(' ');
+    for (let lap = 0; lap < 3 && TU_CUOI_LUNG_LUNG.test(rutGon); lap++) {
+      rutGon = rutGon.replace(TU_CUOI_LUNG_LUNG, '');
+    }
+    if (rutGon.split(' ').length < 2) {
+      continue;
+    }
+    const khoa = rutGon.toLocaleLowerCase('vi-VN');
+    if (daCo.has(khoa)) {
+      continue;
+    }
+    daCo.add(khoa);
+    ketQua.push(rutGon.charAt(0).toLocaleUpperCase('vi-VN') + rutGon.slice(1));
+    if (ketQua.length >= toiDa) {
+      break;
+    }
+  }
+  if (ketQua.length < 2) {
+    const tu = sach.split(' ').filter(Boolean);
+    const cum: string[] = [];
+    for (let i = 0; i < tu.length && cum.length < toiDa; i += 4) {
+      const c = tu.slice(i, i + 4).join(' ');
+      if (c) cum.push(c.charAt(0).toLocaleUpperCase('vi-VN') + c.slice(1));
+    }
+    return cum.length >= 2 ? cum : ketQua.length > 0 ? ketQua : cum;
+  }
+  return ketQua;
+}

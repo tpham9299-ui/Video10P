@@ -17,6 +17,8 @@ import { HieuUngHoatHinh } from '../vfx/HieuUngHoatHinh';
 type Props = {
   canh: Canh;
   tieuDeVideo: string;
+  /** So frame lui the tieu de (khi canh mo dau trung the ten Hoi 2.8s, v4.0) */
+  treTieuDe?: number;
   chuDeVideo: string;
   bangMau: BangMau;
   banDoNhanVat: Record<string, ThongTinNhanVat>;
@@ -25,6 +27,7 @@ type Props = {
 export const CanhMoDau: React.FC<Props> = ({
   canh,
   tieuDeVideo,
+  treTieuDe = 0,
   chuDeVideo,
   banDoNhanVat,
 }) => {
@@ -34,22 +37,24 @@ export const CanhMoDau: React.FC<Props> = ({
     locVatCamTayHopLy(nv, canh),
   );
   // The mo man giay da hien 2.8s dau (84 frame) roi truot/mo bien mat sach se (Clean Cinema UI v3.0)
-  const doMoVao = interpolate(frame, [2, 16], [0, 1], {
+  // v4.0: lui sau the ten Hoi neu trung thoi diem de 2 lop chu khong bao gio chong len nhau
+  const fTieuDe = frame - Math.max(0, treTieuDe);
+  const doMoVao = interpolate(fTieuDe, [2, 16], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
-  const doMoRa = interpolate(frame, [68, 84], [1, 0], {
+  const doMoRa = interpolate(fTieuDe, [68, 84], [1, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
   const doMoTieuDe = doMoVao * doMoRa;
   const dichTieuDeY =
-    frame < 68
-      ? interpolate(frame, [2, 16], [-24, 0], {
+    fTieuDe < 68
+      ? interpolate(fTieuDe, [2, 16], [-24, 0], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         })
-      : interpolate(frame, [68, 84], [0, -28], {
+      : interpolate(fTieuDe, [68, 84], [0, -28], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         });
@@ -78,16 +83,14 @@ export const CanhMoDau: React.FC<Props> = ({
         {canh.namMoc && (
           <div
             style={{
-              padding: '5px 20px',
-              borderRadius: 999,
-              border: '2.5px solid #1A1A1A',
-              backgroundColor: '#FDE68A',
-              color: '#1A1A1A',
+              padding: '5px 18px',
+              borderRadius: 4,
+              backgroundColor: '#F2B544',
+              color: '#1B1510',
               fontSize: 18,
               fontWeight: 900,
-              letterSpacing: 1.4,
+              letterSpacing: 3,
               marginBottom: 10,
-              boxShadow: '3px 3px 0px #1A1A1A',
             }}
           >
             {canh.namMoc}
@@ -97,28 +100,19 @@ export const CanhMoDau: React.FC<Props> = ({
         <div
           style={{
             position: 'relative',
-            padding: '16px 40px',
-            borderRadius: 16,
-            backgroundColor: '#FAF3E0',
-            border: '3.5px solid #1A1A1A',
-            boxShadow: '7px 7px 0px rgba(26, 26, 26, 0.42)',
+            padding: '16px 44px 18px',
+            borderRadius: 6,
+            // The dien anh Flat Editorial: nen toi ban trong suot (khong blur) + vach nhan mau
+            backgroundColor: 'rgba(14, 17, 24, 0.8)',
+            borderBottom: '4px solid #F2B544',
             maxWidth: 1320,
             textAlign: 'center',
           }}
         >
-          <div
-            style={{
-              position: 'absolute',
-              inset: 6,
-              borderRadius: 10,
-              border: '1.5px solid #B45309',
-              pointerEvents: 'none',
-            }}
-          />
           <h1
             style={{
               margin: 0,
-              color: '#1A1A1A',
+              color: '#F7F2E8',
               fontSize: 48,
               fontWeight: 900,
               lineHeight: 1.15,
@@ -129,9 +123,9 @@ export const CanhMoDau: React.FC<Props> = ({
           <p
             style={{
               margin: '8px 0 0',
-              color: '#78350F',
+              color: '#D9D2C3',
               fontSize: 22,
-              fontWeight: 700,
+              fontWeight: 600,
             }}
           >
             {canh.phuDeHoi ?? chuDeVideo}
@@ -192,6 +186,7 @@ export const CanhMoDau: React.FC<Props> = ({
               );
             })}
             <HieuUngHoatHinh
+              thoiLuongCanh={thoiLuong}
               danhSach={canh.hieuUngHoatHinh}
               nhanVat={danhSachNhanVat}
               tiLeNhanVat={1.2}

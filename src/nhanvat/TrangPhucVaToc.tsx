@@ -6,14 +6,100 @@ import type {
 import type { Diem2D } from '../xuong/he_xuong';
 import { noiSuy } from '../xuong/duong_cong';
 import {
-  MAU_MUC_TRUYEN_TRANH,
+  lamSangMauHex,
+  lamToiMauHex,
+  tinhBoMauDa,
+  tinhVienDongTong,
   type HoaTrangHieuLuc,
   type ThamSoAnhSangNhanVat,
 } from './hoa_trang_va_anh_sang';
 
-const MUC = MAU_MUC_TRUYEN_TRANH;
 
-/** Ve 1 canh tay mac tay ao truyen tranh 2 sac do + ban tay trang vien muc den #1A1A1A */
+type DiemThon = { x: number; y: number };
+
+/**
+ * Tao duong vien hinh ong thon (tay/chan) theo Bezier bac 2 DI QUA khop giua (khuyu/goi):
+ * diem dieu khien C = 2*khop - (dau + cuoi)/2 -> chi mem mai tu nhien, het tay thang do kieu nguoi may.
+ * Tra ve ca path vien day du va path mang bong nua sau (cel-shading 2 sac do).
+ */
+export function taoOngThonBezier(
+  dau: Diem2D,
+  khop: Diem2D,
+  cuoi: Diem2D,
+  rongDau: number,
+  rongCuoi: number,
+  phongGiua = 0,
+  phiaBong = 1,
+): {
+  vien: string;
+  bong: string;
+  diem: (t: number) => DiemThon;
+  phapTuyen: (t: number) => DiemThon;
+} {
+  const cx = 2 * khop.x - (dau.x + cuoi.x) * 0.5;
+  const cy = 2 * khop.y - (dau.y + cuoi.y) * 0.5;
+  const diem = (t: number): DiemThon => {
+    const u = 1 - t;
+    return {
+      x: u * u * dau.x + 2 * u * t * cx + t * t * cuoi.x,
+      y: u * u * dau.y + 2 * u * t * cy + t * t * cuoi.y,
+    };
+  };
+  const phapTuyen = (t: number): DiemThon => {
+    const u = 1 - t;
+    let dx = 2 * u * (cx - dau.x) + 2 * t * (cuoi.x - cx);
+    let dy = 2 * u * (cy - dau.y) + 2 * t * (cuoi.y - cy);
+    if (Math.hypot(dx, dy) < 1e-4) {
+      dx = cuoi.x - dau.x;
+      dy = cuoi.y - dau.y;
+    }
+    const l2 = Math.max(1e-4, Math.hypot(dx, dy));
+    return { x: -dy / l2, y: dx / l2 };
+  };
+  const N = 12;
+  const trai: DiemThon[] = [];
+  const phai: DiemThon[] = [];
+  const giua: DiemThon[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const p = diem(t);
+    const n = phapTuyen(t);
+    const w = (rongDau + (rongCuoi - rongDau) * t + Math.sin(Math.PI * t) * phongGiua) * 0.5;
+    trai.push({ x: p.x + n.x * w, y: p.y + n.y * w });
+    phai.push({ x: p.x - n.x * w, y: p.y - n.y * w });
+    giua.push(p);
+  }
+  const f = (v: number) => (Number.isFinite(v) ? v : 0).toFixed(1);
+  const rC = Math.max(1, rongCuoi * 0.5);
+  const rD = Math.max(1, rongDau * 0.5);
+  const vien =
+    `M ${f(trai[0].x)} ${f(trai[0].y)} ` +
+    trai
+      .slice(1)
+      .map((p) => `L ${f(p.x)} ${f(p.y)}`)
+      .join(' ') +
+    ` A ${f(rC)} ${f(rC)} 0 0 0 ${f(phai[N].x)} ${f(phai[N].y)} ` +
+    phai
+      .slice(0, N)
+      .reverse()
+      .map((p) => `L ${f(p.x)} ${f(p.y)}`)
+      .join(' ') +
+    ` A ${f(rD)} ${f(rD)} 0 0 0 ${f(trai[0].x)} ${f(trai[0].y)} Z`;
+  const canhBong = phiaBong >= 0 ? trai : phai;
+  const bong =
+    `M ${f(giua[0].x)} ${f(giua[0].y)} ` +
+    canhBong.map((p) => `L ${f(p.x)} ${f(p.y)}`).join(' ') +
+    ' ' +
+    giua
+      .slice()
+      .reverse()
+      .map((p) => `L ${f(p.x)} ${f(p.y)}`)
+      .join(' ') +
+    ' Z';
+  return { vien, bong, diem, phapTuyen };
+}
+
+/** Ve 1 canh tay mac tay ao Flat Editorial: ong thon Bezier mem + cel-shading + ban tay da am vien dong tong */
 export const veCanhTayMacAo = (
   vai: Diem2D,
   khuyu: Diem2D,
@@ -25,74 +111,60 @@ export const veCanhTayMacAo = (
   laTaySau: boolean,
   anhSang: ThamSoAnhSangNhanVat,
 ) => {
-  const d = `M ${vai.x.toFixed(1)} ${vai.y.toFixed(1)} Q ${khuyu.x.toFixed(1)} ${khuyu.y.toFixed(1)} ${banTay.x.toFixed(1)} ${banTay.y.toFixed(1)}`;
   const mauAoDung = laTaySau ? mauTayAoBong : mauTayAo;
-  const rBanTay = Math.max(5.2, doDayTay * 0.54);
+  const MUC = tinhVienDongTong(mauTayAo, 0.58);
+  const boDa = tinhBoMauDa(mauDa);
+  const ong = taoOngThonBezier(vai, khuyu, banTay, doDayTay + 4.2, doDayTay * 0.86, 1.2, 1);
+  const pCo = ong.diem(0.88);
+  const nCo = ong.phapTuyen(0.88);
+  const wCo = doDayTay * 0.5;
+  // Huong cang tay de xoay ban tay hinh gang (mitten) tu nhien
+  const huongTay = Math.atan2(banTay.y - khuyu.y, banTay.x - khuyu.x) * (180 / Math.PI);
+  const rTay = Math.max(5.4, doDayTay * 0.62);
 
   return (
     <g>
-      {/* Vien muc den #1A1A1A sac net kieu truyen tranh chau Au */}
-      <path
-        d={d}
-        fill="none"
-        stroke={MUC}
-        strokeWidth={doDayTay + 5.2}
+      <path d={ong.vien} fill={mauAoDung} stroke={MUC} strokeWidth={2.2} strokeLinejoin="round" />
+      <path d={ong.bong} fill={lamToiMauHex(mauAoDung, 0.2)} fillOpacity={0.55} />
+      {anhSang.coPhuMau && <path d={ong.vien} fill={anhSang.mauPhu} fillOpacity={anhSang.doMoPhu} />}
+      {/* Co tay ao sang mau nga gon gang */}
+      <line
+        x1={(pCo.x + nCo.x * wCo).toFixed(1)}
+        y1={(pCo.y + nCo.y * wCo).toFixed(1)}
+        x2={(pCo.x - nCo.x * wCo).toFixed(1)}
+        y2={(pCo.y - nCo.y * wCo).toFixed(1)}
+        stroke="#F3EADB"
+        strokeWidth={3.4}
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      {/* Tay ao mau chinh/bong */}
-      <path
-        d={d}
-        fill="none"
-        stroke={mauAoDung}
-        strokeWidth={doDayTay + 0.4}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Phu anh sang moi truong phang len tay ao */}
-      {anhSang.coPhuMau && (
+      {/* Ban tay hinh gang mem mai + ngon cai, da am cel-shading */}
+      <g transform={`translate(${banTay.x.toFixed(1)}, ${banTay.y.toFixed(1)}) rotate(${huongTay.toFixed(1)})`}>
+        <ellipse cx={1.2} cy={0} rx={rTay * 1.08} ry={rTay * 0.9} fill={boDa.da} stroke={boDa.vienDa} strokeWidth={1.8} />
+        <ellipse
+          cx={-0.4}
+          cy={-rTay * 0.62}
+          rx={rTay * 0.42}
+          ry={rTay * 0.34}
+          fill={boDa.da}
+          stroke={boDa.vienDa}
+          strokeWidth={1.5}
+        />
         <path
-          d={d}
+          d={`M ${(-rTay * 0.2).toFixed(1)} ${(rTay * 0.55).toFixed(1)} Q ${(rTay * 0.7).toFixed(1)} ${(rTay * 0.75).toFixed(1)} ${(rTay * 1.05).toFixed(1)} ${(rTay * 0.18).toFixed(1)}`}
           fill="none"
-          stroke={anhSang.mauPhu}
-          strokeOpacity={anhSang.doMoPhu}
-          strokeWidth={doDayTay + 0.4}
+          stroke={boDa.daBong}
+          strokeWidth={2}
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
-      )}
-      {/* Co tay ao trang nho gon */}
-      <circle
-        cx={noiSuy(khuyu.x, banTay.x, 0.84).toFixed(1)}
-        cy={noiSuy(khuyu.y, banTay.y, 0.84).toFixed(1)}
-        r={doDayTay * 0.48}
-        fill="#F8FAFC"
-        stroke={MUC}
-        strokeWidth={2}
-      />
-      {/* Ban tay tron trang vien muc den */}
-      <circle
-        cx={banTay.x.toFixed(1)}
-        cy={banTay.y.toFixed(1)}
-        r={rBanTay}
-        fill={mauDa}
-        stroke={MUC}
-        strokeWidth={2.6}
-      />
-      {anhSang.coPhuMau && (
-        <circle
-          cx={banTay.x.toFixed(1)}
-          cy={banTay.y.toFixed(1)}
-          r={rBanTay - 1}
-          fill={anhSang.mauPhu}
-          fillOpacity={anhSang.doMoPhu * 0.85}
-        />
-      )}
+        {anhSang.coPhuMau && (
+          <ellipse cx={1.2} cy={0} rx={rTay} ry={rTay * 0.82} fill={anhSang.mauPhu} fillOpacity={anhSang.doMoPhu * 0.8} />
+        )}
+      </g>
     </g>
   );
 };
 
-/** Ve 1 chan mac quan + giay truyen tranh 2 sac do vien muc den #1A1A1A */
+/** Ve 1 chan mac quan Flat Editorial: ong thon Bezier (dui day - cang chan thon) + giay bo tron vien dong tong */
 export const veChanMacQuan = (
   hong: Diem2D,
   goi: Diem2D,
@@ -104,56 +176,31 @@ export const veChanMacQuan = (
   laChanSau: boolean,
   anhSang: ThamSoAnhSangNhanVat,
 ) => {
-  const d = `M ${hong.x.toFixed(1)} ${hong.y.toFixed(1)} Q ${goi.x.toFixed(1)} ${goi.y.toFixed(1)} ${banChan.x.toFixed(1)} ${(banChan.y - 4).toFixed(1)}`;
   const mauDung = laChanSau ? mauQuanBong : mauQuan;
+  const MUC = tinhVienDongTong(mauQuan, 0.55);
+  const coChan = { x: banChan.x, y: banChan.y - 5 };
+  const ong = taoOngThonBezier(hong, goi, coChan, doDayChan + 5.2, doDayChan * 0.92, 1.4, -dir);
+  const mauGiay = laChanSau ? '#33241D' : '#4A3226';
+  const vienGiay = tinhVienDongTong(mauGiay, 0.45);
+  const x = banChan.x;
+  const y = banChan.y;
+  const d = dir;
+  const dGiay = `M ${(x - 7.5 * d).toFixed(1)} ${(y - 0.5).toFixed(1)} Q ${(x - 9 * d).toFixed(1)} ${(y - 10).toFixed(1)} ${(x + 1 * d).toFixed(1)} ${(y - 10.5).toFixed(1)} Q ${(x + 12.5 * d).toFixed(1)} ${(y - 10).toFixed(1)} ${(x + 15 * d).toFixed(1)} ${(y - 3).toFixed(1)} Q ${(x + 15.5 * d).toFixed(1)} ${y.toFixed(1)} ${(x + 12 * d).toFixed(1)} ${y.toFixed(1)} L ${(x - 6 * d).toFixed(1)} ${y.toFixed(1)} Z`;
 
   return (
     <g>
+      <path d={ong.vien} fill={mauDung} stroke={MUC} strokeWidth={2.2} strokeLinejoin="round" />
+      <path d={ong.bong} fill={lamToiMauHex(mauDung, 0.22)} fillOpacity={0.5} />
+      {anhSang.coPhuMau && <path d={ong.vien} fill={anhSang.mauPhu} fillOpacity={anhSang.doMoPhu} />}
+      {/* Giay bo tron mui huong ve phia truoc + de giay sang nhe */}
+      <path d={dGiay} fill={mauGiay} stroke={vienGiay} strokeWidth={2} strokeLinejoin="round" />
       <path
-        d={d}
-        fill="none"
-        stroke={MUC}
-        strokeWidth={doDayChan + 5.4}
+        d={`M ${(x - 6 * d).toFixed(1)} ${(y - 1.6).toFixed(1)} L ${(x + 12.5 * d).toFixed(1)} ${(y - 1.6).toFixed(1)}`}
+        stroke={lamSangMauHex(mauGiay, 0.35)}
+        strokeWidth={2}
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <path
-        d={d}
-        fill="none"
-        stroke={mauDung}
-        strokeWidth={doDayChan + 0.6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {anhSang.coPhuMau && (
-        <path
-          d={d}
-          fill="none"
-          stroke={anhSang.mauPhu}
-          strokeOpacity={anhSang.doMoPhu}
-          strokeWidth={doDayChan + 0.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-      {/* Giay co dien tron mem vien muc #1A1A1A */}
-      <ellipse
-        cx={(banChan.x + 4.5 * dir).toFixed(1)}
-        cy={(banChan.y - 2.5).toFixed(1)}
-        rx={11.5}
-        ry={5.6}
-        fill={laChanSau ? '#1F2937' : '#3F2A1D'}
-        stroke={MUC}
-        strokeWidth={2.5}
-      />
-      <ellipse
-        cx={(banChan.x + 6.5 * dir).toFixed(1)}
-        cy={(banChan.y - 4.2).toFixed(1)}
-        rx={4}
-        ry={1.5}
-        fill="#FFFFFF"
-        fillOpacity={0.22}
-      />
+      <ellipse cx={(x + 6 * d).toFixed(1)} cy={(y - 7.4).toFixed(1)} rx={3.6} ry={1.4} fill="#FFFFFF" fillOpacity={0.24} />
     </g>
   );
 };
@@ -172,6 +219,8 @@ export const veTrangPhucThan = (
   anhSang: ThamSoAnhSangNhanVat,
 ) => {
   const { trangPhuc, mauAoChinh, mauAoBong, mauAoSang } = hoaTrang;
+  // Flat Editorial: vien mau dam dong tong voi ao (thay muc den cung)
+  const MUC = tinhVienDongTong(mauAoChinh, 0.6);
 
   const wVai = 18.5 * thoNguc;
   const wEo = 17.5 * thoNguc;
@@ -196,14 +245,34 @@ export const veTrangPhucThan = (
   const yGiua = diemUonThan.y + 4;
   const yGau = hong.y + daiDuoiHong;
 
-  // Khung hinh than ao chung uon mem theo cot song
-  const dThanAo = `M ${(co.x - wVai).toFixed(1)} ${yCo.toFixed(1)} Q ${(diemUonThan.x - wEo).toFixed(1)} ${yGiua.toFixed(1)} ${(hong.x - wGau).toFixed(1)} ${yGau.toFixed(1)} L ${(hong.x + wGau).toFixed(1)} ${yGau.toFixed(1)} Q ${(diemUonThan.x + wEo).toFixed(1)} ${yGiua.toFixed(1)} ${(co.x + wVai).toFixed(1)} ${yCo.toFixed(1)} Z`;
+  // Than dang capsule/bean Flat Editorial: vai bo tron, bung phong nhe phia truoc, gau ao bo goc mem
+  const rVai = 8.5;
+  const sTruoc = dir > 0 ? 1 : -1;
+  const xVai = (sg: number) => co.x + sg * wVai;
+  const xEo = (sg: number) => diemUonThan.x + sg * (wEo + (sg === sTruoc ? 2.6 : -0.6));
+  const xGau = (sg: number) => hong.x + sg * wGau;
+  const f1 = (v: number) => v.toFixed(1);
+  const canhThan = (sg: number) =>
+    `Q ${f1(xEo(sg))} ${f1(yGiua)} ${f1(xGau(sg))} ${f1(yGau - 6)} Q ${f1(xGau(sg))} ${f1(yGau)} ${f1(xGau(sg) - sg * 6)} ${f1(yGau)}`;
+  const dThanAo =
+    `M ${f1(xVai(-1))} ${f1(yCo + rVai)} ` +
+    `Q ${f1(xVai(-1))} ${f1(yCo - 1)} ${f1(xVai(-1) + rVai)} ${f1(yCo - 1)} ` +
+    `L ${f1(xVai(1) - rVai)} ${f1(yCo - 1)} ` +
+    `Q ${f1(xVai(1))} ${f1(yCo - 1)} ${f1(xVai(1))} ${f1(yCo + rVai)} ` +
+    canhThan(1) +
+    ` L ${f1(xGau(-1) + 6)} ${f1(yGau)} ` +
+    `Q ${f1(xGau(-1))} ${f1(yGau)} ${f1(xGau(-1))} ${f1(yGau - 6)} ` +
+    `Q ${f1(xEo(-1))} ${f1(yGiua)} ${f1(xVai(-1))} ${f1(yCo + rVai)} Z`;
 
-  // Mang do bong cel-shading 2 sac do phia lung (nguoc huong nhin dir)
+  // Mang do bong cel-shading 2 sac do phia lung (nguoc huong nhin dir), bam theo vien bean
+  const sSau = -sTruoc;
   const dMangBong =
-    dir > 0
-      ? `M ${(co.x - wVai).toFixed(1)} ${yCo.toFixed(1)} Q ${(diemUonThan.x - wEo).toFixed(1)} ${yGiua.toFixed(1)} ${(hong.x - wGau).toFixed(1)} ${yGau.toFixed(1)} L ${(hong.x - 1).toFixed(1)} ${yGau.toFixed(1)} Q ${(diemUonThan.x - 3).toFixed(1)} ${yGiua.toFixed(1)} ${(co.x - 2).toFixed(1)} ${yCo.toFixed(1)} Z`
-      : `M ${(co.x + 2).toFixed(1)} ${yCo.toFixed(1)} Q ${(diemUonThan.x + 3).toFixed(1)} ${yGiua.toFixed(1)} ${(hong.x + 1).toFixed(1)} ${yGau.toFixed(1)} L ${(hong.x + wGau).toFixed(1)} ${yGau.toFixed(1)} Q ${(diemUonThan.x + wEo).toFixed(1)} ${yGiua.toFixed(1)} ${(co.x + wVai).toFixed(1)} ${yCo.toFixed(1)} Z`;
+    `M ${f1(co.x + sSau * 2)} ${f1(yCo - 1)} ` +
+    `L ${f1(xVai(sSau) - sSau * rVai)} ${f1(yCo - 1)} ` +
+    `Q ${f1(xVai(sSau))} ${f1(yCo - 1)} ${f1(xVai(sSau))} ${f1(yCo + rVai)} ` +
+    canhThan(sSau) +
+    ` L ${f1(hong.x + sSau * 1)} ${f1(yGau)} ` +
+    `Q ${f1(diemUonThan.x + sSau * 3)} ${f1(yGiua)} ${f1(co.x + sSau * 2)} ${f1(yCo - 1)} Z`;
 
   // Vien sang mong rim-light phia truoc dong bo anhSangMoiTruong
   const dVienSang =
@@ -553,7 +622,7 @@ export const veTrangPhucThan = (
       {/* Nen ao chinh + mang bong 2 sac do phang (rieng Hy Lap tu ve nen trang nga ben trong) */}
       {trangPhuc !== 'ao_choang_hy_lap' && (
         <>
-          <path d={dThanAo} fill={mauAoChinh} stroke={MUC} strokeWidth={3} strokeLinejoin="round" />
+          <path d={dThanAo} fill={mauAoChinh} stroke={MUC} strokeWidth={2.4} strokeLinejoin="round" />
           <path d={dMangBong} fill={mauAoBong} />
         </>
       )}
@@ -561,7 +630,7 @@ export const veTrangPhucThan = (
       {veChiTietRieng()}
 
       {/* Vien muc ngoai cung sac net giup hinh khoi sach se */}
-      <path d={dThanAo} fill="none" stroke={MUC} strokeWidth={3} strokeLinejoin="round" />
+      <path d={dThanAo} fill="none" stroke={MUC} strokeWidth={2.4} strokeLinejoin="round" />
 
       {/* Dong bo anhSangMoiTruong: lop phu mau phang (0.08..0.22) + rim light mong */}
       {anhSang.coPhuMau && (
@@ -598,8 +667,11 @@ export const veKieuTocNhanVat = (
     return null;
   }
 
-  const mauToc = doTuoi === 'gia' ? '#E2E8F0' : '#2C241E';
-  const mauTocBong = doTuoi === 'gia' ? '#94A3B8' : '#161210';
+  const mauToc = doTuoi === 'gia' ? '#E4E1DA' : '#3B2A22';
+  const mauTocBong = doTuoi === 'gia' ? '#A8A29E' : '#21160F';
+  // Vien toc dong tong (colored lineart) thay vien den cung
+  const MUC = tinhVienDongTong(mauToc, doTuoi === 'gia' ? 0.5 : 0.45);
+  const mauTocSang = doTuoi === 'gia' ? '#FFFFFF' : '#6B4A38';
 
   const veToc = () => {
     switch (kieuToc) {
@@ -716,9 +788,22 @@ export const veKieuTocNhanVat = (
     }
   };
 
+  const coDaiSangToc =
+    kieuToc === 'gon_gang' || kieuToc === 'xoan_co_dien' || kieuToc === 'toc_bac_dai';
   return (
     <g>
       {veToc()}
+      {/* Dai sang cel-shading tren dinh toc (Flat Editorial) */}
+      {coDaiSangToc && (
+        <path
+          d={`M ${(-12 * dir).toFixed(1)} -24 Q ${(0 * dir).toFixed(1)} -28.5 ${(12 * dir).toFixed(1)} -25`}
+          fill="none"
+          stroke={mauTocSang}
+          strokeOpacity={0.75}
+          strokeWidth={2.6}
+          strokeLinecap="round"
+        />
+      )}
       {anhSang.coPhuMau && kieuToc !== 'hoi_hoi' && (
         <ellipse
           cx={0}
@@ -749,6 +834,7 @@ export const veRauNhanVat = (
     coRau === 'rau_bac_dai' || doTuoi === 'gia' ? '#F1F5F9' : '#3B2F2F';
   const mauRauBong =
     coRau === 'rau_bac_dai' || doTuoi === 'gia' ? '#CBD5E1' : '#1F1818';
+  const MUC = tinhVienDongTong(mauRau, 0.5);
 
   switch (coRau) {
     case 'ria_mep':

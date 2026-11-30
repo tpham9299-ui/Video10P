@@ -1,7 +1,6 @@
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import { tinhTrangThaiTheTenHoi } from './phu_de_logic';
-import { MAU_MUC_TRUYEN_TRANH } from '../nhanvat/hoa_trang_va_anh_sang';
 
 type TheTenHoiProps = {
   tenChuong: string;
@@ -10,9 +9,11 @@ type TheTenHoiProps = {
 };
 
 /**
- * The ten Hoi trang nha (phong cach giay da / vien muc co dien #1A1A1A):
- * chi hien trong 2.8 giay dau moi Hoi roi truot/mo bien mat hoan toan
- * de nhuong 100% khung hinh cho hoat hinh (Clean Cinema UI v3.0, khong blur).
+ * The ten Hoi dien anh Flat Editorial (v4.0):
+ * - Lop phu toi ban trong suot TOAN KHUNG (khong blur) mo vao/ra cung the -> chu ten hoi
+ *   khong bao gio de roi len chu nen phia sau (vd: bang "Can Cu Toi Mat" cua canh mo dau).
+ * - Typography gon: nhan "HOI n" mau nhan, ten hoi lon, vach nhan mong, phu de nhe.
+ * - Chi hien 2.8 giay dau moi Hoi roi mo bien mat hoan toan (Clean Cinema UI).
  */
 export const TheTenHoi: React.FC<TheTenHoiProps> = ({
   tenChuong,
@@ -27,77 +28,86 @@ export const TheTenHoi: React.FC<TheTenHoiProps> = ({
     return null;
   }
 
+  const mauNhan = '#F2B544';
+
   return (
     <div
       style={{
         position: 'absolute',
-        top: 36,
-        left: 0,
-        right: 0,
-        display: 'flex',
-        justifyContent: 'center',
+        inset: 0,
         pointerEvents: 'none',
         zIndex: 38,
         opacity: trangThai.opacity,
-        transform: `translate3d(0, ${trangThai.dichY}px, 0)`,
       }}
     >
+      {/* Lop phu toi toan khung (gradient phang, khong blur) dim noi dung phia sau */}
       <div
         style={{
-          position: 'relative',
-          padding: '12px 34px 13px',
-          borderRadius: 12,
-          backgroundColor: '#FAF3E0',
-          border: `3px solid ${MAU_MUC_TRUYEN_TRANH}`,
-          boxShadow: '5px 5px 0px rgba(26, 26, 26, 0.42)',
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(180deg, rgba(10, 11, 18, 0.78) 0%, rgba(10, 11, 18, 0.7) 50%, rgba(10, 11, 18, 0.8) 100%)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 150,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: `translate3d(0, ${(trangThai.dichY * 0.5).toFixed(2)}px, 0)`,
+          fontFamily: 'Segoe UI, Arial, sans-serif',
           textAlign: 'center',
-          maxWidth: 1120,
-          fontFamily: 'Georgia, "Times New Roman", serif',
+          padding: '0 180px',
         }}
       >
-        {/* Vien trang tri trong phong cach giay da co dien */}
         <div
           style={{
-            position: 'absolute',
-            inset: 5,
-            borderRadius: 7,
-            border: '1.5px solid #B45309',
-            pointerEvents: 'none',
-          }}
-        />
-        <div
-          style={{
-            display: 'inline-block',
-            fontSize: 13,
+            fontSize: 22,
             fontWeight: 800,
-            letterSpacing: 2.2,
+            letterSpacing: 6,
+            color: mauNhan,
             textTransform: 'uppercase',
-            color: '#92400E',
-            fontFamily: 'Segoe UI, Arial, sans-serif',
-            marginBottom: 3,
+            marginBottom: 14,
           }}
         >
           Hồi {chiSoHoi + 1}
         </div>
         <div
           style={{
-            fontSize: 28,
+            fontSize: 58,
             fontWeight: 900,
-            color: '#1A1A1A',
-            lineHeight: 1.2,
-            fontFamily: 'Segoe UI, Arial, sans-serif',
+            lineHeight: 1.16,
+            color: '#F7F2E8',
+            maxWidth: 1400,
+            textShadow: '0 4px 0 rgba(0, 0, 0, 0.45)',
           }}
         >
           {tenChuong}
         </div>
+        <div
+          style={{
+            width: 120,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: mauNhan,
+            marginTop: 22,
+            marginBottom: phuDeHoi ? 18 : 0,
+          }}
+        />
         {phuDeHoi && (
           <div
             style={{
-              marginTop: 4,
-              fontSize: 16,
+              fontSize: 26,
               fontWeight: 600,
-              color: '#57534E',
-              fontFamily: 'Segoe UI, Arial, sans-serif',
+              lineHeight: 1.35,
+              color: '#D9D2C3',
+              maxWidth: 1200,
             }}
           >
             {phuDeHoi}

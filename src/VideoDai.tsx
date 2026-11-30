@@ -30,6 +30,7 @@ import { CanhTuongTacKhanGia } from './canh/CanhTuongTacKhanGia';
 import { CanhChiaDoiManHinh } from './canh/CanhChiaDoiManHinh';
 import { TheTenHoi } from './canh/TheTenHoi';
 import { layHoSoMascotKenh } from './nhanvat/mascot_kenh';
+import { BoiCanhHienTaiContext, TreTheTenNhanVatContext } from './nhanvat/ngu_canh_boi_canh';
 import {
   THOI_LUONG_THE_TEN_HOI_GIAY,
   coAnPhuDeTrungBongBong,
@@ -222,10 +223,10 @@ const PhuDeCanh: React.FC<{
     <div
       style={{
         position: 'absolute',
-        left: 110,
-        right: 110,
-        bottom: 22,
-        maxHeight: 116,
+        left: 150,
+        right: 150,
+        bottom: 34,
+        maxHeight: 112,
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-end',
@@ -235,17 +236,19 @@ const PhuDeCanh: React.FC<{
     >
       <div
         style={{
-          color: '#FFFFFF',
-          fontSize: 31,
-          fontWeight: 800,
-          lineHeight: 1.3,
+          color: '#FBF8F1',
+          fontSize: 32,
+          fontWeight: 700,
+          lineHeight: 1.28,
           textAlign: 'center',
-          maxWidth: 1580,
+          maxWidth: 1500,
           padding: '2px 12px',
-          letterSpacing: 0.2,
+          letterSpacing: 0.3,
           fontFamily: 'Segoe UI, Arial, sans-serif',
-          textShadow:
-            '-2px -2px 0 #1A1A1A, 2px -2px 0 #1A1A1A, -2px 2px 0 #1A1A1A, 2px 2px 0 #1A1A1A, 0 3px 0 #1A1A1A',
+          // Vien sac net bang stroke (paint-order) + bong do cung, KHONG blur
+          WebkitTextStroke: '6px rgba(14, 12, 18, 0.92)',
+          paintOrder: 'stroke fill',
+          textShadow: '0 3px 0 rgba(14, 12, 18, 0.85)',
         }}
       >
         {noiDung}
@@ -294,8 +297,26 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
     [chuong],
   );
 
-  const veNoiDungCanh = (muc: CanhDaCanKhung) => {
+  // Canh dau moi Hoi co the ten Hoi + lop phu toi 2.8s -> lui the ten nhan vat ra sau de nguoi xem kip doc
+  const tinhTreTheTenHoi = (muc: CanhDaCanKhung): number => {
+    const laDauHoi = thongKeChuong[muc.chiSoChuong]?.tuFrame === muc.tuFrameThuc;
+    if (!laDauHoi) return 0;
+    if (muc.chiSoChuong === 0 && chuong[0]?.canh?.[0]?.boCuc === 'mo_dau') return 0;
+    return soFrameTheHoi;
+  };
+  const veNoiDungCanh = (muc: CanhDaCanKhung) => (
+    <BoiCanhHienTaiContext.Provider value={muc.canh.boiCanh}>
+      <TreTheTenNhanVatContext.Provider value={tinhTreTheTenHoi(muc)}>
+        {veNoiDungCanhGoc(muc)}
+      </TreTheTenNhanVatContext.Provider>
+    </BoiCanhHienTaiContext.Provider>
+  );
+
+  const veNoiDungCanhGoc = (muc: CanhDaCanKhung) => {
     const { canh, tenChuong, phuDeHoi, hienManHinhKetThuc } = muc;
+    // Canh mo dau trung voi the ten Hoi (dau Hoi > 1): lui the tieu de cua canh ra sau the Hoi de khong de chu
+    const laCanhDauHoi = thongKeChuong[muc.chiSoChuong]?.tuFrame === muc.tuFrameThuc;
+    const treTieuDeMoDau = laCanhDauHoi && muc.chiSoChuong > 0 ? soFrameTheHoi : 0;
 
     // Uu tien bo cuc giang Toan va dong thoi gian de khong bi che khuat bang/thanh moc thoi gian
     if (
@@ -381,6 +402,7 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
         return (
           <CanhMoDau
             canh={canh}
+            treTieuDe={treTieuDeMoDau}
             tieuDeVideo={tieuDe}
             chuDeVideo={phuDeHoi ?? chuDe}
             bangMau={bangMau}

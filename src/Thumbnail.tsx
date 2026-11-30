@@ -297,8 +297,15 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
           <circle cx={305} cy={395} r={274} fill="none" stroke="#0F172A" strokeWidth={6} />
           <HatNhanManhTatDinh seed={101} mau="#FEF08A" />
 
-          {/* Nhan vat phong lon voi bieu cam tuong phan cao */}
-          <NguoiQueDong thongTin={nhanVat} trangThai={trangThaiNv} tiLe={1} thoiLuongCanh={90} />
+          {/* Nhan vat phong lon voi bieu cam tuong phan cao, cat gon trong vong hao quang (khong lo chan ra ngoai vien) */}
+          <defs>
+            <clipPath id="thumb-v1-vong-hao-quang">
+              <circle cx={305} cy={395} r={252} />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#thumb-v1-vong-hao-quang)">
+            <NguoiQueDong thongTin={nhanVat} trangThai={trangThaiNv} tiLe={1} thoiLuongCanh={90} />
+          </g>
 
           {/* Dao cu Toan hoc goc phai duoi */}
           <g transform="translate(1168, 596)">

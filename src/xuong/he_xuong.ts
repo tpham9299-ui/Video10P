@@ -4,7 +4,7 @@ import type {
   LoaiHanhDong,
   TuTheNhanVat,
 } from '../kieu_dai';
-import { tinhGocKhopDongTac } from './dong_tac.ts';
+import { tinhGocKhopDongTac, type DieuKhienDiBo } from './dong_tac.ts';
 import { baoToanCoGian, kepGiaTri } from './duong_cong.ts';
 
 export type Diem2D = {
@@ -26,6 +26,8 @@ export type TuyChonKhungXuong = {
   doTuoi?: DoTuoiNhanVat;
   /** Tu the boi canh cua nhan vat (v2.0) */
   tuThe?: TuTheNhanVat;
+  /** Dong bo chu ky buoc chan di_bo voi dich ngang thuc te theo tung frame (v4.0) */
+  dieuKhienDiBo?: (frame: number) => DieuKhienDiBo | undefined;
 };
 
 export type TuTheKhungXuong = {
@@ -76,6 +78,10 @@ export const GIOI_HAN_GOC_CO_MAX = 20;
 export const GIOI_HAN_LECH_DAU_CO = 16;
 
 const DO_SANG_RAD = Math.PI / 180;
+
+function noiSuyGiaTri(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
 
 /** Buoc FK: tu khop cha + goc theo huong nhin (0 = thang xuong, + = ve truoc/len) + do dai */
 function buocFK(cha: Diem2D, gocDo: number, doDai: number, dir: number): Diem2D {
@@ -150,9 +156,10 @@ function giaiKhungXuongTaiFrame(
   dangNoi: boolean,
   doTuoi: DoTuoiNhanVat = 'truong_thanh',
   tuThe: TuTheNhanVat = 'dung',
+  dieuKhienDiBo?: DieuKhienDiBo,
 ): KetQuaNoiBo {
   const dir = huong === 'trai' ? -1 : 1;
-  const pGoc = tinhGocKhopDongTac(hanhDong, frame, dangNoi);
+  const pGoc = tinhGocKhopDongTac(hanhDong, frame, dangNoi, dieuKhienDiBo);
   const p = { ...pGoc };
 
   // Bien the ty le chieu dai xuong theo doTuoi (v2.0)
@@ -278,6 +285,58 @@ function giaiKhungXuongTaiFrame(
     banChanPhai = { x: banChanPhai.x, y: banChanPhai.y + buTruGioiHan };
     goiTrai = { x: goiTrai.x, y: goiTrai.y + buTruGioiHan };
     banChanTrai = { x: banChanTrai.x, y: banChanTrai.y + buTruGioiHan };
+  }
+
+  // v4.0: di_bo co dieuKhienDiBo -> dat ban chan bang IK theo pha tru/vung: chan tru lui TUYEN TINH
+  // dung bang van toc than (khong truot), chan vung nhac cao roi dat lai; hong tu nhun theo tam voi chan.
+  if (dieuKhienDiBo && hanhDong === 'di_bo' && doTuoi !== 'so_sinh' && (tuThe === 'dung' || tuThe === 'mac_ao_khoac')) {
+    const soHopLe = (v: number | undefined, md: number) => Math.max(0, Number.isFinite(v) ? (v as number) : md);
+    const S = soHopLe(dieuKhienDiBo.saiBuoc, 0) * tiLeChi;
+    const STruoc = soHopLe(dieuKhienDiBo.saiBuocTruoc, S / Math.max(tiLeChi, 1e-3)) * tiLeChi;
+    const STiep = soHopLe(dieuKhienDiBo.saiBuocTiep, S / Math.max(tiLeChi, 1e-3)) * tiLeChi;
+    const a0 = kepGiaTri(
+      typeof dieuKhienDiBo.tronIK === 'number' ? dieuKhienDiBo.tronIK : dieuKhienDiBo.bienDo * 3.2,
+      0,
+      1,
+    );
+    const tron = a0 * a0 * (3 - 2 * a0);
+    const viTriChan = (pha: number) => {
+      const p = ((pha % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (p < Math.PI) {
+        return { x: S * (0.5 - p / Math.PI), nhac: 0 };
+      }
+      // Chan vung: nhac tu diem roi dat cua pha tru truoc, dat xuong dung sai buoc du kien ke tiep
+      const u = (p - Math.PI) / Math.PI;
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * u);
+      return { x: -STruoc * 0.5 + (STiep * 0.5 + STruoc * 0.5) * e, nhac: Math.sin(Math.PI * u) * (5 + Math.max(S, STiep) * 0.16) };
+    };
+    const cp = viTriChan(dieuKhienDiBo.pha);
+    const ct = viTriChan(dieuKhienDiBo.pha + Math.PI);
+    const tamVoi = (daiDui + daiCangChan) * 0.985;
+    const xTru = cp.nhac <= 0 ? cp.x : ct.x;
+    const hongYIK = -Math.min(Math.abs(hongYGoc), Math.sqrt(Math.max(1, tamVoi * tamVoi - xTru * xTru)));
+    const hongYMoi = noiSuyGiaTri(hongY, hongYIK, tron);
+    const giaiGoi = (banChan: Diem2D): Diem2D => {
+      const dx = banChan.x - hongX;
+      const dy = banChan.y - hongYMoi;
+      const d = Math.max(1e-3, Math.min(Math.hypot(dx, dy), daiDui + daiCangChan - 0.01));
+      const cosG = kepGiaTri((daiDui * daiDui + d * d - daiCangChan * daiCangChan) / (2 * daiDui * d), -1, 1);
+      const aa = daiDui * cosG;
+      const h = Math.sqrt(Math.max(0, daiDui * daiDui - aa * aa));
+      const ux = dx / d;
+      const uy = dy / d;
+      return { x: hongX + ux * aa + uy * dir * h, y: hongYMoi + uy * aa - ux * dir * h };
+    };
+    const chanPhaiIK = { x: hongX + cp.x * dir, y: -cp.nhac };
+    const chanTraiIK = { x: hongX + ct.x * dir, y: -ct.nhac };
+    const goiPhaiIK = giaiGoi(chanPhaiIK);
+    const goiTraiIK = giaiGoi(chanTraiIK);
+    const tronDiem = (a: Diem2D, b: Diem2D): Diem2D => ({ x: noiSuyGiaTri(a.x, b.x, tron), y: noiSuyGiaTri(a.y, b.y, tron) });
+    banChanPhai = tronDiem(banChanPhai, chanPhaiIK);
+    banChanTrai = tronDiem(banChanTrai, chanTraiIK);
+    goiPhai = tronDiem(goiPhai, goiPhaiIK);
+    goiTrai = tronDiem(goiTrai, goiTraiIK);
+    hongY = hongYMoi;
   }
 
   const hong: Diem2D = { x: hongX, y: hongY };
@@ -406,9 +465,10 @@ export function tinhKhungXuongCoBan(
     ? (tuyChon?.vanTocDiChuyenX ?? 0)
     : 0;
 
-  const hienTai = giaiKhungXuongTaiFrame(hanhDong, f, huong, dangNoi, doTuoi, tuThe);
-  const truoc1 = giaiKhungXuongTaiFrame(hanhDong, f - 1, huong, dangNoi, doTuoi, tuThe);
-  const tre3 = giaiKhungXuongTaiFrame(hanhDong, f - 3, huong, dangNoi, doTuoi, tuThe);
+  const dk = tuyChon?.dieuKhienDiBo;
+  const hienTai = giaiKhungXuongTaiFrame(hanhDong, f, huong, dangNoi, doTuoi, tuThe, dk?.(f));
+  const truoc1 = giaiKhungXuongTaiFrame(hanhDong, f - 1, huong, dangNoi, doTuoi, tuThe, dk?.(f - 1));
+  const tre3 = giaiKhungXuongTaiFrame(hanhDong, f - 3, huong, dangNoi, doTuoi, tuThe, dk?.(f - 3));
 
   const vanTocThan: Diem2D = {
     x:

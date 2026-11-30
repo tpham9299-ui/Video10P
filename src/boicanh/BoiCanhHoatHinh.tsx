@@ -32,6 +32,7 @@ import {
 } from './BoiCanhMoi';
 import { NenMinhHoaAI } from './NenMinhHoaAI';
 import { LopTienCanhMatDat, SinhVatVaMoiTruong } from './SinhVatVaMoiTruong';
+import { LopPhanLoaiMauEditorial } from './PhanLoaiMauEditorial';
 
 type BoiCanhHoatHinhProps = {
   loai: LoaiBoiCanh;
@@ -759,7 +760,7 @@ const ThuVienCoDien: React.FC<{ frame: number; px: ParallaxOffset }> = ({
       {/* LOP 3 (1.0x): San go & ban lam viec */}
       <g transform={`translate(${px.lop3X.toFixed(1)}, ${px.lop3Y.toFixed(1)})`}>
         <rect x={-180} y={712} width={2280} height={450} fill="#92400E" />
-        <rect x={-180} y={712} width={2280} height={14} fill="#B45309" />
+        <rect x={-180} y={712} width={2280} height={10} fill="#6B4632" />
         {[780, 855, 935, 1020].map((ly) => (
           <line key={`san-${ly}`} x1={-180} y1={ly} x2={2100} y2={ly} stroke="#78350F" strokeWidth={3} />
         ))}
@@ -1378,8 +1379,9 @@ const GiangDuongHienDai: React.FC<{ frame: number; px: ParallaxOffset }> = ({
       {/* LOP 3 (1.0x): San go sang & buc giang phong thi nghiem */}
       <g transform={`translate(${px.lop3X.toFixed(1)}, ${px.lop3Y.toFixed(1)})`}>
         <rect x={-180} y={705} width={2280} height={455} fill="#CBD5E1" />
-        <rect x={-180} y={700} width={2280} height={14} fill="#94A3B8" />
-        <rect x={280} y={714} width={1360} height={42} rx={6} fill="#B45309" stroke="#78350F" strokeWidth={3} />
+        <rect x={-180} y={700} width={2280} height={10} fill="#7C8796" />
+        {/* v4.0: bo thanh buc go cam choi cat ngang mat ca chan -> bong do sau mem tren san */}
+        <rect x={-180} y={714} width={2280} height={56} fill="#7C8796" fillOpacity={0.28} />
         {/* Buc giang ben phai */}
         <g transform="translate(1585, 718)">
           <rect x={-62} y={-142} width={124} height={142} rx={8} fill="#1E293B" stroke="#38BDF8" strokeWidth={4} />
@@ -1694,6 +1696,8 @@ export const BoiCanhHoatHinh: React.FC<BoiCanhHoatHinhProps> = ({
         vatTheXungQuanh={vatTheXungQuanh}
         bienSoXe={bienSoXe}
       />
+      {/* Chinh mau Editorial sau (v4.0): hop nhat bang mau, suong chieu sau, vignette - khong blur */}
+      <LopPhanLoaiMauEditorial loai={loai} thoiTiet={thoiTiet} />
       <LopThoiTiet thoiTiet={thoiTiet} boiCanh={loai} frame={frame} />
     </svg>
   );

@@ -119,6 +119,7 @@ export const CanhTuongTacKhanGia: React.FC<Props> = ({
             );
           })}
           <HieuUngHoatHinh
+            thoiLuongCanh={thoiLuong}
             danhSach={canh.hieuUngHoatHinh}
             nhanVat={danhSachNhanVat}
             tiLeNhanVat={1.32}
