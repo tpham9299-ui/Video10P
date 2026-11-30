@@ -1,6 +1,6 @@
 {
   "phienBan": "0.5",
-  "capNhatLanCuoi": "2026-11-26T01:30:00",
+  "capNhatLanCuoi": "2026-11-30T06:42:20",
   "chu_de_da_lam": [
     {
       "slug": "ramanujan_so_tay_bi_an_1729",
@@ -46,6 +46,26 @@
       "youtubeTaiLenLuc": "2026-11-26T08:30:00+07:00",
       "youtubeDaGanThumbnail": true,
       "youtubeDaTaiPhuDe": true
+    },
+    {
+      "slug": "alan_turing_be_khoa_enigma",
+      "tieuDe": "Alan Turing, Cỗ Máy Enigma Và Trò Chơi Mật Mã Đổi Thay Thế Giới",
+      "nhanVatChinh": "Alan Turing, Joan Clarke",
+      "tomTat1Cau": "Chàng thiên tài kỳ quặc Alan Turing đã giải mã cỗ máy Enigma tối mật của phát xít Đức, qua đó khai sinh ra máy tính điện tử hiện đại và cứu sống hàng triệu sinh mạng.",
+      "thoiLuongGiay": 525.93,
+      "ngayTao": "2026-11-30",
+      "nguonThamKhao": [
+        "https://en.wikipedia.org/wiki/Alan_Turing",
+        "https://en.wikipedia.org/wiki/Bombe",
+        "https://en.wikipedia.org/wiki/Turing_test"
+      ],
+      "youtubeVideoId": "_7z71yNL29k",
+      "youtubeUrl": "https://www.youtube.com/watch?v=_7z71yNL29k",
+      "youtubeCheDo": "hen_gio",
+      "youtubePublishAt": "2026-11-30T19:30:00+07:00",
+      "youtubeTaiLenLuc": "2026-11-30T13:42:20+07:00",
+      "youtubeDaGanThumbnail": true,
+      "youtubeDaTaiPhuDe": true
     }
   ],
   "hang_doi_chu_de": [
@@ -71,6 +91,46 @@
       "gocKhaiThac": "Hành trình hài hước của Số 0 từ các bản viết tay Ấn Độ (Brahmagupta) qua giới thương nhân Ả Rập đến Châu Âu - nơi nó từng bị cấm vì coi là 'con số ma quỷ' trước khi trở thành mã nhị phân 0-1 của Internet.",
       "diemThuHut": 9.2,
       "doSauToanHoc": 8.5,
+      "trangThai": "cho"
+    },
+    {
+      "slug": "euler_bay_cay_cau_konigsberg",
+      "tieuDe": "Leonhard Euler và Bài Toán 7 Cây Cầu Làm Cả Thành Phố Bó Tay",
+      "gocKhaiThac": "Từ một trò đố vui đi dạo cuối tuần của người dân Phổ năm 1736 đến sự ra đời của Lý thuyết Đồ thị, nền tảng cho Google Maps và mạng xã hội ngày nay.",
+      "diemThuHut": 9.5,
+      "doSauToanHoc": 9.0,
+      "trangThai": "cho"
+    },
+    {
+      "slug": "gauss_thien_tai_tinh_nhanh_tuoi_tieu_hoc",
+      "tieuDe": "Carl Friedrich Gauss: Cậu Bé 'Lười Biểu' Trừng Phạt Thầy Giáo Bằng Mẹo Cộng 1 Đến 100",
+      "gocKhaiThac": "Câu chuyện cười ra nước mắt về cậu bé 10 tuổi bị phạt đứng lớp nhưng lại tìm ra công thức cấp số cộng để được về sớm chơi.",
+      "diemThuHut": 9.2,
+      "doSauToanHoc": 8.5,
+      "trangThai": "cho"
+    },
+    {
+      "slug": "archimedes_euraka_vuong_mien_vang",
+      "tieuDe": "Archimedes, Bồn Tắm Định Mệnh Và Tiếng Thét 'Eureka' Trần Trụi Giữa Phố",
+      "gocKhaiThac": "Sự cố dở khóc dở cười khi nhà bác học đang ngâm mình thì phát hiện lực đẩy vật lý, giải mã âm mưu lừa đảo của thợ kim hoàn.",
+      "diemThuHut": 9.6,
+      "doSauToanHoc": 8.8,
+      "trangThai": "cho"
+    },
+    {
+      "slug": "lovelace_va_babbage_nu_lap_trinh_dau_tien",
+      "tieuDe": "Ada Lovelace: Nữ Bá Tước Mê Cờ Bạc Viết Thuật Toán Cho Máy Mức Hơi Nước",
+      "gocKhaiThac": "Mối lương duyên hài hước giữa một tiểu thư quý tộc mê toán và nhà phát minh cáu kỉnh, tạo ra tiên phong cho kỷ nguyên trí tuệ nhân tạo.",
+      "diemThuHut": 9.4,
+      "doSauToanHoc": 9.1,
+      "trangThai": "cho"
+    },
+    {
+      "slug": "emmy_noether_dinh_ly_doi_xung",
+      "tieuDe": "Emmy Noether: Nữ Phù Thủy Toán Học Khiến Cả Viện Hàn Lục Địa Phải Ngả Nghiêng",
+      "gocKhaiThac": "Cuộc đời gian nan nhưng đầy kiêu hãnh của nữ thiên tài không lương dạy học, người đã chứng minh cách sự đối xứng chi phối cả vũ trụ.",
+      "diemThuHut": 9.1,
+      "doSauToanHoc": 9.4,
       "trangThai": "cho"
     }
   ],
@@ -110,6 +170,18 @@
       "loai": "kich_ban",
       "noiDung": "Tuân thủ tuyệt đối mốc timeline lịch sử (1811, 1823, 1829, 1830, 1831, 1832), tránh phát âm hoặc ghi chép sai lệch nien dai.",
       "mucDoUuTien": 4
+    },
+    {
+      "ngay": "2026-11-30",
+      "loai": "kich_ban",
+      "noiDung": "Không để camera ở chế độ tĩnh quá 6-8 giây liên tục để đảm bảo nhịp thị giác hấp dẫn cho phim hoạt hình.",
+      "mucDoUuTien": 5
+    },
+    {
+      "ngay": "2026-11-30",
+      "loai": "toan_hoc",
+      "noiDung": "Mọi cảnh mang nhãn giang_toan bắt buộc phải tích hợp côngThucLatex hợp lệ theo chuẩn KaTeX.",
+      "mucDoUuTien": 5
     }
   ],
   "phan_hoi_kenh": []

@@ -1,0 +1,179 @@
+{
+  "slug": "alan_turing_be_khoa_enigma",
+  "tieuDe": "Alan Turing, Cỗ Máy Enigma Và Trò Chơi Mật Mã Đổi Thay Thế Giới",
+  "chuDe": "Alan Turing, Cỗ Máy Enigma Và Trò Chơi Mật Mã Đổi Thay Thế Giới",
+  "ngayNghienCuu": "2026-11-30",
+  "tomTat1Cau": "Chàng thiên tài kỳ quặc Alan Turing đã giải mã cỗ máy Enigma tối mật của phát xít Đức, qua đó khai sinh ra máy tính điện tử hiện đại và cứu sống hàng triệu sinh mạng.",
+  "nienDaiChuan": [
+    {
+      "nam": "1912",
+      "suKien": "Alan Turing chào đời tại Luân Đôn, Anh Quốc vào ngày 23 tháng 6."
+    },
+    {
+      "nam": "1936",
+      "suKien": "Công bố bài báo định hình Máy Turing, nền tảng lý thuyết cho khoa học máy tính hiện đại."
+    },
+    {
+      "nam": "1939",
+      "suKien": "Gia nhập Trạm X tại Bletchley Park để tham gia đội ngũ giải mã mật mã chiến tranh."
+    },
+    {
+      "nam": "1940",
+      "suKien": "Hoàn thiết thiết kế cỗ máy Bombe để tự động dò tìm cấu hình mã hóa của Enigma."
+    },
+    {
+      "nam": "1945",
+      "suKien": "Phát triển thiết kế ACE, một trong những kiến trúc máy tính lưu trữ chương trình đầu tiên."
+    },
+    {
+      "nam": "1954",
+      "suKien": "Alan Turing qua đời tại Wilmslow, Anh Quốc vào ngày 7 tháng 6 năm 1954."
+    }
+  ],
+  "timeline_su_kien": [
+    {
+      "nam": "1936",
+      "suKien": "Alan Turing xuất bản bài báo đột phá về các số có thể tính toán được với ứng dụng cho bài toán quyết định.",
+      "noiBat": false
+    },
+    {
+      "nam": "1939",
+      "suKien": "Chính thức gia nhập cơ quan tình báo chính phủ Anh tại Bletchley Park ngay khi chiến tranh bùng nổ.",
+      "noiBat": false
+    },
+    {
+      "nam": "1940",
+      "suKien": "Chế tạo thành công cỗ máy Bombe giúp bẻ khóa thông tin quân sự tối mật của hải quân Đức Quốc Xã.",
+      "noiBat": true
+    },
+    {
+      "nam": "1950",
+      "suKien": "Đề xuất Phép thử Turing nổi tiếng để đánh giá khả năng tư duy và trí tuệ của máy móc.",
+      "noiBat": true
+    }
+  ],
+  "tu_dien_phat_am": {
+    "Alan Turing": "A-lần Tu-rinh",
+    "Enigma": "Ê-ních-ma",
+    "Bletchley Park": "Blét-chli Pát",
+    "Bombe": "Bôm",
+    "Cambridge": "Kem-brít",
+    "Princeton": "Prin-sơ-tơn",
+    "ACE": "Ây-xi-i",
+    "John von Neumann": "Giôn von Nôi-man"
+  },
+  "goi_y_boi_canh_va_dao_cu": [
+    {
+      "giaiDoan": "Tuổi thơ say mê khoa học và toán học",
+      "doTuoi": "thieu_nien",
+      "tuThe": "ngoi_ban",
+      "boiCanh": "giang_duong_hien_dai",
+      "daoCu": [
+        "bang_den",
+        "cuon_giay"
+      ],
+      "vatTheXungQuanh": [
+        "dong_ho_qua_lac"
+      ],
+      "ghiChu": "Cảnh Turing trẻ tuổi miệt mài nghiên cứu các bài toán xác suất và hóa học."
+    },
+    {
+      "giaiDoan": "Thời kỳ nghiên cứu Máy Turing tại đại học",
+      "doTuoi": "truong_thanh",
+      "tuThe": "ngoi_ban",
+      "boiCanh": "thu_vien_co_dien",
+      "daoCu": [
+        "cuon_giay",
+        "dau_hoi_cham"
+      ],
+      "vatTheXungQuanh": [
+        "ngon_nen_den_dau"
+      ],
+      "ghiChu": "Phác thảo khái niệm máy tính vạn tính trên giấy."
+    },
+    {
+      "giaiDoan": "Cuộc chiến giải mã Enigma tại Bletchley Park",
+      "doTuoi": "truong_thanh",
+      "tuThe": "dung",
+      "boiCanh": "phong_thi_nghiem_co",
+      "daoCu": [
+        "ban_hoc_den_dau",
+        "cuon_giay"
+      ],
+      "vatTheXungQuanh": [
+        "hoi_khoi"
+      ],
+      "ghiChu": "Turing cùng đồng nghiệp thử nghiệm cỗ máy Bombe cơ khí phức tạp."
+    },
+    {
+      "giaiDoan": "Vinh quang và nỗi oan khuất cuối đời",
+      "doTuoi": "gia",
+      "tuThe": "ngoi_ban",
+      "boiCanh": "nha_co_phong_sinh",
+      "daoCu": [
+        "tach_tra_nong",
+        "cuon_giay"
+      ],
+      "vatTheXungQuanh": [
+        "la_vang_gio"
+      ],
+      "ghiChu": "Giai đoạn cô độc của nhà bác học thiên tài."
+    }
+  ],
+  "nhanVatThat": [
+    {
+      "ten": "Alan Turing",
+      "vaiTro": "Nhà toán học, logic học và mật mã học người Anh",
+      "nienDai": "1912-1954",
+      "tinhCachDoiThuong": "Hay đạp xe dài cây số tới nơi làm việc, đeo mặt nạ phòng độc khi dị ứng phấn hoa và buộc cốc trà vào lò sưởi bằng xích."
+    },
+    {
+      "ten": "Joan Clarke",
+      "vaiTro": "Nhà giải mã tài năng tại Bletchley Park",
+      "nienDai": "1917-1996",
+      "tinhCachDoiThuong": "Thông minh sắc sảo, là nữ nhân hiếm hoi tham gia nhóm giải mã và rất kiên nhẫn với sự ngơ ngác đáng yêu của Turing."
+    }
+  ],
+  "giaiThoaiDoiThuong": [
+    {
+      "tieuDe": "Đạp xe đội mũ bảo hiểm chống bom",
+      "noiDung": "Vì lo sợ bị dị ứng phấn hoa vào mùa xuân và các cuộc không kích trong chiến tranh, Alan Turing thường xuyên đội mũ bảo hiểm đi xe đạp và dán băng keo kỹ lưỡng.",
+      "diemHaiHuoc": "Đồng nghiệp tại Bletchley Park nhiều phen phì cười khi thấy nhà toán học tối mật phóng xe như một hiệp sĩ trung cổ lạc vào thế kỷ 20."
+    },
+    {
+      "tieuDe": "Cái cốc bị xích vào lò sưởi",
+      "noiDung": "Turing có thói quen hay quên cốc trà yêu thích của mình ở đâu đó trong văn phòng rộng lớn và liên tục bị đồng nghiệp uống nhầm.",
+      "diemHaiHuoc": "Ông quyết định dùng một sợi xích sắt và ổ khóa để khóa chặt chiếc cốc vào ống lò sưởi của phòng làm việc."
+    },
+    {
+      "tieuDe": "Chạy bộ marathon đẳng cấp Olympic",
+      "noiDung": "Không chỉ giỏi toán, Turing còn là vận động viên chạy đường dài cừ khôi, từng đạt thành tích suýt suất tham gia Thế vận hội.",
+      "diemHaiHuoc": "Ông thường xuyên chạy bộ quãng đường 64km từ nơi làm việc về nhà để giải tỏa căng thẳng sau khi cãi nhau với cấp trên."
+    }
+  ],
+  "kienThucToanCotLoi": [
+    {
+      "tenKienThuc": "Máy Turing vạn năng (Universal Turing Machine)",
+      "giaiThichDeHieu": "Mô hình toán học mô tả một thiết bị lý thuyết có băng giấy vô hạn, đọc ghi dữ liệu và thực hiện mọi thuật toán tính toán.",
+      "congThucLatex": "M = \\langle Q, \\Sigma, \\Gamma, \\delta, q_0, q_{accept}, q_{reject} \\rangle",
+      "yNghia": "Đặt nền móng lý thuyết cốt lõi cho sự ra đời của tất cả máy tính điện tử hiện đại ngày nay."
+    },
+    {
+      "tenKienThuc": "Phép thử Turing (Turing Test)",
+      "giaiThichDeHieu": "Tiêu chuẩn đánh giá máy móc có thể suy nghĩ giống con người hay không thông qua hội thoại văn bản ẩn danh.",
+      "congThucLatex": "P(\\text{AI} \\equiv \\text{Human}) > 0.5",
+      "yNghia": "Kim chỉ nam cho sự phát triển của ngành Trí tuệ nhân tạo (AI) trong nhiều thập kỷ."
+    }
+  ],
+  "ungDungHienDai": [
+    "Kiến trúc phần cứng và phần mềm của máy tính xách tay, điện thoại thông minh",
+    "Các hệ thống Trí tuệ nhân tạo và mô hình ngôn ngữ lớn xử lý ngôn ngữ tự nhiên",
+    "Hệ thống mã hóa bảo mật thông tin và mật mã học hiện đại trên không gian mạng"
+  ],
+  "tomTatWikipedia": [],
+  "nguonThamKhao": [
+    "https://en.wikipedia.org/wiki/Alan_Turing",
+    "https://en.wikipedia.org/wiki/Bombe",
+    "https://en.wikipedia.org/wiki/Turing_test"
+  ]
+}
