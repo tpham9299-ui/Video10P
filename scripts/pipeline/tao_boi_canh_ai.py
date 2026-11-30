@@ -35,32 +35,33 @@ from scripts.pipeline.gemini_client import (
     tai_env,
 )
 
-# v3.7: Khoa chat phong cach "Flat Editorial 2.5D" (European Comic Gouache x Kurzgesagt clean vector lighting)
-# dong nhat cho toan bo boi canh video: anh sang dien anh tach mang am/lanh, chieu sau tien canh-hau canh,
-# khoang tho trong o vung trung tam thap cho nhan vat dung, tuyet doi khong chu & khong nguoi.
+# Anime v4.0: Khoa chat phong cach "Modern Anime Background Cinema" (Makoto Shinkai x Ghibli x Dr. Stone aesthetic)
+# dong nhat cho toan bo boi canh: bau troi may khoi ruc ro, tia nang xuyen cua so, kien truc co & thien nhien giau chi tiet,
+# chieu sau tien canh-hau canh ro net, khoang sang can doi phia duoi cho nhan vat ban than, tuyet doi khong nguoi & khong chu.
 STYLE_BIBLE_BOI_CANH = (
-    "Flat Editorial 2.5D background illustration: European comic gouache painting fused with "
-    "Kurzgesagt-style clean vector lighting. Matte gouache brush texture over simplified geometric "
-    "shapes, bold flat color blocks with soft gradient light, thin dark ink outlines (#1a1a1a) only on "
-    "key silhouettes. Cinematic lighting with clearly separated masses: warm golden key light against "
-    "cool blue-violet shadows (warm/cool split), gentle rim light on edges. Layered 2.5D depth: framing "
-    "foreground elements at the left and right edges, a readable midground set, and a hazy atmospheric "
-    "background with aerial perspective, parallax-ready layers. Composition keeps a calm, uncluttered "
-    "breathing space in the lower-center of the frame (open flat ground in the lower 30%) where animated "
-    "characters will stand. COMPLETELY EMPTY scene with ZERO people, ZERO human figures, ZERO faces, "
-    "ZERO silhouettes of people, ZERO text, ZERO letters, ZERO numbers, ZERO signage, ZERO logos, "
-    "ZERO watermarks, 16:9 widescreen."
+    "Modern Anime Background Cinema illustration (Makoto Shinkai x Studio Ghibli x Dr. Stone aesthetic): "
+    "hand-painted anime background art with crisp clean linework and luminous cel-painted color. "
+    "Vivid towering cumulus clouds in a saturated gradient sky, volumetric god rays and sunbeams streaming "
+    "through windows, soft bloom and lens glow, richly detailed historical architecture and lush living nature "
+    "(swaying grass, leaves, flowers, birds-eye depth). Cinematic lighting with warm golden key light against "
+    "cool blue shadows (warm/cool split). Strong layered depth: detailed framing foreground elements at the "
+    "left and right edges, a readable midground set and an atmospheric distant background with aerial "
+    "perspective, parallax-ready layers. Composition keeps a calm, evenly lit open area in the lower-center "
+    "of the frame (clear flat ground in the lower 30%, breathing space) so half-body anime characters can "
+    "stand out clearly in front. COMPLETELY EMPTY scene with ZERO people, ZERO human figures, ZERO faces, "
+    "ZERO silhouettes of people, ZERO characters, ZERO text, ZERO letters, ZERO numbers, ZERO signage, "
+    "ZERO logos, ZERO watermarks, 16:9 widescreen."
 )
 
 # Khoa phong cach cho khung hinh can canh dac ta vat the (ban do co, so tay cong thuc, qua dia cau, tau buom...)
 STYLE_BIBLE_CAN_CANH_VAT_THE = (
-    "Flat Editorial 2.5D close-up insert illustration: European comic gouache painting fused with "
-    "Kurzgesagt-style clean vector lighting, matte gouache texture, simplified geometric shapes, thin "
-    "dark ink outlines (#1a1a1a) on key silhouettes, richly detailed historical centerpiece object "
-    "(antique parchment map, candlelit leather notebook, brass celestial globe, or wooden sailing ship "
-    "at sea), warm key light against cool shadows (warm/cool split), shallow layered depth with soft "
-    "foreground framing, tight cinematic composition, ZERO people, ZERO human figures, ZERO hands, "
-    "ZERO text, ZERO letters, ZERO numbers, ZERO watermarks, 16:9 widescreen."
+    "Modern Anime Background Cinema close-up insert (Makoto Shinkai x Studio Ghibli x Dr. Stone aesthetic): "
+    "hand-painted anime still-life with crisp clean linework, luminous cel-painted color, richly detailed "
+    "historical centerpiece object (antique parchment map, candlelit leather notebook, brass celestial globe, "
+    "or wooden sailing ship at sea), volumetric light rays and soft bloom, warm key light against cool "
+    "shadows (warm/cool split), shallow layered depth with soft foreground framing, tight cinematic "
+    "composition, ZERO people, ZERO human figures, ZERO hands, ZERO text, ZERO letters, ZERO numbers, "
+    "ZERO watermarks, 16:9 widescreen."
 )
 
 GEMINI_GENERATE_ENDPOINT_TEMPLATE = (

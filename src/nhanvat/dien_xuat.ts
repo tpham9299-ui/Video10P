@@ -59,7 +59,8 @@ export function xacDinhKieuPhatNgon(
 ): KieuPhatNgon {
   if (
     canh.kieuPhatNgon === 'dan_chuyen' ||
-    canh.kieuPhatNgon === 'doi_thoai'
+    canh.kieuPhatNgon === 'doi_thoai' ||
+    canh.kieuPhatNgon === 'noi_tam'
   ) {
     return canh.kieuPhatNgon;
   }
@@ -254,7 +255,12 @@ export function giaiTrangThaiNhanVatTrongCanh(
 
   // Xac dinh duy nhat nguoiDangNoiId hop le theo quy tac v3.6
   let nguoiDangNoiId: string | null = null;
-  if (kieuPhatNgon === 'doi_thoai') {
+  if (kieuPhatNgon === 'noi_tam') {
+    nguoiDangNoiId =
+      typeof canh.nguoiDangNoi === 'string' && canh.nguoiDangNoi.trim().length > 0
+        ? canh.nguoiDangNoi.trim()
+        : null;
+  } else if (kieuPhatNgon === 'doi_thoai') {
     if (coLuotThoai) {
       nguoiDangNoiId = luotHienTai?.nhanVatId ?? null;
     } else if (
@@ -300,13 +306,20 @@ export function giaiTrangThaiNhanVatTrongCanh(
     const hanhDongHieuLuc =
       laNguoiNoiLuot && luotHienTai?.dongTac ? luotHienTai.dongTac : nv.hanhDong;
 
+    // Anime v4.0: noi_tam = suy nghi trong dau -> KHOA mieng toan bo nhan vat
     const dangNoiHieuLuc =
-      kieuPhatNgon === 'dan_chuyen'
-        ? laMascot && (nv.dangNoi ?? true)
-        : laNguoiNoiDoiThoai;
+      kieuPhatNgon === 'noi_tam'
+        ? false
+        : kieuPhatNgon === 'dan_chuyen'
+          ? laMascot && (nv.dangNoi ?? true)
+          : laNguoiNoiDoiThoai && luotHienTai?.kieuPhatNgon !== 'noi_tam';
 
     const bongBongThoaiHieuLuc =
-      kieuPhatNgon === 'dan_chuyen'
+      kieuPhatNgon === 'noi_tam'
+        ? nguoiDangNoiId !== null && nv.id === nguoiDangNoiId
+          ? nv.bongBongThoai
+          : undefined
+        : kieuPhatNgon === 'dan_chuyen'
         ? laMascot
           ? nv.bongBongThoai
           : undefined

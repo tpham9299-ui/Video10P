@@ -27,6 +27,7 @@ __pycache__/
 du_lieu/*/cache_chuong/
 du_lieu/*/cache_audio.json
 du_lieu/*/cache_boi_canh.json
+du_lieu/*/checkpoint_hoi_*.json
 du_lieu/nhat_ky_san_xuat.log
 
 # He dieu hanh

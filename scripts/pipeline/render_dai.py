@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,36 @@ AM_LUONG_BGM_DB = -25.0
 FADE_IN_MAC_DINH_GIAY = 2.0
 FADE_OUT_MAC_DINH_GIAY = 3.0
 NGUONG_CHIA_CHUNK_GIAY = 120.0
+# Anime v4.0: lop 3 am nen moi truong (public/ambient/) tron o -28 LUFS duoi giong thoai & nhac nen
+THU_MUC_AMBIENT_MAC_DINH = GOC_DU_AN / "public" / "ambient"
+AM_LUONG_AMBIENT_LUFS = -28.0
+CROSSFADE_AMBIENT_GIAY = 2.0
+BAN_DO_BOI_CANH_AMBIENT: dict[str, str] = {
+    "bo_bien_hy_lap": "thien_nhien",
+    "vuon_tao_dong_que": "thien_nhien",
+    "rung_nui_thien_nhien": "thien_nhien",
+    "quang_truong_hy_lap": "thien_nhien",
+    "cang_bien_tau_thuy": "thien_nhien",
+    "lang_que_an_do_a_dong": "thien_nhien",
+    "san_truong_co_dien": "thien_nhien",
+    "thu_vien_co_dien": "thu_vien_co",
+    "thu_vien_trung_co": "thu_vien_co",
+    "lop_hoc_bang_xanh": "thu_vien_co",
+    "giang_duong_hien_dai": "thu_vien_co",
+    "giang_duong_dai_hoc": "thu_vien_co",
+    "nha_co_phong_sinh": "thu_vien_co",
+    "phong_tro_bep_lua": "thu_vien_co",
+    "phong_benh_vien": "thu_vien_co",
+    "phong_nen_hai_huoc": "thu_vien_co",
+    "dai_thien_van_phuc_hung": "dong_ho_bi_an",
+    "phong_thi_nghiem_co": "dong_ho_bi_an",
+    "phong_giam_co": "dong_ho_bi_an",
+    "khong_gian_vu_tru_toan": "dong_ho_bi_an",
+    "bau_troi_dem_vu_tru": "dong_ho_bi_an",
+    "pho_co_chau_au": "pho_co_dem",
+    "duong_pho_xe_co": "pho_co_dem",
+}
+_BO_NHO_FILTER_FFMPEG: dict[str, bool] = {}
 CI_CONCURRENCY_MAC_DINH = 2
 CI_JPEG_QUALITY_MAC_DINH = 85
 CI_MAX_OLD_SPACE_MB = 4096
@@ -704,6 +735,119 @@ def tinh_lich_trinh_nhac_nen(
     }
 
 
+def ffmpeg_co_filter(ten_filter: str, runner: Any = None) -> bool:
+    """Kiem tra FFmpeg co filter (vd sidechaincompress) hay khong; cache ket qua trong tien trinh."""
+    if ten_filter in _BO_NHO_FILTER_FFMPEG:
+        return _BO_NHO_FILTER_FFMPEG[ten_filter]
+    chay = runner or subprocess.run
+    try:
+        res = chay(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        co = res.returncode == 0 and re.search(rf"\s{re.escape(ten_filter)}\s", res.stdout or "") is not None
+    except OSError:
+        co = False
+    _BO_NHO_FILTER_FFMPEG[ten_filter] = bool(co)
+    return bool(co)
+
+
+def chon_ambient_cho_canh(canh: dict[str, Any]) -> str:
+    """Anh xa boiCanh (+ ban dem ngoai troi) sang 1 trong 4 am nen moi truong."""
+    bc = str(canh.get("boiCanh") or "").strip().lower()
+    loai = BAN_DO_BOI_CANH_AMBIENT.get(bc, "thu_vien_co")
+    if str(canh.get("thoiTiet") or "").strip().lower() == "ban_dem" and loai == "thien_nhien":
+        return "pho_co_dem"
+    return loai
+
+
+def tinh_lich_trinh_ambient(
+    du_lieu: dict[str, Any],
+    fps: int = MAC_DINH_FPS,
+    thu_muc_ambient: Path | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Lap lich am nen moi truong theo tung Hoi: chon ambient chiem nhieu frame nhat trong hoi,
+    gop cac hoi lien tiep cung file; bo qua an toan neu file ambient chua duoc sinh.
+    """
+    fps_an_toan = max(1, int(fps))
+    amb_dir = thu_muc_ambient if thu_muc_ambient is not None else THU_MUC_AMBIENT_MAC_DINH
+    cac_doan: list[dict[str, Any]] = []
+    for ch in tinh_pham_vi_frame_chuong(du_lieu):
+        trong_so: dict[str, int] = {}
+        for canh in ch["chuongData"].get("canh") or []:
+            if not isinstance(canh, dict):
+                continue
+            so_frame = max(1, int(canh.get("denFrame") or 0) - int(canh.get("tuFrame") or 0))
+            loai = chon_ambient_cho_canh(canh)
+            trong_so[loai] = trong_so.get(loai, 0) + so_frame
+        if not trong_so:
+            continue
+        loai_chon = sorted(trong_so.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        file_amb = amb_dir / f"{loai_chon}.mp3"
+        if not (file_amb.exists() and file_amb.stat().st_size > 0):
+            continue
+        tu_s = float(ch["tuFrame"]) / float(fps_an_toan)
+        den_s = float(ch["denFrame"]) / float(fps_an_toan)
+        if cac_doan and cac_doan[-1]["fileAmbient"] == file_amb and abs(cac_doan[-1]["denGiay"] - tu_s) < 0.5:
+            cac_doan[-1]["denGiay"] = round(den_s, 3)
+            cac_doan[-1]["thoiLuongGiay"] = round(max(0.2, den_s - cac_doan[-1]["tuGiay"]), 3)
+            cac_doan[-1]["cacHoi"].append(int(ch["soHoi"]))
+        else:
+            cac_doan.append(
+                {
+                    "loaiAmbient": loai_chon,
+                    "fileAmbient": file_amb,
+                    "tuGiay": round(tu_s, 3),
+                    "denGiay": round(den_s, 3),
+                    "thoiLuongGiay": round(max(0.2, den_s - tu_s), 3),
+                    "cacHoi": [int(ch["soHoi"])],
+                }
+            )
+    return cac_doan
+
+
+def _tao_chuoi_ambient(
+    cac_doan_ambient: list[dict[str, Any]],
+    input_bat_dau: int,
+    tong_giay: float,
+    am_luong_ambient_lufs: float = AM_LUONG_AMBIENT_LUFS,
+    crossfade_giay: float = CROSSFADE_AMBIENT_GIAY,
+) -> str:
+    """Chuoi filter lop am nen moi truong: ghep doan theo hoi (acrossfade) -> loudnorm -28 LUFS -> nhan [amb]."""
+    thoi_luong = max(0.1, float(tong_giay))
+    phan: list[str] = []
+    nhan_cuoi = ""
+    for idx, doan in enumerate(cac_doan_ambient):
+        dur_d = max(0.4, float(doan.get("thoiLuongGiay") or 10.0))
+        la_cuoi = idx == len(cac_doan_ambient) - 1
+        trim_len = dur_d + (max(0.2, float(crossfade_giay)) if not la_cuoi else 0.5)
+        nhan = f"amb_s{idx}"
+        phan.append(
+            f"[{input_bat_dau + idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+            f"atrim=0:{trim_len:.3f},asetpts=PTS-STARTPTS[{nhan}]"
+        )
+        if idx == 0:
+            nhan_cuoi = nhan
+        else:
+            cf = max(0.15, min(float(crossfade_giay), dur_d * 0.4))
+            nhan_moi = f"amb_xf{idx}"
+            phan.append(f"[{nhan_cuoi}][{nhan}]acrossfade=d={cf:.2f}:c1=tri:c2=tri[{nhan_moi}]")
+            nhan_cuoi = nhan_moi
+    fo = min(3.0, thoi_luong * 0.45)
+    phan.append(
+        f"[{nhan_cuoi}]atrim=0:{thoi_luong:.3f},asetpts=PTS-STARTPTS,"
+        f"loudnorm=I={float(am_luong_ambient_lufs):.0f}:TP=-8:LRA=7,aresample=48000,"
+        f"afade=t=in:st=0:d={min(2.0, thoi_luong * 0.4):.2f},"
+        f"afade=t=out:st={max(0.0, thoi_luong - fo):.3f}:d={fo:.2f}[amb]"
+    )
+    return ";".join(phan)
+
+
 def _tao_bo_loc_ngat_punchline(cac_moc_ngat: list[dict[str, Any]] | None) -> str:
     """Tao chuoi bo loc FFmpeg volume=0 tai tung khoang ngat nhac 0.8s truoc punchline."""
     if not cac_moc_ngat:
@@ -729,9 +873,15 @@ def tao_filter_hau_ky_audio(
     cac_doan_nhac: list[dict[str, Any]] | None = None,
     cac_moc_ngat_punchline: list[dict[str, Any]] | None = None,
     crossfade_giay: float = CROSSFADE_NHAC_HOI_GIAY,
+    cac_doan_ambient: list[dict[str, Any]] | None = None,
+    am_luong_ambient_lufs: float = AM_LUONG_AMBIENT_LUFS,
+    co_sidechain: bool = True,
 ) -> str:
     """
-    Tao chuoi filter_complex FFmpeg cho hau ky am thanh chuan YouTube (v3.5):
+    Tao chuoi filter_complex FFmpeg cho hau ky am thanh chuan YouTube (v3.5 + Anime v4.0 am thanh 3 lop):
+    - Lop 1 giong thoai, lop 2 nhac nen 4 sac thai (sidechaincompress: tu ha em khi nhan vat thoai, dang len
+      trong khoang nghi), lop 3 am nen moi truong theo boi canh tung Hoi o -28 LUFS (`cac_doan_ambient`).
+    - `co_sidechain=False` (FFmpeg thieu filter): fallback ha nhac co dinh -6dB thay vi sidechaincompress.
     - Ho tro 1 ban nhac nen don hoac nhieu ban nhac theo tamTrangNhac tung Hoi voi acrossfade 1.5s muot.
     - Ho tro khoang ngat nhac 0.8s (im lang dot ngot) truoc cac canh danh dau `ngatNhacPunchline: true`.
     - Fade-in 2s dau, fade-out 3s cuoi, muc nen ~ -25dB, auto-ducking sidechaincompress + loudnorm -14 LUFS.
@@ -741,6 +891,7 @@ def tao_filter_hau_ky_audio(
     fo = min(max(0.0, float(fade_out_giay)), thoi_luong * 0.45)
     st_out = max(0.0, thoi_luong - fo)
     doan_list = list(cac_doan_nhac or [])
+    amb_list = [d for d in (cac_doan_ambient or []) if isinstance(d, dict) and d.get("fileAmbient")]
     dung_nhac = bool(co_nhac_nen or len(doan_list) > 0)
     bo_loc_ngat = _tao_bo_loc_ngat_punchline(cac_moc_ngat_punchline)
     chuoi_ngat = f",{bo_loc_ngat}" if bo_loc_ngat else ""
@@ -797,17 +948,49 @@ def tao_filter_hau_ky_audio(
                 f"afade=t=out:st={st_out:.3f}:d={fo:.2f}"
             )
 
+        so_input_bgm = len(doan_list) if len(doan_list) >= 2 else 1
+        chuoi_amb = (
+            _tao_chuoi_ambient(amb_list, 1 + so_input_bgm, thoi_luong, am_luong_ambient_lufs) if amb_list else ""
+        )
         if co_audio_chinh:
+            if co_sidechain:
+                dau_voice = "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[voice][sc];"
+                duck = "[bgm_base][sc]sidechaincompress=threshold=0.02:ratio=6:attack=35:release=350:makeup=1[bgm_ducked];"
+            else:
+                dau_voice = "[0:a]aformat=sample_rates=48000:channel_layouts=stereo[voice];"
+                duck = "[bgm_base]volume=-6dB[bgm_ducked];"
+            if chuoi_amb:
+                return (
+                    dau_voice
+                    + f"{bgm_chain}[bgm_base];"
+                    + duck
+                    + chuoi_amb
+                    + ";[voice][bgm_ducked][amb]amix=inputs=3:duration=first:dropout_transition=2:normalize=0,"
+                    "loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+                )
             return (
-                "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[voice][sc];"
-                f"{bgm_chain}[bgm_base];"
-                "[bgm_base][sc]sidechaincompress=threshold=0.02:ratio=6:attack=35:release=350:makeup=1[bgm_ducked];"
-                "[voice][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,"
+                dau_voice
+                + f"{bgm_chain}[bgm_base];"
+                + duck
+                + "[voice][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,"
                 "loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+            )
+        if chuoi_amb:
+            return (
+                f"{bgm_chain}[bgm_mix];"
+                + chuoi_amb
+                + ";[bgm_mix][amb]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
             )
         return f"{bgm_chain},loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
 
     if co_audio_chinh:
+        if amb_list:
+            return (
+                "[0:a]aformat=sample_rates=48000:channel_layouts=stereo[voice];"
+                + _tao_chuoi_ambient(amb_list, 1, thoi_luong, am_luong_ambient_lufs)
+                + ";[voice][amb]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,"
+                "loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+            )
         return (
             "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,"
             "loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
@@ -828,9 +1011,13 @@ def dung_lenh_hau_ky_audio_ffmpeg(
     cac_doan_nhac: list[dict[str, Any]] | None = None,
     cac_moc_ngat_punchline: list[dict[str, Any]] | None = None,
     crossfade_giay: float = CROSSFADE_NHAC_HOI_GIAY,
+    cac_doan_ambient: list[dict[str, Any]] | None = None,
+    am_luong_ambient_lufs: float = AM_LUONG_AMBIENT_LUFS,
+    co_sidechain: bool = True,
 ) -> list[str]:
-    """Dung lenh FFmpeg hoan chinh cho buoc hau ky am thanh (da cam xuc + crossfade 1.5s + ngat 0.8s + auto-ducking -14 LUFS)."""
+    """Dung lenh FFmpeg hoan chinh cho buoc hau ky am thanh 3 lop (thoai + nhac 4 sac thai sidechain + ambient -28 LUFS)."""
     doan_list = list(cac_doan_nhac or [])
+    amb_list = [d for d in (cac_doan_ambient or []) if isinstance(d, dict) and d.get("fileAmbient")]
     co_bgm = bool(nhac_nen is not None or len(doan_list) > 0)
     filter_complex = tao_filter_hau_ky_audio(
         tong_giay=tong_giay,
@@ -842,6 +1029,9 @@ def dung_lenh_hau_ky_audio_ffmpeg(
         cac_doan_nhac=doan_list if len(doan_list) >= 2 else None,
         cac_moc_ngat_punchline=cac_moc_ngat_punchline,
         crossfade_giay=crossfade_giay,
+        cac_doan_ambient=amb_list or None,
+        am_luong_ambient_lufs=am_luong_ambient_lufs,
+        co_sidechain=co_sidechain,
     )
     if not filter_complex:
         return [
@@ -864,6 +1054,8 @@ def dung_lenh_hau_ky_audio_ffmpeg(
         cmd.extend(["-stream_loop", "-1", "-i", str(doan_list[0]["fileNhac"])])
     elif nhac_nen is not None:
         cmd.extend(["-stream_loop", "-1", "-i", str(nhac_nen)])
+    for doan_amb in amb_list:
+        cmd.extend(["-stream_loop", "-1", "-i", str(doan_amb["fileAmbient"])])
     cmd.extend(
         [
             "-filter_complex",
@@ -882,7 +1074,7 @@ def dung_lenh_hau_ky_audio_ffmpeg(
             "48000",
         ]
     )
-    if co_bgm:
+    if co_bgm or amb_list:
         cmd.append("-shortest")
     cmd.extend(["-movflags", "+faststart", str(file_xuat)])
     return cmd
@@ -900,8 +1092,12 @@ def ghep_cac_hoi_ffmpeg(
     fps: int = MAC_DINH_FPS,
     thu_muc_bgm: Path | None = None,
     crossfade_giay: float = CROSSFADE_NHAC_HOI_GIAY,
+    thu_muc_ambient: Path | None = None,
+    tat_ambient: bool = False,
 ) -> Path:
     """
+    Anime v4.0: tron them lop 3 am nen moi truong -28 LUFS theo boi canh tung Hoi; neu FFmpeg loi voi 3 lop
+    se tu dong thu lai 2 lop (bo ambient) roi moi fallback giu nguyen video.
     Ghep toan bo cac hoi bang FFmpeg concat, tu dong tron nhac nen da cam xuc theo tung Hoi
     (acrossfade 1.5s + ngat 0.8s truoc punchline), auto-ducking (sidechaincompress) + fade-in/out + -14 LUFS.
     Co fallback an toan de tuyet doi khong crash neu audio rong hoac khong co nhac nen.
@@ -922,6 +1118,16 @@ def ghep_cac_hoi_ffmpeg(
         # Chi dung nhac da cam xuc khi nguoi dung KHONG truyen ep 1 file --nhac-nen rieng
         if nhac_nen is None and lich["cacDoanNhac"]:
             cac_doan_nhac = lich["cacDoanNhac"]
+
+    cac_doan_ambient: list[dict[str, Any]] = []
+    tat_ambient_env = str(os.environ.get("VIDEO10P_TAT_AMBIENT", "")).strip().lower() in ("1", "true", "yes")
+    if not tat_ambient and not tat_ambient_env and isinstance(du_lieu_kich_ban, dict):
+        cac_doan_ambient = tinh_lich_trinh_ambient(du_lieu_kich_ban, fps=fps, thu_muc_ambient=thu_muc_ambient)
+        if cac_doan_ambient:
+            print(
+                "[Am thanh 3 lop] Ambient -28 LUFS: "
+                + ", ".join(f"{d['loaiAmbient']}(hoi {d['cacHoi']})" for d in cac_doan_ambient)
+            )
 
     with tempfile.TemporaryDirectory(prefix="ghep_video_") as tmp_str:
         tmp_dir = Path(tmp_str)
@@ -957,26 +1163,40 @@ def ghep_cac_hoi_ffmpeg(
             return file_xuat
 
         tong_giay = do_thoi_luong_ffprobe(file_ghep_tho)
-        cmd_hau_ky = dung_lenh_hau_ky_audio_ffmpeg(
-            file_vao=file_ghep_tho,
-            file_xuat=file_xuat,
-            tong_giay=tong_giay,
-            co_audio_chinh=co_audio_chinh,
-            nhac_nen=nhac_nen_dung,
-            am_luong_bgm_db=am_luong_bgm_db,
-            fade_in_giay=fade_in_giay,
-            fade_out_giay=fade_out_giay,
-            cac_doan_nhac=cac_doan_nhac,
-            cac_moc_ngat_punchline=cac_moc_ngat,
-            crossfade_giay=crossfade_giay,
-        )
-        try:
-            _chay_lenh(cmd_hau_ky)
-        except RuntimeError as err:
-            print(
-                f"[CANH BAO] Hau ky am thanh (auto-ducking/loudnorm) gap loi: {err}. "
-                "Chuyen sang fallback an toan giu nguyen video da ghep."
+        co_sidechain = ffmpeg_co_filter("sidechaincompress")
+        if not co_sidechain:
+            print("[CANH BAO] FFmpeg thieu filter sidechaincompress -> fallback ha nhac nen co dinh -6dB.")
+        phuong_an_ambient = [cac_doan_ambient, []] if cac_doan_ambient else [[]]
+        da_xong = False
+        for amb_thu in phuong_an_ambient:
+            cmd_hau_ky = dung_lenh_hau_ky_audio_ffmpeg(
+                file_vao=file_ghep_tho,
+                file_xuat=file_xuat,
+                tong_giay=tong_giay,
+                co_audio_chinh=co_audio_chinh,
+                nhac_nen=nhac_nen_dung,
+                am_luong_bgm_db=am_luong_bgm_db,
+                fade_in_giay=fade_in_giay,
+                fade_out_giay=fade_out_giay,
+                cac_doan_nhac=cac_doan_nhac,
+                cac_moc_ngat_punchline=cac_moc_ngat,
+                crossfade_giay=crossfade_giay,
+                cac_doan_ambient=amb_thu or None,
+                co_sidechain=co_sidechain,
             )
+            try:
+                _chay_lenh(cmd_hau_ky)
+                da_xong = True
+                break
+            except RuntimeError as err:
+                if amb_thu:
+                    print(f"[CANH BAO] Hau ky 3 lop (co ambient) gap loi: {err}. Thu lai 2 lop (bo ambient)...")
+                    continue
+                print(
+                    f"[CANH BAO] Hau ky am thanh (auto-ducking/loudnorm) gap loi: {err}. "
+                    "Chuyen sang fallback an toan giu nguyen video da ghep."
+                )
+        if not da_xong:
             shutil.copy2(file_ghep_tho, file_xuat)
 
     return file_xuat

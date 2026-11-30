@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -171,7 +172,43 @@ GOC_QUAY_CAMERA: tuple[str, ...] = (
 LOAI_KIEU_PHAT_NGON: tuple[str, ...] = (
     "dan_chuyen",
     "doi_thoai",
+    "noi_tam",
 )
+
+# ==============================================================================
+# 1b. HOP DONG SCREENPLAY ANIME v4.0 (tuong thich nguoc 100%: moi truong deu TUY CHON)
+# ==============================================================================
+
+# 8 the dao dien may quay Anime cho tung canh (Naruto / One Piece / Dr. Stone)
+GOC_MAY_ANIME: tuple[str, ...] = (
+    "establishing_pan",
+    "over_the_shoulder",
+    "shot_reverse_shot",
+    "eye_cut_in",
+    "dutch_angle",
+    "dramatic_zoom_speedlines",
+    "inner_monologue",
+    "chibi_reaction",
+)
+
+# 5 ho so giong cua Voice Cast Engine (dong bo voi scripts/pipeline/chuanbi_dai.py)
+HO_SO_GIONG_ANIME: tuple[str, ...] = (
+    "thien_tai_tre",
+    "giao_su_tram",
+    "doi_thu_gat",
+    "nu_dong_hanh",
+    "dan_chuyen_anime",
+)
+
+# Nhip tho phim: khoang lang 250-500ms truoc cu twist / cau hai
+KHOANG_LANG_TRUOC_MS_MIN = 250
+KHOANG_LANG_TRUOC_MS_MAX = 500
+KHOANG_LANG_TRUOC_MS_MAC_DINH = 350
+
+# Ty le phat ngon bat buoc cua Screenplay Anime (tinh theo so tu loiThoai)
+TI_LE_THOAI_ANIME_TOI_THIEU = 0.85
+TI_LE_DAN_CHUYEN_ANIME_TOI_DA = 0.15
+TI_LE_DAN_CHUYEN_ANIME_MUC_TIEU = 0.12
 
 LOAI_CAM_XUC_GIONG: tuple[str, ...] = (
     "hook",
@@ -769,6 +806,66 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
     },
 ]
 
+# Anime v4.0: nhip dao dien Screenplay 6 hoi (bo sung, KHONG thay the KHUNG_6_HOI de giu tuong thich nguoc)
+KHUNG_ANIME_6_HOI: dict[int, str] = {
+    1: (
+        "COLD OPEN ANIME (0-20s): vao THANG 1 cuoc tranh luan gay can, 1 tinh huong tro treu hoac 1 loi thach do truc dien "
+        "giua 2 nhan vat (vd: Mascot `mascot_pi` - cau hoc tro xuyen khong - cai nhau voi nhan vat chinh). "
+        "Toi da 1 cau dan chuyen cuc ngan mo tap; cac canh con lai la doi thoai tung hung + 1 dong noi tam."
+    ),
+    2: (
+        "DOI THOAI CO XUNG DOT & TUNG HUNG: gioi thieu nhan vat qua mau thuan truc tiep (hieu lam, ca khia hai huoc), "
+        "xen 1-2 nhan vat phu/doi thu/dong hanh CO THAT trong lich su hoac `mascot_pi`. The chuyen moc ngan neu doi dia diem."
+    ),
+    3: (
+        "KHOANH KHAC EUREKA KIEU DR. STONE: nhan vat bi dồn vao be tac, doc thoai noi tam (`noi_tam`) xoay chuyen y tuong, "
+        "roi kien thuc Toan BAT RA truc tiep trong cuoc dau tri (`gocMayAnime='eye_cut_in'` -> `dramatic_zoom_speedlines`). "
+        "CAM ngat phim ra giang bai kho cung: canh `giai_thich_toan` van la nhan vat giang giai cho doi phuong."
+    ),
+    4: (
+        "DAU TRI CAO TRAO: doi thu phan bien gay gat (`doi_thu_gat`), `dutch_angle` cho cang thang, 1 cu twist co "
+        "`khoangLangTruocMs` 400-500 truoc cau chot, 1 `chibi_reaction` xa hoi sau cau hai."
+    ),
+    5: (
+        "HOA GIAI & MO RONG: nhan vat doi dap ve y nghia hien dai cua phat hien, dong hanh nu/nam phu dat cau hoi ngay ngo "
+        "de nhan vat chinh giai thich bang an du doi thuong; xen 1 the chuyen moc thoi gian ngan."
+    ),
+    6: (
+        "KET ANIME: doi thoai chia tay/tong ket day cam xuc, 1 dong noi tam suy tu cuoi cung, dan ket cuc ngan "
+        "va canh cuoi `ket_thuc` (End-Screen) voi Mascot `mascot_pi` noi truc tiep voi khan gia."
+    ),
+}
+
+
+def tao_khoi_screenplay_anime(so_hoi: int) -> str:
+    """Khoi chi dan Screenplay Anime v4.0 chen vao prompt Tang 2 (ty le thoai, the may quay, giong, nhip lang)."""
+    nhip_hoi = KHUNG_ANIME_6_HOI.get(int(so_hoi), "")
+    return (
+        "=== SCREENPLAY ANIME v4.0 — DOI THOAI & DAU TRI LICH SU TOAN HOC (BAT BUOC) ===\n"
+        f"- NHIP HOI {so_hoi}: {nhip_hoi}\n"
+        f"- TY LE PHAT NGON (tinh theo so tu): {int(TI_LE_THOAI_ANIME_TOI_THIEU * 100)}-90% la `kieuPhatNgon='doi_thoai'` "
+        "(nhan vat noi truc tiep voi nhau, dung `luotThoai[]` 2-5 luot ngan sac ben) va `kieuPhatNgon='noi_tam'` "
+        "(doc thoai noi tam ngoi thu nhat: 'Khoan da... neu dao nguoc phep toan thi sao?'); CHI "
+        f"{int(TI_LE_DAN_CHUYEN_ANIME_MUC_TIEU * 100 - 2)}-{int(TI_LE_DAN_CHUYEN_ANIME_TOI_DA * 100)}% la "
+        "`kieuPhatNgon='dan_chuyen'` cuc ngan (<= 18 tu) cho cau mo tap, THE CHUYEN MOC THOI GIAN "
+        "('3 năm sau, tại Paris...') va dan ket.\n"
+        "- LOI THOAI NHAN VAT phai la ngoi thu nhat/thu hai tu nhien (xung 'tôi/ta - anh/cậu/ngài'), co xung dot, hieu lam, "
+        "ca khia hai huoc, KHONG viet giong van thuyet minh ngoi thu ba. KHONG danh dam bao luc: dau tri bang lap luan.\n"
+        "- `loiThoai` cua canh `doi_thoai` = noi lien cac `luotThoai[].noiDung` (KHONG chen tien to 'Tên: ').\n"
+        f"- THE DAO DIEN MAY QUAY ANIME cho MOI canh: `gocMayAnime` thuoc ({', '.join(GOC_MAY_ANIME)}): "
+        "`establishing_pan` mo boi canh/the chuyen moc, `over_the_shoulder` & `shot_reverse_shot` cho doi dap, "
+        "`eye_cut_in` cat can mat luc nhan ra su that, `dutch_angle` cho cang thang/doi thu, "
+        "`dramatic_zoom_speedlines` cho cu twist/Eureka, `inner_monologue` cho `noi_tam`, `chibi_reaction` cho phan ung hai.\n"
+        "- MOI canh doi thoai/noi tam ghi `nguoiNoi` (id nhan vat dang noi/nghi) va `nguoiNghe` (id nguoi doi dien neu co).\n"
+        f"- VAI GIONG `hoSoGiong` thuoc ({', '.join(HO_SO_GIONG_ANIME)}): `thien_tai_tre` (nam tre nhanh nhay), "
+        "`giao_su_tram` (nam trung nien/gia uy nghiem), `doi_thu_gat` (nam sac, gat gong), `nu_dong_hanh` (nhan vat nu), "
+        "`dan_chuyen_anime` (chi cho canh `dan_chuyen`). Co the ghi rieng trong tung `luotThoai[]`.\n"
+        f"- NHIP THO PHIM: dat `khoangLangTruocMs` {KHOANG_LANG_TRUOC_MS_MIN}-{KHOANG_LANG_TRUOC_MS_MAX} (o canh hoac o "
+        "luot thoai) ngay TRUOC cu twist / cau hai / cau chot de tao khoang lang kich tinh.\n"
+        "- `mascot_pi` dong vai 'cau hoc tro xuyen khong di cung', hoi ngay ngo va ca khia de nhan vat giai thich."
+    )
+
+
 # v3.7: moi hoi sinh 8-10 canh, 340-400 tu NGAY LAN DAU (6 hoi ~2.200 tu ~ 660-690s o 3.35 tu/giay);
 # chi goi bu le khi hoi < 200 tu, phan thieu tong the duoc gom bu 1 lan o vong kiem tra tong thoi luong (< 630s).
 HOI_TU_MUC_TIEU_MIN = 340
@@ -787,15 +884,18 @@ THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY = 600.0
 TU_MOI_GIAY_TOC_DO_KE_CHUYEN = TU_MOI_GIAY_THUC_TE_NAM_MINH
 
 SYSTEM_BIEN_KICH = (
-    "Bạn đảm nhiệm 2 vai chuyên môn song song cho phim hoạt hình 2D kể chuyện lịch sử Toán học "
-    "phong cách Kurzgesagt kết hợp Oversimplified bản tiếng Việt: "
-    "(1) BIÊN KỊCH KỂ CHUYỆN: kể chuyện cuốn hút, đối thoại nhân vật sống động có cá tính, "
-    "tương tác khán giả tự nhiên, hài hước dí dỏm vừa đủ duyên (không lố, không bạo lực), "
-    "chống lặp ý giữa các hồi, kiến thức Toán học chính xác 100%, "
+    "Bạn đảm nhiệm 2 vai chuyên môn song song cho PHIM HOẠT HÌNH ANIME ĐỐI THOẠI & ĐẤU TRÍ LỊCH SỬ TOÁN HỌC "
+    "(Anime v4.0: nhịp đạo diễn kiểu Naruto / One Piece kết hợp khoảnh khắc giải mã khoa học kiểu Dr. Stone) bản tiếng Việt: "
+    "(1) BIÊN KỊCH KỂ CHUYỆN dạng SCREENPLAY ANIME: 85-90% thời lượng là đối thoại trực tiếp giữa các nhân vật "
+    "(kieuPhatNgon='doi_thoai') và độc thoại nội tâm (kieuPhatNgon='noi_tam'), chỉ 10-15% lời dẫn cực ngắn "
+    "(kieuPhatNgon='dan_chuyen') cho câu mở tập, thẻ chuyển mốc thời gian và dẫn kết; nhân vật có cá tính, tranh luận, "
+    "hiểu lầm, cà khịa hài hước dí dỏm vừa đủ duyên (KHÔNG đánh đấm, KHÔNG bạo lực), kiến thức Toán bật ra từ chính cuộc "
+    "đấu trí (không ngắt phim để giảng bài), chống lặp ý giữa các hồi, kiến thức Toán học chính xác 100%, "
     "BẮT BUỘC 100% văn bản tiếng Việt hiển thị (tiêu đề, phụ đề hồi, lời thoại, lượt thoại, minh họa Toán, gợi ý) "
     "phải CÓ DẤU ĐẦY ĐỦ và đúng chính tả, TUYỆT ĐỐI CẤM viết tiếng Việt không dấu; "
-    "(2) ĐẠO DIỄN STORYBOARD: khớp boiCanh/doTuoi/tuThe/daoCu/vatTheXungQuanh 1-1 theo từng tình tiết "
-    "câu chuyện, dàn dựng đa dạng gocQuay máy quay điện ảnh và bieuCamTheoMoc theo diễn biến cảm xúc. "
+    "(2) ĐẠO DIỄN STORYBOARD ANIME: khớp boiCanh/doTuoi/tuThe/daoCu/vatTheXungQuanh 1-1 theo từng tình tiết, "
+    "gắn thẻ máy quay gocMayAnime, nguoiNoi/nguoiNghe, hoSoGiong và khoangLangTruocMs cho nhịp kịch tính, "
+    "dàn dựng đa dạng gocQuay điện ảnh và bieuCamTheoMoc theo diễn biến cảm xúc. "
     "Trả về DUY NHẤT JSON hợp lệ, không giải thích thừa."
 )
 
@@ -1188,6 +1288,19 @@ def _ep_mau_hex(gia_tri: Any, mac_dinh: str) -> str:
     return mac_dinh
 
 
+def chuan_hoa_khoang_lang_truoc_ms(gia_tri: Any) -> int:
+    """Ep khoangLangTruocMs ve [250, 500] ms; tra 0 khi khong khai bao / <= 0 / sai kieu (bo truong)."""
+    if gia_tri is None or isinstance(gia_tri, bool):
+        return 0
+    try:
+        so = float(gia_tri)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(so) or so <= 0:
+        return 0
+    return int(round(max(KHOANG_LANG_TRUOC_MS_MIN, min(KHOANG_LANG_TRUOC_MS_MAX, so))))
+
+
 def kiem_tra_latex(latex: str) -> tuple[str, list[str]]:
     """
     Kiem tra can bang ngoac {} va cu phap co ban trong congThucLatex.
@@ -1508,6 +1621,13 @@ def chuan_hoa_danh_sach_nhan_vat(raw_list: Any) -> list[dict[str, Any]]:
                 muc_nv_info["doTuoi"] = chuan_hoa_enum(item.get("doTuoi"), DO_TUOI_NHAN_VAT, "truong_thanh")
             if item.get("gioiTinh") is not None:
                 muc_nv_info["gioiTinh"] = chuan_hoa_enum(item.get("gioiTinh"), LOAI_GIOI_TINH, "nam")
+            # Anime v4.0: vai giong co dinh cua nhan vat trong Voice Cast Engine + vai tro kich tinh
+            if item.get("hoSoGiong") is not None:
+                hsg_nv = chuan_hoa_enum(item.get("hoSoGiong"), HO_SO_GIONG_ANIME, "")
+                if hsg_nv:
+                    muc_nv_info["hoSoGiong"] = hsg_nv
+            if str(item.get("vaiTroKichTinh") or "").strip():
+                muc_nv_info["vaiTroKichTinh"] = cat_gon_theo_tu(str(item["vaiTroKichTinh"]).strip(), 80)
             ket_qua.append(muc_nv_info)
 
     if not ket_qua:
@@ -1739,6 +1859,25 @@ def chuan_hoa_canh(
     nguoi_dang_noi_raw = str(raw.get("nguoiDangNoi") or "").strip()
     if nguoi_dang_noi_raw and nguoi_dang_noi_raw in tap_nv:
         canh["nguoiDangNoi"] = nguoi_dang_noi_raw
+    # Truong Screenplay Anime v4.0 (tuy chon): the may quay, nguoi noi/nghe, vai giong & nhip lang
+    if raw.get("gocMayAnime") is not None:
+        goc_anime = chuan_hoa_enum(raw.get("gocMayAnime"), GOC_MAY_ANIME, "")
+        if goc_anime:
+            canh["gocMayAnime"] = goc_anime
+    nguoi_noi_raw = str(raw.get("nguoiNoi") or "").strip()
+    if nguoi_noi_raw and nguoi_noi_raw in tap_nv:
+        canh["nguoiNoi"] = nguoi_noi_raw
+        canh.setdefault("nguoiDangNoi", nguoi_noi_raw)
+    nguoi_nghe_raw = str(raw.get("nguoiNghe") or "").strip()
+    if nguoi_nghe_raw and nguoi_nghe_raw in tap_nv and nguoi_nghe_raw != canh.get("nguoiNoi"):
+        canh["nguoiNghe"] = nguoi_nghe_raw
+    if raw.get("hoSoGiong") is not None:
+        hsg = chuan_hoa_enum(raw.get("hoSoGiong"), HO_SO_GIONG_ANIME, "")
+        if hsg:
+            canh["hoSoGiong"] = hsg
+    kl_ms = chuan_hoa_khoang_lang_truoc_ms(raw.get("khoangLangTruocMs"))
+    if kl_ms:
+        canh["khoangLangTruocMs"] = kl_ms
     if raw.get("tieuDeNho"):
         canh["tieuDeNho"] = cat_gon_theo_tu(str(raw["tieuDeNho"]).strip(), 110)
     if raw.get("phuDeHoi"):
@@ -1917,6 +2056,19 @@ def chuan_hoa_canh(
                 muc_lt["dongTac"] = chuan_hoa_enum(lt.get("dongTac"), LOAI_HANH_DONG, "quay_nhin_doi_thoai")
             if lt.get("kieuBongBong") is not None:
                 muc_lt["kieuBongBong"] = chuan_hoa_enum(lt.get("kieuBongBong"), KIEU_BONG_BONG_CHAT, "thuong")
+            # Anime v4.0: luot doc thoai noi tam / vai giong rieng / khoang lang truoc cau twist
+            if lt.get("kieuPhatNgon") is not None:
+                kpn_lt = chuan_hoa_enum(lt.get("kieuPhatNgon"), ("doi_thoai", "noi_tam"), "doi_thoai")
+                muc_lt["kieuPhatNgon"] = kpn_lt
+                if kpn_lt == "noi_tam":
+                    muc_lt["kieuBongBong"] = "suy_nghi"
+            if lt.get("hoSoGiong") is not None:
+                hsg_lt = chuan_hoa_enum(lt.get("hoSoGiong"), HO_SO_GIONG_ANIME, "")
+                if hsg_lt:
+                    muc_lt["hoSoGiong"] = hsg_lt
+            kl_lt = chuan_hoa_khoang_lang_truoc_ms(lt.get("khoangLangTruocMs"))
+            if kl_lt:
+                muc_lt["khoangLangTruocMs"] = kl_lt
             if isinstance(lt.get("bienDoAmThanh"), list):
                 rms_lt = [
                     round(min(1.0, max(0.0, float(v))), 2)
@@ -2070,6 +2222,25 @@ def chuan_hoa_canh(
         for nv_item in canh["nhanVat"]:
             if nv_item.get("id") != ID_MASCOT_KENH:
                 nv_item["dangNoi"] = False
+                nv_item.pop("bongBongThoai", None)
+    elif canh["kieuPhatNgon"] == "noi_tam":
+        # Doc thoai noi tam (Anime v4.0): nhan vat suy nghi trong dau -> KHOA mieng toan bo,
+        # chi nguoi dang nghi giu bong bong kieu 'suy_nghi'.
+        nguoi_nghi = canh.get("nguoiNoi") or canh.get("nguoiDangNoi")
+        if not nguoi_nghi:
+            nguoi_nghi = next(
+                (n["id"] for n in canh["nhanVat"] if n.get("id") != ID_MASCOT_KENH),
+                canh["nhanVat"][0]["id"] if canh["nhanVat"] else None,
+            )
+        if nguoi_nghi:
+            canh["nguoiDangNoi"] = nguoi_nghi
+            canh.setdefault("nguoiNoi", nguoi_nghi)
+        for nv_item in canh["nhanVat"]:
+            nv_item["dangNoi"] = False
+            if nv_item.get("id") == nguoi_nghi:
+                if nv_item.get("bongBongThoai"):
+                    nv_item["kieuBongBong"] = "suy_nghi"
+            else:
                 nv_item.pop("bongBongThoai", None)
     else:
         nguoi_noi_chinh = canh.get("nguoiDangNoi")
@@ -2637,6 +2808,7 @@ def tao_prompt_tang_1(
     """Tang 1: Dan y 6 Hoi (Story Blueprint) khoa danhSachNhanVat va mach boiCanh/thoiTiet."""
     mo_ta_6_hoi = "\n".join(
         f"  {h['soHoi']}. Hoi {h['soHoi']} ({h['vaiTro']}, ~{h['phutMucTieu']} phut, muc tieu {h['tuMucTieu']} tu): {h['yeuCauDacBiet']}"
+        f" | NHIP ANIME v4.0: {KHUNG_ANIME_6_HOI.get(h['soHoi'], '')}"
         for h in KHUNG_6_HOI
     )
     khoi_tu_lieu = dinh_dang_tu_lieu_nghien_cuu(tu_lieu_nghien_cuu)
@@ -2681,6 +2853,7 @@ YEU CAU KHOA TINH NHAT QUAN v3.6 (2 VAI: BIEN KICH KE CHUYEN + DAO DIEN STORYBOA
 6. CHONG LAP Y TUYET DOI GIUA CAC HOI & PHU DE HOI RIENG BIET: Moi hoi trong `cacHoi[]` BAT BUOC co `phuDeHoi` RIENG BIET (1 cau tieng Viet co dau 8-18 tu mo ta dung noi dung rieng cua hoi do, CAM dung chung 1 cau cho nhieu hoi). MOI SU KIEN LICH SU CHI DUOC KE 1 LAN DUY NHAT O DUNG HOI CHINH (ghi ro trong `suKienDocQuyen`), HOI SAU CHI DUOC NHAC NOI TIEP NGAN GON CHU TUYET DOI KHONG KE LAI CHI TIET CU! Phan bo giai thoai, cuoc doi thoai va kien thuc Toan doc lap cho tung hoi. Du kien san 2-3 cau do tuong tac khan gia (`tuong_tac_khan_gia`) rai deu o Hoi 2, Hoi 4 va Hoi 5.
 7. DE XUAT 3 PHUONG AN THUMBNAIL A/B (`goiYThumbnail` gom `bien_the` 1, 2, 3) de chay YouTube Test & Compare: moi phuong an co `tieuDeLon` toi da 2-4 tu gay to mo tuong phan cao, 1 `congThucLatex` cot loi, 1 `daoCuNoiBat` va `bieuCam` manh.
 8. BAT BUOC 100% TIENG VIET CO DAU DAY DU cho moi tieu de, phuDeHoi, openLoopCuoiHoi, mo ta, ten nhan vat, diem hai huoc; TUYET DOI CAM viet tieng Viet khong dau (ngoai tru truong `moTaTiengAnh` trong `danhSachBoiCanhAI[]`)!
+9. DAN DIEN VIEN LONG TIENG ANIME v4.0: Phim la SCREENPLAY ANIME doi thoai & dau tri (85-90% doi thoai/noi tam, 10-15% dan chuyen cuc ngan). Moi nhan vat trong `danhSachNhanVat` BAT BUOC co `vaiTroKichTinh` (vd: "thiên tài trẻ nóng nảy", "giáo sư bảo thủ", "đối thủ hoài nghi", "người đồng hành tinh ý") va `hoSoGiong` thuoc ({", ".join(HO_SO_GIONG_ANIME)}) khop gioi tinh/do tuoi/tinh cach; nen co it nhat 1 doi thu hoac nguoi phan bien CO THAT trong lich su de tao xung dot tri tue.
 
 Tra ve DUY NHAT JSON dung cau truc sau:
 {{
@@ -2749,7 +2922,11 @@ Tra ve DUY NHAT JSON dung cau truc sau:
       "trangPhuc": "ao_vest_co_dien",
       "kieuToc": "gon_gang",
       "coRau": "ria_mep",
-      "mauAo": "#1D4ED8"
+      "mauAo": "#1D4ED8",
+      "gioiTinh": "nam",
+      "doTuoi": "thieu_nien",
+      "vaiTroKichTinh": "Thiên tài trẻ nóng nảy",
+      "hoSoGiong": "thien_tai_tre"
     }}
   ],
   "danhSachBoiCanhAI": [
@@ -2881,7 +3058,10 @@ def tao_prompt_tang_2_hoi(
             f"{chi_tiet_hook}"
         )
     khoi_giu_chan = tao_khoi_cong_thuc_giu_chan(khung_hoi["soHoi"])
-    phan_phu = "\n\n".join(x for x in (khoi_hook, khoi_giu_chan, khoi_chong_lap, khoi_tu_lieu, khoi_bo_nho) if x)
+    khoi_anime = tao_khoi_screenplay_anime(khung_hoi["soHoi"])
+    phan_phu = "\n\n".join(
+        x for x in (khoi_anime, khoi_hook, khoi_giu_chan, khoi_chong_lap, khoi_tu_lieu, khoi_bo_nho) if x
+    )
     if phan_phu:
         phan_phu = "\n\n" + phan_phu + "\n"
 
@@ -2916,9 +3096,9 @@ Ban dang dam nhiem 2 VAI (BIEN KICH KE CHUYEN + DAO DIEN STORYBOARD) de viet CHI
    - GON JSON: chi khai bao cac truong can thiet cho tung canh (bo qua truong rong/null), de JSON ngan va KHONG bi cat cut.
    - CHONG LAP Y GIUA CAC HOI: Moi su kien lich su chi duoc ke 1 lan o dung hoi chinh; hoi sau CHI duoc nhac noi tiep ngan gon chu TUYET DOI KHONG ke lai chi tiet cu!
 2. PHAN TACH PHAT NGON (`kieuPhatNgon`), NHAN NHA CAM XUC (`camXucGiong`) & DOI THOAI SAC BEN (BAT BUOC):
-   - Moi canh BAT BUOC khai bao `kieuPhatNgon`: `"dan_chuyen"` (loi ke ngoi thu 3, mac dinh; KHONG dat `dangNoi: true` cho nhan vat lich su, chi Mascot `{ID_MASCOT_KENH}` duoc noi) hoac `"doi_thoai"` (nhan vat doi thoai truc tiep, chi duy nhat `nguoiDangNoi` / `luotThoai` duoc nhep mieng).
+   - Moi canh BAT BUOC khai bao `kieuPhatNgon`: `"doi_thoai"` (nhan vat doi thoai truc tiep, chi duy nhat `nguoiDangNoi` / `luotThoai` duoc nhep mieng — CHIEM DA SO), `"noi_tam"` (doc thoai noi tam ngoi thu nhat, nhan vat KHONG nhep mieng, bong bong `suy_nghi`) hoac `"dan_chuyen"` (loi dan cuc ngan <= 18 tu, CHI 10-15% tong so tu; KHONG dat `dangNoi: true` cho nhan vat lich su, chi Mascot `{ID_MASCOT_KENH}` duoc noi).
    - Gan `camXucGiong` (`hook | hai_huoc | kich_tinh | bi_an | tram_lang | giai_thich | binh_thuong`) theo dung sac thai tung canh de dieu bien nhip doc TTS.
-   - Moi hoi PHAI co it nhat 3 canh `loaiCanh="doi_thoai"` (`boCuc="doi_thoai"`, `kieuPhatNgon="doi_thoai"`) voi mang `luotThoai[]` **3-5 luot ngan sac ben (8-22 tu/luot)**, `mayQuay: {{"gocQuay": "shot_reverse_shot", "doPhong": 1.42, "tuDongFocusNguoiNoi": true}}`, `kieuBongBong` da dang (`thuong`, `quat_thao`, `suy_nghi`, `ca_khia`).
+   - Moi hoi PHAI co it nhat 5 canh `loaiCanh="doi_thoai"` (`boCuc="doi_thoai"`, `kieuPhatNgon="doi_thoai"`) voi mang `luotThoai[]` **3-5 luot ngan sac ben (8-22 tu/luot)**, `mayQuay: {{"gocQuay": "shot_reverse_shot", "doPhong": 1.42, "tuDongFocusNguoiNoi": true}}`, `kieuBongBong` da dang (`thuong`, `quat_thao`, `suy_nghi`, `ca_khia`).
    - Long ghep AN DU HIEN DAI HAI HUOC (so sanh khai niem Toan/lich su voi Wi-Fi rot mang, thuat toan Google Maps, drama mang xa hoi, deadline nop bai...) de giai thich vua di dom vua de hieu.
    - Cuoi hoi (Hoi 1..5) BAT BUOC dat 1 CAU MOC NOI OPEN LOOP (`openLoopCuoiHoi` va o cau ket canh cuoi hoi) bo ngo tinh tiet bat ngo keo khan gia xem tiep hoi sau.
 3. NHAC NEN DA CAM XUC (`tamTrangNhac`) & NGAT NHAC PUNCHLINE (`ngatNhacPunchline`):
@@ -2962,6 +3142,10 @@ Ban dang dam nhiem 2 VAI (BIEN KICH KE CHUYEN + DAO DIEN STORYBOARD) de viet CHI
    - camera.kieu: {", ".join(KIEU_CAMERA)}
    - mayQuay.gocQuay: {", ".join(GOC_QUAY_CAMERA)}
    - kieuBongBong: {", ".join(KIEU_BONG_BONG_CHAT)}
+   - kieuPhatNgon: {", ".join(LOAI_KIEU_PHAT_NGON)}
+   - gocMayAnime: {", ".join(GOC_MAY_ANIME)}
+   - hoSoGiong: {", ".join(HO_SO_GIONG_ANIME)}
+   - khoangLangTruocMs: so nguyen {KHOANG_LANG_TRUOC_MS_MIN}-{KHOANG_LANG_TRUOC_MS_MAX}
    - doTuoi: {", ".join(DO_TUOI_NHAN_VAT)}
    - tuThe: {", ".join(TU_THE_NHAN_VAT)}
    - hanhDong: {", ".join(LOAI_HANH_DONG)}
@@ -2984,15 +3168,41 @@ Tra ve DUY NHAT JSON dung cau truc:
   "suKienDaKe": ["Tóm tắt ngắn giai thoại/mốc chính 1 đã kể trong hồi này", "Mốc chính 2..."],
   "canh": [
     {{
+      "boCuc": "doi_thoai",
+      "loaiCanh": "doi_thoai",
+      "vaiNoi": "nhan_vat",
+      "kieuPhatNgon": "doi_thoai",
+      "gocMayAnime": "shot_reverse_shot",
+      "nguoiNoi": "{blueprint['danhSachNhanVat'][0]['id']}",
+      "nguoiNghe": "{ID_MASCOT_KENH}",
+      "camXucGiong": "hai_huoc",
+      "boiCanh": "{thong_tin_hoi['boiCanhChinh']}",
+      "loiThoai": "Cậu nói phương trình này vô nghiệm ư? Vô nghiệm là khi cậu bỏ cuộc thôi! Thế thì chứng minh đi, đừng chỉ nói!",
+      "luotThoai": [
+        {{"nhanVatId": "{blueprint['danhSachNhanVat'][0]['id']}", "noiDung": "Cậu nói phương trình này vô nghiệm ư? Vô nghiệm là khi cậu bỏ cuộc thôi!", "hoSoGiong": "thien_tai_tre", "kieuBongBong": "quat_thao"}},
+        {{"nhanVatId": "{ID_MASCOT_KENH}", "noiDung": "Thế thì chứng minh đi, đừng chỉ nói!", "kieuBongBong": "ca_khia", "khoangLangTruocMs": 350}}
+      ],
+      "mayQuay": {{"gocQuay": "shot_reverse_shot", "doPhong": 1.42, "tuDongFocusNguoiNoi": true}},
+      "nhanVat": [
+        {{"id": "{blueprint['danhSachNhanVat'][0]['id']}", "x": 700, "y": 810, "huong": "phai", "hanhDong": "chi_tro_giai_thich", "bieuCam": "tu_man"}},
+        {{"id": "{ID_MASCOT_KENH}", "x": 1220, "y": 810, "huong": "trai", "hanhDong": "khoanh_tay_tu_man", "bieuCam": "tinh_quai"}}
+      ]
+    }},
+    {{
       "boCuc": "ke_chuyen",
       "loaiCanh": "ke_chuyen",
-      "vaiNoi": "nguoi_dan",
+      "vaiNoi": "nhan_vat",
+      "kieuPhatNgon": "noi_tam",
+      "gocMayAnime": "inner_monologue",
+      "nguoiNoi": "{blueprint['danhSachNhanVat'][0]['id']}",
+      "hoSoGiong": "thien_tai_tre",
+      "khoangLangTruocMs": 400,
       "boiCanh": "{thong_tin_hoi['boiCanhChinh']}",
       "thoiTiet": "{thong_tin_hoi['thoiTietChinh']}",
       "chuyenCanh": "mo_dan",
       "namMoc": "1914",
       "tieuDeNho": "Tiêu đề ngắn gọn có dấu",
-      "loiThoai": "Lời thoại tiếng Việt có dấu tự nhiên dài 16-26 từ...",
+      "loiThoai": "Khoan đã... nếu đảo ngược phép toán thì sao? Không, không thể đơn giản như vậy được. Nhưng nếu đúng thì cả thế giới phải nghe tôi!",
       "camera": {{"kieu": "pan_nhe"}},
       "mayQuay": {{"gocQuay": "trung_canh", "tuDongFocusNguoiNoi": true}},
       "vatTheXungQuanh": [{{"loai": "chim_san_truong", "soLuong": 3}}],
@@ -3008,7 +3218,7 @@ Tra ve DUY NHAT JSON dung cau truc:
           "vatCamTay": "cuon_giay",
           "bieuCam": "vui_tuoi",
           "bieuCamTheoMoc": [{{"tienDo": 0.0, "bieuCam": "tram_tu"}}, {{"tienDo": 0.6, "bieuCam": "vui_tuoi"}}],
-          "dangNoi": true
+          "dangNoi": false
         }}
       ],
       "hieuUngHoatHinh": [],
@@ -5264,6 +5474,441 @@ def ap_dung_cong_thuc_giu_chan(
     return kich_ban, nhat_ky
 
 
+# ==============================================================================
+# 9b. SCREENPLAY ANIME v4.0: TY LE THOAI, THE MAY QUAY, VAI GIONG & NHIP LANG (TAT DINH)
+# ==============================================================================
+
+_TU_KHOA_VAI_DOI_THU: tuple[str, ...] = (
+    "đối thủ",
+    "doi thu",
+    "phản biện",
+    "phan bien",
+    "gắt",
+    "hoài nghi",
+    "nghi ngờ",
+    "kình địch",
+    "rival",
+)
+_TU_KHOA_VAI_GIAO_SU: tuple[str, ...] = ("giáo sư", "giao su", "thầy", "viện sĩ", "học giả", "trưởng lão", "người thầy")
+_TU_KHOA_VAI_TRE: tuple[str, ...] = ("thiên tài trẻ", "thien tai tre", "cậu bé", "chàng trai", "sinh viên", "học trò", "thiếu niên")
+
+_PAT_THE_CHUYEN_MOC_THOI_GIAN = re.compile(
+    r"(\b\d+\s+(năm|tháng|ngày|tuần|thập kỷ)\s+sau\b|\bvài\s+(năm|tháng|ngày|tuần)\s+sau\b|\bnăm\s+\d{3,4}\b"
+    r"|\bcùng\s+lúc\s+đó\b|\bthế\s+kỷ\s+[0-9IVXLC]+\b|\bmùa\s+(xuân|hạ|hè|thu|đông)\s+năm\b)",
+    flags=re.IGNORECASE | re.UNICODE,
+)
+
+BO_CUC_UU_TIEN_GIU_DAN_CHUYEN: frozenset[str] = frozenset(
+    {"ket_thuc", "dong_thoi_gian", "ban_do_hanh_trinh", "bao_chi_co"}
+)
+
+
+def suy_luan_ho_so_giong_nhan_vat(nv: dict[str, Any] | None, chi_so: int = 0) -> str:
+    """Gan 1 trong 5 vai giong Voice Cast Engine cho nhan vat (uu tien hoSoGiong da khai bao)."""
+    nv = nv if isinstance(nv, dict) else {}
+    hsg = str(nv.get("hoSoGiong") or "").strip()
+    if hsg in HO_SO_GIONG_ANIME and hsg != "dan_chuyen_anime":
+        return hsg
+    if str(nv.get("id") or "") == ID_MASCOT_KENH:
+        return "thien_tai_tre"
+    if str(nv.get("gioiTinh") or "").strip().lower() in ("nu", "nữ"):
+        return "nu_dong_hanh"
+    van_ban_vai = f"{nv.get('vaiTroKichTinh') or ''} {nv.get('ten') or ''}".lower()
+    if any(kw in van_ban_vai for kw in _TU_KHOA_VAI_DOI_THU):
+        return "doi_thu_gat"
+    if any(kw in van_ban_vai for kw in _TU_KHOA_VAI_TRE):
+        return "thien_tai_tre"
+    if any(kw in van_ban_vai for kw in _TU_KHOA_VAI_GIAO_SU):
+        return "giao_su_tram"
+    do_tuoi = str(nv.get("doTuoi") or "").strip().lower()
+    if do_tuoi in ("thieu_nien", "so_sinh"):
+        return "thien_tai_tre"
+    if (
+        do_tuoi == "gia"
+        or str(nv.get("coRau") or "") in ("rau_bac_dai", "rau_quai_non")
+        or str(nv.get("kieuToc") or "") == "toc_bac_dai"
+    ):
+        return "giao_su_tram"
+    return "thien_tai_tre" if chi_so == 0 else "doi_thu_gat"
+
+
+def _so_tu_phat_ngon_canh(canh: dict[str, Any]) -> int:
+    """So tu thuc doc cua canh (uu tien tong luotThoai[].noiDung neu co)."""
+    luot = canh.get("luotThoai") if isinstance(canh.get("luotThoai"), list) else []
+    tu_luot = sum(dem_tu(str(lt.get("noiDung") or "")) for lt in luot if isinstance(lt, dict))
+    return tu_luot if tu_luot > 0 else dem_tu(str(canh.get("loiThoai") or ""))
+
+
+def _kieu_phat_ngon_hieu_luc(canh: dict[str, Any]) -> str:
+    kpn = str(canh.get("kieuPhatNgon") or "").strip()
+    if kpn in LOAI_KIEU_PHAT_NGON:
+        return kpn
+    if canh.get("luotThoai") or canh.get("boCuc") == "doi_thoai" or canh.get("loaiCanh") == "doi_thoai":
+        return "doi_thoai"
+    return "dan_chuyen"
+
+
+def tinh_ti_le_phat_ngon(kich_ban: dict[str, Any]) -> dict[str, Any]:
+    """Thong ke ty le so tu doi_thoai / noi_tam / dan_chuyen tren toan kich ban (Screenplay Anime v4.0)."""
+    tu_theo_kieu = {"doi_thoai": 0, "noi_tam": 0, "dan_chuyen": 0}
+    so_canh_theo_kieu = {"doi_thoai": 0, "noi_tam": 0, "dan_chuyen": 0}
+    for ch in kich_ban.get("chuong") or []:
+        for canh in (ch.get("canh") if isinstance(ch, dict) else None) or []:
+            if not isinstance(canh, dict):
+                continue
+            kpn = _kieu_phat_ngon_hieu_luc(canh)
+            so_tu = _so_tu_phat_ngon_canh(canh)
+            # Luot noi tam ben trong canh doi thoai duoc tinh vao noi_tam
+            for lt in canh.get("luotThoai") or []:
+                if isinstance(lt, dict) and lt.get("kieuPhatNgon") == "noi_tam" and kpn == "doi_thoai":
+                    tu_nt = dem_tu(str(lt.get("noiDung") or ""))
+                    tu_theo_kieu["noi_tam"] += tu_nt
+                    so_tu -= tu_nt
+            tu_theo_kieu[kpn] += max(0, so_tu)
+            so_canh_theo_kieu[kpn] += 1
+    tong = sum(tu_theo_kieu.values())
+    ti_le_thoai = (tu_theo_kieu["doi_thoai"] + tu_theo_kieu["noi_tam"]) / tong if tong else 0.0
+    ti_le_dan = tu_theo_kieu["dan_chuyen"] / tong if tong else 0.0
+    return {
+        "tongTu": tong,
+        "tuDoiThoai": tu_theo_kieu["doi_thoai"],
+        "tuNoiTam": tu_theo_kieu["noi_tam"],
+        "tuDanChuyen": tu_theo_kieu["dan_chuyen"],
+        "soCanhTheoKieu": so_canh_theo_kieu,
+        "tiLeThoai": round(ti_le_thoai, 4),
+        "tiLeDanChuyen": round(ti_le_dan, 4),
+    }
+
+
+def _uu_tien_giu_dan_chuyen(canh: dict[str, Any], la_canh_dau_tap: bool) -> int:
+    """Diem uu tien GIU lai loi dan (cao = giu): the chuyen moc thoi gian > bo cuc dac thu > cau mo tap ngan."""
+    so_tu = _so_tu_phat_ngon_canh(canh)
+    van_ban = f"{canh.get('tieuDeNho') or ''} {canh.get('loiThoai') or ''}"
+    if so_tu <= 26 and (_PAT_THE_CHUYEN_MOC_THOI_GIAN.search(van_ban) or canh.get("namMoc")):
+        return 3
+    if str(canh.get("boCuc") or "") in BO_CUC_UU_TIEN_GIU_DAN_CHUYEN:
+        return 2
+    if la_canh_dau_tap and so_tu <= 18:
+        return 1
+    return 0
+
+
+def _chuyen_canh_sang_doi_thoai(canh: dict[str, Any], id_nhan_vat_chinh: str) -> None:
+    """Chuyen 1 canh dan chuyen thanh doi thoai (Mascot - cau hoc tro xuyen khong - hoac nhan vat tren khung hinh noi)."""
+    nv_ids = [str(n.get("id")) for n in canh.get("nhanVat") or [] if isinstance(n, dict) and n.get("id")]
+    # Loi ke ngoi thu 3 duoc giao cho Mascot (cau hoc tro xuyen khong) noi voi nhan vat lich su -> mach lac hon
+    # so voi viec ep chinh nhan vat tu ke ve minh o ngoi thu 3.
+    nguoi_noi = ID_MASCOT_KENH
+    nguoi_nghe = next((i for i in nv_ids if i != nguoi_noi), None)
+    if nguoi_nghe is None and id_nhan_vat_chinh and id_nhan_vat_chinh != nguoi_noi:
+        nguoi_nghe = id_nhan_vat_chinh
+    canh["kieuPhatNgon"] = "doi_thoai"
+    canh["vaiNoi"] = "nhan_vat"
+    canh["nguoiDangNoi"] = nguoi_noi
+    canh["nguoiNoi"] = nguoi_noi
+    if nguoi_nghe:
+        canh["nguoiNghe"] = nguoi_nghe
+    canh.pop("hoSoGiong", None)
+    for nv_item in canh.get("nhanVat") or []:
+        if isinstance(nv_item, dict):
+            nv_item["dangNoi"] = nv_item.get("id") == nguoi_noi
+
+
+def suy_luan_goc_may_anime(canh: dict[str, Any], la_canh_dau_hoi: bool = False) -> str:
+    """Suy luan the may quay Anime tat dinh tu kieuPhatNgon / boCuc / cam xuc / nhip punchline."""
+    kpn = _kieu_phat_ngon_hieu_luc(canh)
+    bo_cuc = str(canh.get("boCuc") or "")
+    cam_xuc = str(canh.get("camXucGiong") or "")
+    goc_cu = str((canh.get("mayQuay") or {}).get("gocQuay") or "") if isinstance(canh.get("mayQuay"), dict) else ""
+    so_luot = len([lt for lt in canh.get("luotThoai") or [] if isinstance(lt, dict)])
+    if kpn == "noi_tam":
+        return "inner_monologue"
+    if bo_cuc in ("phan_ung_cam", "hai_huoc"):
+        return "chibi_reaction"
+    if canh.get("ngatNhacPunchline"):
+        return "dramatic_zoom_speedlines"
+    if bo_cuc == "giai_thich_toan":
+        return "eye_cut_in"
+    if cam_xuc == "kich_tinh" or bo_cuc == "bao_chi_co":
+        return "dutch_angle"
+    if kpn == "dan_chuyen" or bo_cuc in ("dong_thoi_gian", "ban_do_hanh_trinh"):
+        return "establishing_pan"
+    if so_luot >= 2 or goc_cu == "shot_reverse_shot":
+        return "shot_reverse_shot"
+    if la_canh_dau_hoi:
+        return "establishing_pan"
+    return "over_the_shoulder"
+
+
+def ap_dung_screenplay_anime(
+    kich_ban: dict[str, Any],
+    ti_le_dan_chuyen_toi_da: float = TI_LE_DAN_CHUYEN_ANIME_TOI_DA,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """
+    Hau kiem TAT DINH Screenplay Anime v4.0 (chay sau moi vong AI):
+    1. Gan `hoSoGiong` co dinh cho tung nhan vat trong danhSachNhanVat (Voice Cast Engine 5 vai).
+    2. Cold Open: 2 canh dau Hoi 1 phai co it nhat 1 canh doi thoai/noi tam (vao thang tranh luan).
+    3. Ep ty le loi dan chuyen <= 15% so tu (chuyen canh dan chuyen it gia tri sang doi thoai cua Mascot/nhan vat).
+    4. Bo sung `gocMayAnime`, `nguoiNoi`/`nguoiNghe`, `hoSoGiong` (canh + luot) & `khoangLangTruocMs` 250-500ms.
+    """
+    nhat_ky: list[dict[str, Any]] = []
+    ds_nv = [nv for nv in kich_ban.get("danhSachNhanVat") or [] if isinstance(nv, dict)]
+    ho_so_theo_nv: dict[str, str] = {ID_MASCOT_KENH: "thien_tai_tre"}
+    for idx_nv, nv in enumerate(ds_nv):
+        hsg = suy_luan_ho_so_giong_nhan_vat(nv, idx_nv)
+        if nv.get("hoSoGiong") != hsg:
+            nv["hoSoGiong"] = hsg
+        ho_so_theo_nv[str(nv.get("id"))] = hsg
+    id_chinh = next((str(nv["id"]) for nv in ds_nv if nv.get("id") and nv.get("id") != ID_MASCOT_KENH), ID_MASCOT_KENH)
+
+    ds_chuong = [ch for ch in kich_ban.get("chuong") or [] if isinstance(ch, dict)]
+    tat_ca: list[tuple[int, int, dict[str, Any]]] = [
+        (i_ch, i_c, c)
+        for i_ch, ch in enumerate(ds_chuong)
+        for i_c, c in enumerate(ch.get("canh") or [])
+        if isinstance(c, dict)
+    ]
+    if not tat_ca:
+        return kich_ban, nhat_ky
+
+    # 2. Cold Open vao thang tranh luan
+    canh_cold_open = [c for i_ch, i_c, c in tat_ca if i_ch == 0 and i_c < 2]
+    if canh_cold_open and not any(_kieu_phat_ngon_hieu_luc(c) in ("doi_thoai", "noi_tam") for c in canh_cold_open):
+        muc_tieu = canh_cold_open[0]
+        if _so_tu_phat_ngon_canh(muc_tieu) <= 18 and len(canh_cold_open) > 1:
+            muc_tieu = canh_cold_open[1]
+        _chuyen_canh_sang_doi_thoai(muc_tieu, id_chinh)
+        nhat_ky.append({"loai": "cold_open_doi_thoai", "canhId": muc_tieu.get("id")})
+
+    # 3. Ep ty le dan chuyen <= 15%
+    tk = tinh_ti_le_phat_ngon(kich_ban)
+    if tk["tiLeDanChuyen"] > ti_le_dan_chuyen_toi_da and tk["tongTu"] > 0:
+        ung_vien = [
+            (
+                _uu_tien_giu_dan_chuyen(c, i_ch == 0 and i_c == 0),
+                -_so_tu_phat_ngon_canh(c),
+                i_ch,
+                i_c,
+                c,
+            )
+            for i_ch, i_c, c in tat_ca
+            if _kieu_phat_ngon_hieu_luc(c) == "dan_chuyen"
+        ]
+        ung_vien.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
+        tu_dan = tk["tuDanChuyen"]
+        for _uu_tien, am_so_tu, _i_ch, _i_c, c in ung_vien:
+            if tu_dan / tk["tongTu"] <= ti_le_dan_chuyen_toi_da:
+                break
+            _chuyen_canh_sang_doi_thoai(c, id_chinh)
+            tu_dan += am_so_tu
+            nhat_ky.append({"loai": "dan_chuyen_sang_doi_thoai", "canhId": c.get("id"), "soTu": -am_so_tu})
+
+    # 4. Bo sung the dao dien / vai giong / nhip lang cho tung canh
+    for i_ch, i_c, canh in tat_ca:
+        kpn = _kieu_phat_ngon_hieu_luc(canh)
+        canh["kieuPhatNgon"] = kpn
+        nv_ids = [str(n.get("id")) for n in canh.get("nhanVat") or [] if isinstance(n, dict) and n.get("id")]
+        luot = [lt for lt in canh.get("luotThoai") or [] if isinstance(lt, dict)]
+
+        if kpn in ("doi_thoai", "noi_tam"):
+            nguoi_noi = str(
+                canh.get("nguoiNoi")
+                or canh.get("nguoiDangNoi")
+                or (luot[0].get("nhanVatId") if luot else "")
+                or (nv_ids[0] if nv_ids else ID_MASCOT_KENH)
+            )
+            canh["nguoiNoi"] = nguoi_noi
+            canh.setdefault("nguoiDangNoi", nguoi_noi)
+            if not canh.get("nguoiNghe"):
+                ung_vien_nghe = [str(lt.get("nhanVatId")) for lt in luot] + nv_ids
+                nguoi_nghe = next((x for x in ung_vien_nghe if x and x != nguoi_noi), "")
+                if nguoi_nghe:
+                    canh["nguoiNghe"] = nguoi_nghe
+            if canh.get("hoSoGiong") not in HO_SO_GIONG_ANIME or canh.get("hoSoGiong") == "dan_chuyen_anime":
+                canh["hoSoGiong"] = ho_so_theo_nv.get(nguoi_noi, suy_luan_ho_so_giong_nhan_vat({"id": nguoi_noi}, 1))
+        else:
+            canh["hoSoGiong"] = "dan_chuyen_anime"
+
+        for lt in luot:
+            if lt.get("hoSoGiong") not in HO_SO_GIONG_ANIME or lt.get("hoSoGiong") == "dan_chuyen_anime":
+                nv_lt = str(lt.get("nhanVatId") or "")
+                lt["hoSoGiong"] = ho_so_theo_nv.get(nv_lt, suy_luan_ho_so_giong_nhan_vat({"id": nv_lt}, 1))
+            if not lt.get("khoangLangTruocMs") and str(lt.get("kieuBongBong") or "") in ("ca_khia", "quat_thao"):
+                lt["khoangLangTruocMs"] = 300
+
+        if canh.get("gocMayAnime") not in GOC_MAY_ANIME:
+            canh["gocMayAnime"] = suy_luan_goc_may_anime(canh, la_canh_dau_hoi=(i_c == 0))
+        elif kpn == "noi_tam":
+            canh["gocMayAnime"] = "inner_monologue"
+
+        if not canh.get("khoangLangTruocMs"):
+            cam_xuc = str(canh.get("camXucGiong") or "")
+            if (
+                canh.get("ngatNhacPunchline")
+                or str(canh.get("boCuc") or "") == "phan_ung_cam"
+                or canh["gocMayAnime"] in ("dramatic_zoom_speedlines", "chibi_reaction")
+            ):
+                canh["khoangLangTruocMs"] = 450 if canh["gocMayAnime"] == "dramatic_zoom_speedlines" else KHOANG_LANG_TRUOC_MS_MAC_DINH
+            elif cam_xuc == "kich_tinh":
+                canh["khoangLangTruocMs"] = 400
+        else:
+            canh["khoangLangTruocMs"] = chuan_hoa_khoang_lang_truoc_ms(canh["khoangLangTruocMs"]) or KHOANG_LANG_TRUOC_MS_MAC_DINH
+
+    return kich_ban, nhat_ky
+
+
+def kiem_dinh_screenplay_anime(kich_ban: dict[str, Any]) -> dict[str, Any]:
+    """Bao cao dat/khong dat chuan Screenplay Anime v4.0 (de log, doc duyet & unit test)."""
+    tk = tinh_ti_le_phat_ngon(kich_ban)
+    ds_canh = [
+        (i_ch, i_c, c)
+        for i_ch, ch in enumerate(kich_ban.get("chuong") or [])
+        if isinstance(ch, dict)
+        for i_c, c in enumerate(ch.get("canh") or [])
+        if isinstance(c, dict)
+    ]
+    tong_canh = len(ds_canh)
+    so_co_goc = sum(1 for _, _, c in ds_canh if c.get("gocMayAnime") in GOC_MAY_ANIME)
+    cold_open = [c for i_ch, i_c, c in ds_canh if i_ch == 0 and i_c < 2]
+    co_noi_tam = any(
+        _kieu_phat_ngon_hieu_luc(c) == "noi_tam"
+        or any(isinstance(lt, dict) and lt.get("kieuPhatNgon") == "noi_tam" for lt in c.get("luotThoai") or [])
+        for _, _, c in ds_canh
+    )
+    co_eureka = any(
+        c.get("gocMayAnime") in ("eye_cut_in", "dramatic_zoom_speedlines", "inner_monologue")
+        for i_ch, _, c in ds_canh
+        if i_ch == 2
+    )
+    loi: list[str] = []
+    if tk["tiLeThoai"] < TI_LE_THOAI_ANIME_TOI_THIEU:
+        loi.append(f"Ty le doi thoai/noi tam {tk['tiLeThoai']:.0%} < {TI_LE_THOAI_ANIME_TOI_THIEU:.0%}")
+    if tong_canh and so_co_goc < tong_canh:
+        loi.append(f"Con {tong_canh - so_co_goc}/{tong_canh} canh thieu gocMayAnime")
+    if cold_open and not any(_kieu_phat_ngon_hieu_luc(c) in ("doi_thoai", "noi_tam") for c in cold_open):
+        loi.append("Cold Open khong vao thang doi thoai")
+    return {
+        **tk,
+        "tongCanh": tong_canh,
+        "soCanhCoGocMayAnime": so_co_goc,
+        "coldOpenDoiThoai": bool(cold_open) and any(
+            _kieu_phat_ngon_hieu_luc(c) in ("doi_thoai", "noi_tam") for c in cold_open
+        ),
+        "coNoiTam": co_noi_tam,
+        "coEurekaHoi3": co_eureka,
+        "dat": not loi,
+        "loi": loi,
+    }
+
+
+# ==============================================================================
+# 9c. CHECKPOINT THEO TUNG HOI (chong dut tap khi job CI bi huy / het quota giua chung)
+# ==============================================================================
+
+PHIEN_BAN_CHECKPOINT = "anime_v4"
+
+
+def duong_dan_checkpoint_hoi(base_dir: Path, so_hoi: int) -> Path:
+    return Path(base_dir) / f"checkpoint_hoi_{int(so_hoi)}.json"
+
+
+def tinh_dau_van_tay_dan_y(blueprint: dict[str, Any]) -> str:
+    """Dau van tay dan y (tieu de + id nhan vat + ten hoi) de khong nap nham checkpoint cua dan y khac."""
+    nv_ids = [str(nv.get("id")) for nv in blueprint.get("danhSachNhanVat") or [] if isinstance(nv, dict)]
+    ten_hoi = [str(h.get("tenChuong") or "") for h in blueprint.get("cacHoi") or [] if isinstance(h, dict)]
+    payload = json.dumps(
+        {"tieuDe": blueprint.get("tieuDe"), "nv": nv_ids, "hoi": ten_hoi},
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def luu_checkpoint_hoi(
+    base_dir: Path,
+    so_hoi: int,
+    du_lieu_hoi: dict[str, Any],
+    blueprint: dict[str, Any],
+    slug: str = "",
+) -> Path:
+    """Ghi du_lieu/<slug>/checkpoint_hoi_<N>.json (Hoi 1 kem ca dan y de khoi phuc khi mat cache_chuong/)."""
+    duong_dan = duong_dan_checkpoint_hoi(base_dir, so_hoi)
+    duong_dan.parent.mkdir(parents=True, exist_ok=True)
+    noi_dung: dict[str, Any] = {
+        "phienBan": PHIEN_BAN_CHECKPOINT,
+        "slug": slug,
+        "soHoi": int(so_hoi),
+        "dauVanTayDanY": tinh_dau_van_tay_dan_y(blueprint),
+        "hoi": du_lieu_hoi,
+    }
+    if int(so_hoi) == 1:
+        noi_dung["danY"] = blueprint
+    file_tam = duong_dan.with_suffix(".json.tmp")
+    file_tam.write_text(json.dumps(noi_dung, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    file_tam.replace(duong_dan)
+    return duong_dan
+
+
+def tai_checkpoint_hoi(base_dir: Path, so_hoi: int, blueprint: dict[str, Any]) -> dict[str, Any] | None:
+    """Nap checkpoint hoi neu hop le (dung phien ban, dung dan y, co danh sach canh); nguoc lai tra None."""
+    duong_dan = duong_dan_checkpoint_hoi(base_dir, so_hoi)
+    if not duong_dan.exists():
+        return None
+    try:
+        noi_dung = json.loads(duong_dan.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(noi_dung, dict) or noi_dung.get("phienBan") != PHIEN_BAN_CHECKPOINT:
+        return None
+    if noi_dung.get("dauVanTayDanY") != tinh_dau_van_tay_dan_y(blueprint):
+        return None
+    hoi = noi_dung.get("hoi")
+    if not isinstance(hoi, dict) or not isinstance(hoi.get("canh"), list) or not hoi["canh"]:
+        return None
+    return hoi
+
+
+def tai_dan_y_tu_checkpoint(base_dir: Path) -> dict[str, Any] | None:
+    """Khoi phuc dan y 6 hoi tu checkpoint_hoi_1.json (khi cache_chuong/ khong duoc khoi phuc tren CI)."""
+    duong_dan = duong_dan_checkpoint_hoi(base_dir, 1)
+    if not duong_dan.exists():
+        return None
+    try:
+        noi_dung = json.loads(duong_dan.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    dan_y = noi_dung.get("danY") if isinstance(noi_dung, dict) else None
+    if (
+        isinstance(dan_y, dict)
+        and noi_dung.get("phienBan") == PHIEN_BAN_CHECKPOINT
+        and isinstance(dan_y.get("cacHoi"), list)
+        and dan_y.get("danhSachNhanVat")
+    ):
+        return dan_y
+    return None
+
+
+def liet_ke_checkpoint_hoi(base_dir: Path) -> list[int]:
+    """Danh sach so hoi da co checkpoint trong du_lieu/<slug>/."""
+    ket_qua: list[int] = []
+    for so_hoi in range(1, len(KHUNG_6_HOI) + 1):
+        if duong_dan_checkpoint_hoi(base_dir, so_hoi).exists():
+            ket_qua.append(so_hoi)
+    return ket_qua
+
+
+def xoa_checkpoint_hoi(base_dir: Path) -> int:
+    """Xoa toan bo checkpoint_hoi_*.json sau khi tap da hoan tat (tra ve so file da xoa)."""
+    so_xoa = 0
+    for p in Path(base_dir).glob("checkpoint_hoi_*.json"):
+        try:
+            p.unlink()
+            so_xoa += 1
+        except OSError:
+            pass
+    return so_xoa
+
+
 def tao_markdown_doc_duyet(
     du_lieu: dict[str, Any],
     canh_bao_latex: list[str] | None = None,
@@ -5409,6 +6054,12 @@ def tao_markdown_doc_duyet(
                 nhan.append("`[HÀI]`")
             if c.get("vaiNoi"):
                 nhan.append(f"`[VAI: {c['vaiNoi']}]`")
+            if c.get("gocMayAnime"):
+                nhan.append(f"`[ANIME: {c['gocMayAnime']}]`")
+            if c.get("kieuPhatNgon") == "noi_tam":
+                nhan.append("`[NỘI TÂM]`")
+            if c.get("hoSoGiong"):
+                nhan.append(f"`[GIỌNG: {c['hoSoGiong']}]`")
             tag_str = (" " + " ".join(nhan)) if nhan else ""
             so_tu_c = dem_tu(c.get("loiThoai", ""))
             tieu_de_nho = f" — *{c['tieuDeNho']}*" if c.get("tieuDeNho") else ""
@@ -5473,9 +6124,18 @@ def bien_kich_3_tang(
 
     # --- TANG 1: DAN Y 6 HOI ---
     file_blueprint = cache_dir / "dan_y_6_hoi.json"
+    dan_y_checkpoint = None if bo_cache or file_blueprint.exists() else tai_dan_y_tu_checkpoint(base_dir)
     if file_blueprint.exists() and not bo_cache:
         print(f"[Tang 1] Tai cache dan y 6 hoi: {file_blueprint}")
         blueprint = json.loads(file_blueprint.read_text(encoding="utf-8"))
+    elif dan_y_checkpoint is not None:
+        print(f"[Checkpoint] Khoi phuc dan y 6 hoi tu {duong_dan_checkpoint_hoi(base_dir, 1).name}")
+        blueprint = dan_y_checkpoint
+        file_blueprint.write_text(
+            json.dumps(blueprint, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     else:
         print(f"[Tang 1] Dang lap Dan y 6 Hoi cho chu de: {chu_de} (~{muc_tieu_thuc:.1f} phut)...")
         raw_bp = gemini.tao_json(
@@ -5549,8 +6209,17 @@ def bien_kich_3_tang(
     for idx, khung in enumerate(KHUNG_6_HOI):
         thong_tin_hoi = blueprint["cacHoi"][idx]
         file_cache_hoi = cache_dir / f"hoi_{khung['soHoi']:02d}.json"
+        hoi_tu_checkpoint = None if bo_cache else tai_checkpoint_hoi(base_dir, khung["soHoi"], blueprint)
+        nap_tu_checkpoint = False
 
-        if file_cache_hoi.exists() and not bo_cache:
+        if hoi_tu_checkpoint is not None:
+            print(
+                f"[Checkpoint] Resume Hoi {khung['soHoi']}/6 tu "
+                f"{duong_dan_checkpoint_hoi(base_dir, khung['soHoi']).name} (khong goi lai Gemini)."
+            )
+            du_lieu_hoi = hoi_tu_checkpoint
+            nap_tu_checkpoint = True
+        elif file_cache_hoi.exists() and not bo_cache:
             print(f"[Tang 2] Tai cache Hoi {khung['soHoi']}/6: {file_cache_hoi.name}")
             du_lieu_hoi = json.loads(file_cache_hoi.read_text(encoding="utf-8"))
         else:
@@ -5654,6 +6323,10 @@ def bien_kich_3_tang(
                 newline="\n",
             )
 
+        if not nap_tu_checkpoint:
+            # Checkpoint ben vung theo tung hoi (actions/cache if: always()) de chay lai khong mat hoi da xong
+            luu_checkpoint_hoi(base_dir, khung["soHoi"], du_lieu_hoi, blueprint, slug=slug)
+
         tom_tat_hoi_truoc = str(du_lieu_hoi.get("tomTatKetHoi") or thong_tin_hoi["tomTat"])
         sk_hoi_nay = du_lieu_hoi.get("suKienDaKe") if isinstance(du_lieu_hoi.get("suKienDaKe"), list) else []
         if sk_hoi_nay:
@@ -5755,6 +6428,16 @@ def bien_kich_3_tang(
             f"[Giu chan v3.7] Da tu sua {len(nhat_ky_giu_chan)} muc: "
             + ", ".join(sorted({str(m.get('loai')) for m in nhat_ky_giu_chan}))
         )
+
+    # Anime v4.0: hau kiem tat dinh Screenplay (ty le thoai >= 85%, the may quay, vai giong, nhip lang)
+    kich_ban_sach, nhat_ky_anime = ap_dung_screenplay_anime(kich_ban_sach)
+    bao_cao_anime = kiem_dinh_screenplay_anime(kich_ban_sach)
+    print(
+        f"[Screenplay Anime v4.0] Doi thoai/noi tam {bao_cao_anime['tiLeThoai']:.0%} | "
+        f"Dan chuyen {bao_cao_anime['tiLeDanChuyen']:.0%} | gocMayAnime "
+        f"{bao_cao_anime['soCanhCoGocMayAnime']}/{bao_cao_anime['tongCanh']} canh | "
+        f"Tu sua {len(nhat_ky_anime)} muc | {'DAT' if bao_cao_anime['dat'] else 'CANH BAO: ' + '; '.join(bao_cao_anime['loi'])}"
+    )
     for vp_go in phat_hien_mo_dau_sach_giao_khoa(kich_ban_sach) + kiem_tra_nhip_hai_moi_hoi(kich_ban_sach):
         print(f"[Giu chan v3.7][CANH BAO] {vp_go['moTa']}")
 

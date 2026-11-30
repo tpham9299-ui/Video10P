@@ -38,7 +38,12 @@ from scripts.pipeline.render_dai import (
     tinh_pham_vi_frame_chuong,
 )
 from scripts.pipeline.san_tim_chu_de import nap_hang_doi_chu_de, nghien_cuu_chu_de
-from scripts.pipeline.tao_kich_ban_10p import bien_kich_3_tang, tao_slug
+from scripts.pipeline.tao_kich_ban_10p import (
+    bien_kich_3_tang,
+    liet_ke_checkpoint_hoi,
+    tao_slug,
+    xoa_checkpoint_hoi,
+)
 
 NGUONG_TOI_THIEU_HANG_DOI = 3
 SO_LUONG_NAP_MAC_DINH = 6
@@ -112,6 +117,7 @@ def hoan_tat_tap_tu_meta(
     file_meta: Path | str,
     duong_dan_bo_nho: Path | str | None = None,
     xoa_khoi_hang_doi: bool = True,
+    thu_muc_du_lieu: Path | None = None,
 ) -> dict[str, Any]:
     """
     Doc file metadata tu pha --chi-chuan-bi, ghi nhan tap da hoan thanh vao chu_de_da_lam
@@ -137,6 +143,10 @@ def hoan_tat_tap_tu_meta(
         xoa_khoi_hang_doi=xoa_khoi_hang_doi,
     )
     luu_bo_nho(bo_nho, path_bo_nho)
+    # Tap da hoan tat -> don checkpoint_hoi_*.json (chi con gia tri khi bien kich bi dut giua chung)
+    so_ck_xoa = xoa_checkpoint_hoi((thu_muc_du_lieu or (GOC_DU_AN / "du_lieu")) / str(meta["slug"]))
+    if so_ck_xoa:
+        print(f"[Checkpoint] Da don {so_ck_xoa} checkpoint hoi cua tap '{meta['slug']}'.")
     return ban_ghi
 
 
@@ -281,7 +291,10 @@ def san_xuat_mot_tap(
         t_nghien_cuu = round(time.perf_counter() - t0, 2)
         print(f"[Thoi gian] 1. Nghien cuu web: {t_nghien_cuu:.2f}s")
 
-        # 2. Bien kich 3 tang (>10 phut) + tu kiem dinh & tu hoc
+        # 2. Bien kich 3 tang (>10 phut) + tu kiem dinh & tu hoc (resume tu checkpoint_hoi_*.json neu co)
+        ds_checkpoint = liet_ke_checkpoint_hoi((thu_muc_du_lieu or (GOC_DU_AN / "du_lieu")) / slug)
+        if ds_checkpoint and not bo_cache:
+            print(f"[Checkpoint] Phat hien {len(ds_checkpoint)} hoi da xong {ds_checkpoint} -> chi viet tiep cac hoi con lai.")
         t0 = time.perf_counter()
         file_nhap, file_md, kich_ban = ham_bien_kich(
             chu_de=chu_de_chinh,

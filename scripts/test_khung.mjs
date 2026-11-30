@@ -2040,7 +2040,8 @@ if (
   !DANH_SACH_LOAI_BOI_CANH.includes('phong_giam_co') ||
   DANH_SACH_LOAI_BOI_CANH.length < 23 ||
   !DANH_SACH_GOC_QUAY.includes('shot_reverse_shot') ||
-  DANH_SACH_KIEU_PHAT_NGON.length !== 2 ||
+  DANH_SACH_KIEU_PHAT_NGON.length !== 3 ||
+  !DANH_SACH_KIEU_PHAT_NGON.includes('noi_tam') ||
   DANH_SACH_CAM_XUC_GIONG.length !== 7
 ) {
   baoLoi('kieu_dai.ts thieu enum v3.6 (phong_giam_co / shot_reverse_shot / kieuPhatNgon / camXucGiong)');

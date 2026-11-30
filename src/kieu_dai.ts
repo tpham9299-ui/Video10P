@@ -287,8 +287,30 @@ export type HuongNhanVat = 'trai' | 'phai';
 /** Vai noi tuy chon de phan giong Edge TTS (tuong thich nguoc khi khong khai bao) */
 export type VaiNoi = 'nguoi_dan' | 'nhan_vat' | 'binh_luan_hai';
 
-/** Phan tach ro 2 loai phat ngon trong canh (v3.6): dan_chuyen (mac dinh) | doi_thoai */
-export type KieuPhatNgon = 'dan_chuyen' | 'doi_thoai';
+/**
+ * Phan tach loai phat ngon trong canh: dan_chuyen (mac dinh) | doi_thoai (v3.6)
+ * | noi_tam (Anime v4.0: doc thoai noi tam - nhan vat suy nghi, KHOA mieng toan bo).
+ */
+export type KieuPhatNgon = 'dan_chuyen' | 'doi_thoai' | 'noi_tam';
+
+/** The dao dien may quay Anime v4.0 (tuy chon, tuong thich nguoc) */
+export type GocMayAnime =
+  | 'establishing_pan'
+  | 'over_the_shoulder'
+  | 'shot_reverse_shot'
+  | 'eye_cut_in'
+  | 'dutch_angle'
+  | 'dramatic_zoom_speedlines'
+  | 'inner_monologue'
+  | 'chibi_reaction';
+
+/** 5 vai giong Voice Cast Engine Anime v4.0 (dong bo scripts/pipeline/chuanbi_dai.py) */
+export type HoSoGiongAnime =
+  | 'thien_tai_tre'
+  | 'giao_su_tram'
+  | 'doi_thu_gat'
+  | 'nu_dong_hanh'
+  | 'dan_chuyen_anime';
 
 /** Cam xuc giong doc TTS cho prosody rate/pitch (v3.6) */
 export type CamXucGiongDoc =
@@ -430,6 +452,12 @@ export type LuotThoai = {
   bienDoAmThanh?: number[];
   /** Chuoi doc rieng cho Edge TTS (v3.7) - KHONG dung de hien thi */
   loiDocTts?: string;
+  /** Anime v4.0: luot doc thoai noi tam trong canh doi thoai */
+  kieuPhatNgon?: 'doi_thoai' | 'noi_tam';
+  /** Anime v4.0: vai giong rieng cua luot */
+  hoSoGiong?: HoSoGiongAnime;
+  /** Anime v4.0: khoang lang 250-500ms truoc luot (da dong bo vao batDauFrame) */
+  khoangLangTruocMs?: number;
 };
 
 /** Cau hoi tuong tac khan gia co dong ho dem nguoc 3 giay + hop dap an (v2.0) */
@@ -697,6 +725,16 @@ export type Canh = {
   kieuPhatNgon?: KieuPhatNgon;
   /** ID nhan vat dang noi truc tiep khi kieuPhatNgon='doi_thoai' (v3.6) */
   nguoiDangNoi?: string;
+  /** Anime v4.0: the dao dien may quay Anime cua canh */
+  gocMayAnime?: GocMayAnime;
+  /** Anime v4.0: nhan vat dang noi / dang nghi (noi_tam) */
+  nguoiNoi?: string;
+  /** Anime v4.0: nhan vat doi dien dang nghe */
+  nguoiNghe?: string;
+  /** Anime v4.0: vai giong Voice Cast Engine cua canh */
+  hoSoGiong?: HoSoGiongAnime;
+  /** Anime v4.0: khoang lang 250-500ms truoc cu twist / cau hai (da dong bo vao audio/frame) */
+  khoangLangTruocMs?: number;
   /** Cam xuc dieu bien prosody Edge TTS rate/pitch theo tung canh (v3.6) */
   camXucGiong?: CamXucGiongDoc;
   /** Khoang nghi dau canh tuy chon (giay) de dong bo nhip punchline/phu de */
@@ -1016,6 +1054,18 @@ export const DANH_SACH_VAI_NOI: readonly VaiNoi[] = [
 export const DANH_SACH_KIEU_PHAT_NGON: readonly KieuPhatNgon[] = [
   'dan_chuyen',
   'doi_thoai',
+  'noi_tam',
+] as const;
+
+export const DANH_SACH_GOC_MAY_ANIME: readonly GocMayAnime[] = [
+  'establishing_pan',
+  'over_the_shoulder',
+  'shot_reverse_shot',
+  'eye_cut_in',
+  'dutch_angle',
+  'dramatic_zoom_speedlines',
+  'inner_monologue',
+  'chibi_reaction',
 ] as const;
 
 export const DANH_SACH_CAM_XUC_GIONG: readonly CamXucGiongDoc[] = [

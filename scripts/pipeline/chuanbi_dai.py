@@ -56,7 +56,7 @@ RMS_NGUONG_IM_LANG = 0.008
 RMS_SAN_CHUAN_HOA = 0.08
 
 VAI_NOI_HOP_LE: tuple[str, ...] = ("nguoi_dan", "nhan_vat", "binh_luan_hai")
-KIEU_PHAT_NGON_HOP_LE: tuple[str, ...] = ("dan_chuyen", "doi_thoai")
+KIEU_PHAT_NGON_HOP_LE: tuple[str, ...] = ("dan_chuyen", "doi_thoai", "noi_tam")
 CAM_XUC_GIONG_HOP_LE: tuple[str, ...] = (
     "hook",
     "hai_huoc",
@@ -172,6 +172,163 @@ _TU_KHOA_NHAN_VAT_NAM_LON_TUOI: tuple[str, ...] = (
     "thầy giáo",
     "trưởng lão",
 )
+
+# ==============================================================================
+# VOICE CAST ENGINE ANIME v4.0: 5 vai giong tu 2 giong Edge TTS + rate/pitch + EQ FFmpeg nhe
+# (chi EQ & high-pass bien do nho, KHONG asetrate/formant manh de giong van trong treo, khong meo robot)
+# ==============================================================================
+HO_SO_GIONG_ANIME: dict[str, dict[str, str]] = {
+    # 1. Nam tre, nhanh nhen, sang: nhan nhe dai "presence" 3.5kHz
+    "thien_tai_tre": {
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": "+8%",
+        "pitch": "+3Hz",
+        "boLoc": "highpass=f=80,equalizer=f=3500:t=q:w=1.2:g=2",
+    },
+    # 2. Nam trung nien/gia, uy nghiem, tram am: EQ am (nang 160Hz, ha xi 5.2kHz)
+    "giao_su_tram": {
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": "-2%",
+        "pitch": "-6Hz",
+        "boLoc": "equalizer=f=160:t=q:w=1.1:g=3,equalizer=f=5200:t=q:w=1.4:g=-2",
+    },
+    # 3. Nam sac / cang thang / gat gong: EQ nhan trung am 1.6kHz
+    "doi_thu_gat": {
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": "+6%",
+        "pitch": "+1Hz",
+        "boLoc": "highpass=f=100,equalizer=f=1600:t=q:w=1.0:g=3.5",
+    },
+    # 4. Nu dong hanh HoaiMyNeural, bieu cam linh hoat theo cam xuc canh (xem PROSODY_NU_DONG_HANH)
+    "nu_dong_hanh": {
+        "voice": "vi-VN-HoaiMyNeural",
+        "rate": "+4%",
+        "pitch": "+2Hz",
+        "boLoc": "equalizer=f=4800:t=q:w=1.5:g=1.5",
+    },
+    # 5. Dan chuyen Anime: NamMinhNeural tram, diem tinh cho 10-15% cau chuyen moc thoi gian
+    "dan_chuyen_anime": {
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": "+6%",
+        "pitch": "-3Hz",
+        "boLoc": "equalizer=f=200:t=q:w=1.2:g=1.5",
+    },
+}
+
+# Bieu cam linh hoat cua nu_dong_hanh theo camXucGiong cua canh
+PROSODY_NU_DONG_HANH: dict[str, dict[str, str]] = {
+    "hook": {"rate": "+10%", "pitch": "+5Hz"},
+    "hai_huoc": {"rate": "+10%", "pitch": "+5Hz"},
+    "kich_tinh": {"rate": "+8%", "pitch": "+3Hz"},
+    "bi_an": {"rate": "-2%", "pitch": "-2Hz"},
+    "tram_lang": {"rate": "-4%", "pitch": "-3Hz"},
+    "giai_thich": {"rate": "+4%", "pitch": "+2Hz"},
+    "binh_thuong": {"rate": "+4%", "pitch": "+2Hz"},
+}
+
+# Doc thoai noi tam: vang nhe "trong dau" de nguoi xem nhan ra ngay nhan vat dang suy nghi
+BO_LOC_NOI_TAM = "aecho=0.8:0.88:45:0.25"
+KHOANG_LANG_TRUOC_MS_MIN = 250
+KHOANG_LANG_TRUOC_MS_MAX = 500
+
+
+def chuan_hoa_khoang_lang_giay(gia_tri_ms: Any) -> float:
+    """Doi khoangLangTruocMs (250-500ms) sang giay; tra 0.0 neu khong khai bao / sai kieu."""
+    if gia_tri_ms is None or isinstance(gia_tri_ms, bool):
+        return 0.0
+    try:
+        ms = float(gia_tri_ms)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(ms) or ms <= 0:
+        return 0.0
+    return round(max(KHOANG_LANG_TRUOC_MS_MIN, min(KHOANG_LANG_TRUOC_MS_MAX, ms)) / 1000.0, 3)
+
+
+def lay_ho_so_giong_anime(ten_ho_so: str, cam_xuc: str | None = None) -> dict[str, str] | None:
+    """Tra ve {voice, rate, pitch, boLoc} cua 1 vai giong Anime (None neu ten khong hop le)."""
+    ho_so = HO_SO_GIONG_ANIME.get(str(ten_ho_so or "").strip())
+    if ho_so is None:
+        return None
+    kq = dict(ho_so)
+    cx = str(cam_xuc or "").strip().lower()
+    if ten_ho_so == "nu_dong_hanh" and cx in PROSODY_NU_DONG_HANH:
+        kq.update(PROSODY_NU_DONG_HANH[cx])
+    return kq
+
+
+def tao_chuoi_bo_loc_giong(bo_loc_am_sac: str = "", kieu_phat_ngon: str = "") -> str:
+    """Ghep chuoi -af FFmpeg: EQ am sac cua vai giong + aecho cho doc thoai noi tam."""
+    phan = [x.strip() for x in (bo_loc_am_sac or "").split(",") if x.strip()]
+    if str(kieu_phat_ngon or "").strip() == "noi_tam" and BO_LOC_NOI_TAM not in phan:
+        phan.append(BO_LOC_NOI_TAM)
+    return ",".join(phan)
+
+
+def chon_ho_so_giong(
+    nhan_vat_id: str = "",
+    ho_so_khai_bao: str | None = None,
+    danh_sach_nv: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """
+    Chon vai giong Anime theo thu tu uu tien: hoSoGiong khai bao (luot/canh) -> hoSoGiong co dinh cua nhan vat
+    trong danhSachNhanVat. Tra None khi kich ban cu khong khai bao (giu nguyen logic khoa giong v3.6).
+    """
+    if str(ho_so_khai_bao or "").strip() in HO_SO_GIONG_ANIME:
+        return str(ho_so_khai_bao).strip()
+    nv_id = str(nhan_vat_id or "").strip().lower()
+    if nv_id and isinstance(danh_sach_nv, list):
+        for nv in danh_sach_nv:
+            if isinstance(nv, dict) and str(nv.get("id") or "").strip().lower() == nv_id:
+                hsg = str(nv.get("hoSoGiong") or "").strip()
+                if hsg in HO_SO_GIONG_ANIME:
+                    return hsg
+                break
+    return None
+
+
+def ap_bo_loc_am_sac_mp3(duong_dan_mp3: Path, chuoi_bo_loc: str) -> bool:
+    """
+    Ap chuoi -af FFmpeg (EQ am sac / aecho noi tam) len file MP3 tai cho.
+    Fallback an toan: neu FFmpeg thieu filter hoac loi -> giu nguyen file goc, tra False.
+    """
+    if not chuoi_bo_loc or not duong_dan_mp3.exists():
+        return False
+    file_tam = duong_dan_mp3.with_suffix(".eq.mp3")
+    try:
+        res = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(duong_dan_mp3),
+                "-af",
+                chuoi_bo_loc,
+                "-c:a",
+                "libmp3lame",
+                "-q:a",
+                "3",
+                str(file_tam),
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    if res.returncode == 0 and file_tam.exists() and file_tam.stat().st_size > 0:
+        file_tam.replace(duong_dan_mp3)
+        return True
+    if file_tam.exists():
+        try:
+            file_tam.unlink()
+        except OSError:
+            pass
+    loi = res.stderr.decode("utf-8", errors="replace").strip()[:160] if res.stderr else ""
+    print(f"[VoiceCast][CANH BAO] Bo qua bo loc am sac cho {duong_dan_mp3.name} (fallback giong goc): {loi}")
+    return False
+
 
 # Cau hinh mac dinh theo vai noi (v3.6: KHOA DUY NHAT vi-VN-NamMinhNeural cho nguoi_dan & binh_luan_hai)
 CAU_HINH_VAI_MAC_DINH: dict[str, dict[str, str]] = {
@@ -480,6 +637,10 @@ def tinh_nghi_nhip_hai_luot_thoai(
     co_so = max(0.25, min(0.40, float(mac_dinh)))
     if not isinstance(luot_sau, dict):
         return round(co_so, 3)
+    # Anime v4.0: khoang lang kich tinh 250-500ms do bien kich dat truoc cu twist / cau hai
+    khoang_lang = chuan_hoa_khoang_lang_giay(luot_sau.get("khoangLangTruocMs"))
+    if khoang_lang > 0:
+        return round(khoang_lang, 3)
     kieu_bb = str(luot_sau.get("kieuBongBong") or "").strip().lower()
     bieu_cam = str(luot_sau.get("bieuCam") or "").strip().lower()
     if kieu_bb in ("ca_khia", "quat_thao") or bieu_cam in ("can_loi_mat_do", "ngac_nhien", "hoang_mang"):
@@ -494,17 +655,26 @@ def tinh_moc_va_rms_luot_thoai(
     fps: int = MAC_DINH_FPS,
     nghi_giua_luot: float = NGHI_GIUA_LUOT_THOAI_GIAY,
     dung_nhip_hai_dong: bool = False,
+    nghi_dau_giay: float = 0.0,
 ) -> tuple[list[dict[str, Any]], list[float], float]:
     """
     Tinh batDauFrame / ketThucFrame chinh xac va mang RMS 30fps rieng cho tung luot thoai
     trong luotThoai[], dong thoi ghep mang RMS tong hop cua ca canh (co 0.0 o khoang nghi giua luot).
-    Khi `dung_nhip_hai_dong=True`, chen khoang nghi nhip hai 0.25s-0.40s tuy bieu cam / kieu bong bong.
+    Khi `dung_nhip_hai_dong=True`, chen khoang nghi nhip hai 0.25s-0.40s tuy bieu cam / kieu bong bong
+    (hoac dung khoangLangTruocMs 250-500ms cua luot sau neu bien kich khai bao).
+    `nghi_dau_giay` > 0: khoang lang dau canh (Anime v4.0) -> dich toan bo moc luot + RMS 0.0 dong bo.
     """
     fps_an_toan = max(1, int(fps))
     ket_qua_luot: list[dict[str, Any]] = []
     rms_tong: list[float] = []
     frame_hien_tai = 0
     tong_giay = 0.0
+    nghi_dau_an_toan = max(0.0, float(nghi_dau_giay or 0.0))
+    if nghi_dau_an_toan > 0:
+        nghi_dau_frames = max(0, int(round(nghi_dau_an_toan * fps_an_toan)))
+        rms_tong.extend([0.0] * nghi_dau_frames)
+        frame_hien_tai += nghi_dau_frames
+        tong_giay += nghi_dau_an_toan
 
     so_luot = len(luot_thoai_goc)
     for idx, luot in enumerate(luot_thoai_goc):
@@ -545,15 +715,17 @@ def ghep_audio_luot_thoai_ffmpeg(
     ds_file_mp3: list[Path],
     file_dich: Path,
     nghi_giua_luot_giay: float | list[float] = NGHI_GIUA_LUOT_THOAI_GIAY,
+    nghi_dau_giay: float = 0.0,
 ) -> Path:
     """
-    Ghep cac file MP3 cua tung luot thoai (co chen khoang lang nhip hai 0.25s-0.40s giua luot)
-    thanh 1 file MP3 thong nhat cho canh bang ffmpeg.
+    Ghep cac file MP3 cua tung luot thoai (co chen khoang lang nhip hai 0.25s-0.50s giua luot)
+    thanh 1 file MP3 thong nhat cho canh bang ffmpeg. `nghi_dau_giay` > 0 chen khoang lang dau canh.
     """
     if not ds_file_mp3:
         raise ValueError("Danh sach file MP3 luot thoai rong.")
     file_dich.parent.mkdir(parents=True, exist_ok=True)
-    if len(ds_file_mp3) == 1:
+    nghi_dau_an_toan = max(0.0, float(nghi_dau_giay or 0.0))
+    if len(ds_file_mp3) == 1 and nghi_dau_an_toan <= 0:
         file_dich.write_bytes(ds_file_mp3[0].read_bytes())
         return file_dich
 
@@ -570,6 +742,11 @@ def ghep_audio_luot_thoai_ffmpeg(
 
     filter_parts: list[str] = []
     concat_inputs: list[str] = []
+    if nghi_dau_an_toan > 0:
+        filter_parts.append(
+            f"anullsrc=r=24000:cl=mono,atrim=0:{nghi_dau_an_toan:.3f},asetpts=PTS-STARTPTS[sdau]"
+        )
+        concat_inputs.append("[sdau]")
     for idx in range(len(ds_file_mp3)):
         filter_parts.append(f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=24000:channel_layouts=mono[a{idx}]")
         concat_inputs.append(f"[a{idx}]")
@@ -639,11 +816,12 @@ def xac_dinh_cau_hinh_tts_canh(
     kieu_phat_ngon = xac_dinh_kieu_phat_ngon(canh)
     cam_xuc = suy_luan_cam_xuc_giong(canh, tam_trang_hoi=tam_trang_hoi, la_mo_dau_tap=la_mo_dau_tap)
     vai_raw = str(canh.get("vaiNoi") or "").strip().lower()
-    vai_hop_le = vai_raw if vai_raw in VAI_NOI_HOP_LE else ("nhan_vat" if kieu_phat_ngon == "doi_thoai" else "nguoi_dan")
+    vai_hop_le = vai_raw if vai_raw in VAI_NOI_HOP_LE else ("nhan_vat" if kieu_phat_ngon in ("doi_thoai", "noi_tam") else "nguoi_dan")
 
-    if kieu_phat_ngon == "doi_thoai":
+    nguoi_noi_id = ""
+    if kieu_phat_ngon in ("doi_thoai", "noi_tam"):
         nv_list = canh.get("nhanVat") if isinstance(canh.get("nhanVat"), list) else []
-        nguoi_noi_id = str(canh.get("nguoiDangNoi") or "").strip()
+        nguoi_noi_id = str(canh.get("nguoiNoi") or canh.get("nguoiDangNoi") or "").strip()
         canh_nv_chon: dict[str, Any] | None = None
         if nguoi_noi_id:
             canh_nv_chon = next(
@@ -683,8 +861,24 @@ def xac_dinh_cau_hinh_tts_canh(
             cam_xuc=cam_xuc,
         )
 
+    # Voice Cast Engine Anime v4.0: chi kich hoat khi kich ban khai bao hoSoGiong (canh hoac danhSachNhanVat)
+    ho_so_giong = chon_ho_so_giong(
+        nhan_vat_id=nguoi_noi_id if kieu_phat_ngon in ("doi_thoai", "noi_tam") else "",
+        ho_so_khai_bao=canh.get("hoSoGiong"),
+        danh_sach_nv=danh_sach_nv,
+    )
+    bo_loc_am_sac = ""
+    if ho_so_giong:
+        cfg_cast = lay_ho_so_giong_anime(ho_so_giong, cam_xuc=cam_xuc)
+        if cfg_cast is not None:
+            voice_c, rate_c, pitch_c = cfg_cast["voice"], cfg_cast["rate"], cfg_cast["pitch"]
+            bo_loc_am_sac = cfg_cast.get("boLoc", "")
+    bo_loc_am_sac = tao_chuoi_bo_loc_giong(bo_loc_am_sac, kieu_phat_ngon)
+
     can_nghi_punchline = co_loi_binh_hai_huoc(canh) or vai_hop_le == "binh_luan_hai" or bool(canh.get("ngatNhacPunchline"))
     nghi_dau = round(max(0.0, float(nghi_truoc_punchline)), 3) if can_nghi_punchline else 0.0
+    # Nhip tho phim: khoangLangTruocMs 250-500ms truoc cu twist / cau hai (lay muc lon hon)
+    nghi_dau = round(max(nghi_dau, chuan_hoa_khoang_lang_giay(canh.get("khoangLangTruocMs"))), 3)
     return {
         "vaiNoi": vai_hop_le,
         "kieuPhatNgon": kieu_phat_ngon,
@@ -693,6 +887,8 @@ def xac_dinh_cau_hinh_tts_canh(
         "rate": rate_c,
         "pitch": pitch_c,
         "nghiDauGiay": nghi_dau,
+        "hoSoGiong": ho_so_giong or "",
+        "boLocAmSac": bo_loc_am_sac,
     }
 
 
@@ -702,13 +898,16 @@ def bam_noi_dung_tts(
     rate: str = "+0%",
     pitch: str = "+0Hz",
     nghi_dau_giay: float = 0.0,
+    bo_loc_am_sac: str = "",
 ) -> str:
-    """Tinh SHA-256 cho bo (giong, toc do, cao do, khoang nghi punchline, van ban da chuan hoa)."""
+    """Tinh SHA-256 cho bo (giong, toc do, cao do, khoang nghi punchline, bo loc am sac, van ban da chuan hoa)."""
     if nghi_dau_giay and nghi_dau_giay > 0:
-        payload = f"{voice}|{rate}|{pitch}|delay={nghi_dau_giay:.2f}|{van_ban_doc}".encode("utf-8")
+        payload_str = f"{voice}|{rate}|{pitch}|delay={nghi_dau_giay:.2f}|{van_ban_doc}"
     else:
-        payload = f"{voice}|{rate}|{pitch}|{van_ban_doc}".encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
+        payload_str = f"{voice}|{rate}|{pitch}|{van_ban_doc}"
+    if bo_loc_am_sac:
+        payload_str += f"|af={bo_loc_am_sac}"
+    return hashlib.sha256(payload_str.encode("utf-8")).hexdigest()
 
 
 def lay_ds_ten_nhan_vat(du_lieu: dict[str, Any]) -> list[str]:
@@ -1492,6 +1691,7 @@ async def _tao_file_edge_tts(
     rate: str,
     pitch: str,
     nghi_dau_giay: float = 0.0,
+    bo_loc_am_sac: str = "",
 ) -> None:
     try:
         import edge_tts
@@ -1510,6 +1710,9 @@ async def _tao_file_edge_tts(
         if not file_tam.exists() or file_tam.stat().st_size == 0:
             raise RuntimeError("Edge TTS tra ve file rong (0 byte).")
         file_tam.replace(duong_dan_mp3)
+        # Voice Cast Engine: EQ am sac vai giong + aecho noi tam (truoc khi chen khoang lang dau)
+        if bo_loc_am_sac:
+            ap_bo_loc_am_sac_mp3(duong_dan_mp3, bo_loc_am_sac)
         if nghi_dau_giay > 0:
             _chen_khoang_nghi_dau_mp3(duong_dan_mp3, nghi_dau_giay)
     except Exception:
@@ -1559,6 +1762,7 @@ async def _sinh_audio_hang_loat(
     async def _chay_mot(muc: Any) -> None:
         nonlocal da_xong
         canh_id, van_ban_doc, duong_dan_mp3, v_c, r_c, p_c, d_c = _giai_nen_tac_vu(muc)
+        bo_loc_c = str(muc.get("boLocAmSac") or "") if isinstance(muc, dict) else ""
         async with sem:
             for lan in range(max(1, so_lan_thu)):
                 try:
@@ -1570,6 +1774,7 @@ async def _sinh_audio_hang_loat(
                             r_c,
                             p_c,
                             nghi_dau_giay=d_c,
+                            bo_loc_am_sac=bo_loc_c,
                         )
                     else:
                         await ham_tts(van_ban_doc, duong_dan_mp3, v_c, r_c, p_c)
@@ -1726,6 +1931,7 @@ def chuan_bi_audio_va_du_lieu_render(
             if isinstance(c_item, dict):
                 tat_ca_canh_kem_ngu_canh.append((c_item, tt_hoi, idx_ch == 0 and idx_c < 3))
     tat_ca_canh = [item[0] for item in tat_ca_canh_kem_ngu_canh]
+    ban_do_canh_theo_id: dict[str, dict[str, Any]] = {str(c.get("id")): c for c in tat_ca_canh}
 
     def _goi_tts_generator(muc: dict[str, Any]) -> None:
         assert tts_generator is not None
@@ -1754,8 +1960,10 @@ def chuan_bi_audio_va_du_lieu_render(
 
         if ds_luot_hop_le:
             so_canh_da_luot += 1
-            canh["kieuPhatNgon"] = "doi_thoai"
+            canh_la_noi_tam = str(canh.get("kieuPhatNgon") or "").strip() == "noi_tam"
+            canh["kieuPhatNgon"] = "noi_tam" if canh_la_noi_tam else "doi_thoai"
             thong_ke_vai["doi_thoai_nhieu_luot"] = thong_ke_vai.get("doi_thoai_nhieu_luot", 0) + 1
+            cam_xuc_canh_lt = suy_luan_cam_xuc_giong(canh, tam_trang_hoi=tam_trang_hoi, la_mo_dau_tap=la_mo_dau_tap)
             meta_luot_list: list[dict[str, Any]] = []
             nv_trong_canh_map = {
                 str(nv.get("id") or "").strip().lower(): nv
@@ -1773,7 +1981,23 @@ def chuan_bi_audio_va_du_lieu_render(
                     env_cfg=env_cfg,
                     canh_nv=nv_trong_canh_map.get(nv_id.strip().lower()),
                 )
-                ma_hash_lt = bam_noi_dung_tts(van_ban_lt, v_lt, r_lt, p_lt, nghi_dau_giay=0.0)
+                # Voice Cast Engine Anime v4.0: hoSoGiong cua luot -> cua canh (neu dung nguoi noi) -> cua nhan vat
+                ho_so_khai_bao_lt = lt.get("hoSoGiong")
+                if not ho_so_khai_bao_lt and str(canh.get("nguoiNoi") or "") == nv_id:
+                    ho_so_khai_bao_lt = canh.get("hoSoGiong")
+                ho_so_lt = chon_ho_so_giong(nv_id, ho_so_khai_bao_lt, danh_sach_nv)
+                bo_loc_lt = ""
+                if ho_so_lt:
+                    cfg_cast_lt = lay_ho_so_giong_anime(ho_so_lt, cam_xuc=cam_xuc_canh_lt)
+                    if cfg_cast_lt is not None:
+                        v_lt, r_lt, p_lt = cfg_cast_lt["voice"], cfg_cast_lt["rate"], cfg_cast_lt["pitch"]
+                        bo_loc_lt = cfg_cast_lt.get("boLoc", "")
+                    thong_ke_vai[f"giong:{ho_so_lt}"] = thong_ke_vai.get(f"giong:{ho_so_lt}", 0) + 1
+                kieu_lt = "noi_tam" if (canh_la_noi_tam or lt.get("kieuPhatNgon") == "noi_tam") else "doi_thoai"
+                if kieu_lt == "noi_tam":
+                    thong_ke_vai["noi_tam"] = thong_ke_vai.get("noi_tam", 0) + 1
+                bo_loc_lt = tao_chuoi_bo_loc_giong(bo_loc_lt, kieu_lt)
+                ma_hash_lt = bam_noi_dung_tts(van_ban_lt, v_lt, r_lt, p_lt, nghi_dau_giay=0.0, bo_loc_am_sac=bo_loc_lt)
                 file_mp3_lt = audio_dir / f"{lt_id}.mp3"
 
                 ban_ghi_lt = cache_cu.get(lt_id)
@@ -1802,6 +2026,7 @@ def chuan_bi_audio_va_du_lieu_render(
                         "rate": r_lt,
                         "pitch": p_lt,
                         "vanBanDoc": van_ban_lt,
+                        "boLocAmSac": bo_loc_lt,
                     }
                 else:
                     can_sinh.append(
@@ -1817,6 +2042,7 @@ def chuan_bi_audio_va_du_lieu_render(
                             "pitch": p_lt,
                             "nghiDauGiay": 0.0,
                             "laLuotThoai": True,
+                            "boLocAmSac": bo_loc_lt,
                         }
                     )
                 meta_luot_list.append(
@@ -1850,6 +2076,11 @@ def chuan_bi_audio_va_du_lieu_render(
         canh["camXucGiong"] = cfg_tts["camXucGiong"]
         vai_key = cfg_tts["vaiNoi"] or "mac_dinh"
         thong_ke_vai[vai_key] = thong_ke_vai.get(vai_key, 0) + 1
+        if cfg_tts.get("hoSoGiong"):
+            khoa_giong = f"giong:{cfg_tts['hoSoGiong']}"
+            thong_ke_vai[khoa_giong] = thong_ke_vai.get(khoa_giong, 0) + 1
+        if cfg_tts["kieuPhatNgon"] == "noi_tam":
+            thong_ke_vai["noi_tam"] = thong_ke_vai.get("noi_tam", 0) + 1
 
         ma_hash = bam_noi_dung_tts(
             van_ban_doc,
@@ -1857,6 +2088,7 @@ def chuan_bi_audio_va_du_lieu_render(
             cfg_tts["rate"],
             cfg_tts["pitch"],
             nghi_dau_giay=cfg_tts["nghiDauGiay"],
+            bo_loc_am_sac=cfg_tts.get("boLocAmSac", ""),
         )
         file_mp3 = audio_dir / f"{canh_id}.mp3"
 
@@ -1890,6 +2122,7 @@ def chuan_bi_audio_va_du_lieu_render(
                 "pitch": cfg_tts["pitch"],
                 "nghiDauGiay": cfg_tts["nghiDauGiay"],
                 "vanBanDoc": van_ban_doc,
+                "boLocAmSac": cfg_tts.get("boLocAmSac", ""),
             }
         else:
             can_sinh.append(
@@ -1904,6 +2137,7 @@ def chuan_bi_audio_va_du_lieu_render(
                     "pitch": cfg_tts["pitch"],
                     "nghiDauGiay": cfg_tts["nghiDauGiay"],
                     "laLuotThoai": False,
+                    "boLocAmSac": cfg_tts.get("boLocAmSac", ""),
                 }
             )
 
@@ -1936,6 +2170,7 @@ def chuan_bi_audio_va_du_lieu_render(
                 "nghiDauGiay": muc["nghiDauGiay"],
                 "vanBanDoc": muc["text"],
                 **({"nhanVatId": muc["nhanVatId"]} if muc.get("nhanVatId") else {}),
+                **({"boLocAmSac": muc["boLocAmSac"]} if muc.get("boLocAmSac") else {}),
             }
             # Luu cache tung buoc de neu mang dut giua chung van giu nguyen cac muc da tao xong
             file_cache.write_text(json.dumps(cache_moi, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -1975,6 +2210,9 @@ def chuan_bi_audio_va_du_lieu_render(
             tinh_nghi_nhip_hai_luot_thoai(ds_luot_goc[i + 1], mac_dinh=NGHI_GIUA_LUOT_THOAI_GIAY)
             for i in range(max(0, len(ds_luot_goc) - 1))
         ]
+        # Anime v4.0: khoang lang dau canh (khoangLangTruocMs) dong bo audio ghep + moc luot + RMS + SRT
+        canh_goc_lt = ban_do_canh_theo_id.get(canh_id, {})
+        nghi_dau_luot = chuan_hoa_khoang_lang_giay(canh_goc_lt.get("khoangLangTruocMs"))
         luot_can_chinh, rms_tong_canh, tong_giay_luot = tinh_moc_va_rms_luot_thoai(
             luot_thoai_goc=ds_luot_goc,
             thoi_luong_luot=thoi_luong_luot,
@@ -1982,10 +2220,12 @@ def chuan_bi_audio_va_du_lieu_render(
             fps=fps,
             nghi_giua_luot=NGHI_GIUA_LUOT_THOAI_GIAY,
             dung_nhip_hai_dong=True,
+            nghi_dau_giay=nghi_dau_luot,
         )
         gaps_sig = ",".join(f"{g:.2f}" for g in ds_nghi_luot)
+        tien_to_dau = f"|dau={nghi_dau_luot:.3f}" if nghi_dau_luot > 0 else ""
         hash_ghep = hashlib.sha256(
-            f"luot_thoai|gaps={gaps_sig}|{'|'.join(ds_hash_luot)}".encode("utf-8")
+            f"luot_thoai|gaps={gaps_sig}{tien_to_dau}|{'|'.join(ds_hash_luot)}".encode("utf-8")
         ).hexdigest()
         file_mp3_canh = audio_dir / f"{canh_id}.mp3"
         ban_ghi_cu_canh = cache_cu.get(canh_id)
@@ -1997,7 +2237,12 @@ def chuan_bi_audio_va_du_lieu_render(
             and file_mp3_canh.stat().st_size > 0
         ):
             if audio_concatenator is None:
-                ghep_audio_luot_thoai_ffmpeg(ds_file_luot, file_mp3_canh, ds_nghi_luot or NGHI_GIUA_LUOT_THOAI_GIAY)
+                ghep_audio_luot_thoai_ffmpeg(
+                    ds_file_luot,
+                    file_mp3_canh,
+                    ds_nghi_luot or NGHI_GIUA_LUOT_THOAI_GIAY,
+                    nghi_dau_giay=nghi_dau_luot,
+                )
             else:
                 nghi_tb = round(sum(ds_nghi_luot) / len(ds_nghi_luot), 3) if ds_nghi_luot else NGHI_GIUA_LUOT_THOAI_GIAY
                 concatenator(ds_file_luot, file_mp3_canh, nghi_tb)

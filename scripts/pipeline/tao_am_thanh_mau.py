@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tong hop offline 6 file SFX hoat hinh (public/sfx/) va 1 ban nhac nen nhe loop muot (public/bgm/)."""
+"""Tong hop offline 6 SFX hoat hinh (public/sfx/), 5 nhac nen loop (public/bgm/) va 4 am nen moi truong (public/ambient/)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from typing import Callable
 GOC_DU_AN = Path(__file__).resolve().parents[2]
 THU_MUC_SFX_MAC_DINH = GOC_DU_AN / "public" / "sfx"
 THU_MUC_BGM_MAC_DINH = GOC_DU_AN / "public" / "bgm"
+THU_MUC_AMBIENT_MAC_DINH = GOC_DU_AN / "public" / "ambient"
 
 SAMPLE_RATE = 44100
 
@@ -36,6 +37,16 @@ DANH_SACH_TAM_TRANG_BGM: tuple[str, ...] = (
 DANH_SACH_TEN_BGM_CAM_XUC: tuple[str, ...] = tuple(
     f"{tam_trang}.mp3" for tam_trang in DANH_SACH_TAM_TRANG_BGM
 )
+
+# Anime v4.0: 4 lop am nen moi truong (lop 3 trong mix FFmpeg -28 LUFS cua render_dai.py)
+DANH_SACH_TEN_AMBIENT: tuple[str, ...] = (
+    "thien_nhien.mp3",
+    "thu_vien_co.mp3",
+    "dong_ho_bi_an.mp3",
+    "pho_co_dem.mp3",
+)
+SAMPLE_RATE_AMBIENT = 22050
+THOI_LUONG_AMBIENT_GIAY = 24.0
 
 
 def _gioi_han_mem(mau: float) -> float:
@@ -734,11 +745,226 @@ BAN_DO_HAM_TAO_SFX: dict[str, Callable[[int], tuple[list[float], list[float]]]] 
 }
 
 
+# ==============================================================================
+# AM NEN MOI TRUONG (AMBIENT) TAT DINH: nhieu loc + su kien co lich co dinh, loop muot bang crossfade
+# ==============================================================================
+
+class _BoSinhNhieuTatDinh:
+    """Bo sinh nhieu trang LCG tat dinh (khong dung random toan cuc -> ket qua giong nhau moi lan chay)."""
+
+    def __init__(self, hat_giong: int) -> None:
+        self._trang_thai = (int(hat_giong) * 2654435761) & 0xFFFFFFFF or 1
+
+    def tiep(self) -> float:
+        self._trang_thai = (1664525 * self._trang_thai + 1013904223) & 0xFFFFFFFF
+        return (self._trang_thai / 2147483648.0) - 1.0
+
+
+def _loc_thong_thap(mang: list[float], he_so: float) -> list[float]:
+    """Loc thong thap 1 cuc (one-pole) de lam mem nhieu thanh tieng gio / tieng phong."""
+    y = 0.0
+    ket_qua = [0.0] * len(mang)
+    for i, x in enumerate(mang):
+        y += he_so * (x - y)
+        ket_qua[i] = y
+    return ket_qua
+
+
+def _nhieu_nau(so_mau: int, hat_giong: int, ro_ri: float = 0.995) -> list[float]:
+    """Nhieu nau (brown noise) co ro ri de tranh troi DC — nen tram cho tieng phong/gio xa."""
+    bo_sinh = _BoSinhNhieuTatDinh(hat_giong)
+    y = 0.0
+    ket_qua = [0.0] * so_mau
+    for i in range(so_mau):
+        y = ro_ri * y + 0.02 * bo_sinh.tiep()
+        ket_qua[i] = y
+    return ket_qua
+
+
+def _vong_lap_muot(trai: list[float], phai: list[float], so_mau_loop: int, so_mau_xf: int) -> tuple[list[float], list[float]]:
+    """Cat dung so_mau_loop mau va tron phan duoi (xf mau) vao dau de loop khong vap."""
+    xf = max(1, min(so_mau_xf, len(trai) - so_mau_loop))
+    t_kq = trai[:so_mau_loop]
+    p_kq = phai[:so_mau_loop]
+    for i in range(xf):
+        w = i / float(xf)
+        t_kq[i] = t_kq[i] * w + trai[so_mau_loop + i] * (1.0 - w)
+        p_kq[i] = p_kq[i] * w + phai[so_mau_loop + i] * (1.0 - w)
+    return t_kq, p_kq
+
+
+def _them_tieng_chim(trai: list[float], phai: list[float], sr: int, bat_dau: float, tan_so: float, pan: float) -> None:
+    """Tieng chim hot ngan (3 not quet tan so) — thien nhien song dong."""
+    for k in range(3):
+        t0 = bat_dau + k * 0.13
+        do_dai = 0.09
+        i0 = int(t0 * sr)
+        for j in range(int(do_dai * sr)):
+            i = i0 + j
+            if i >= len(trai):
+                break
+            dt = j / sr
+            f = tan_so * (1.0 + 0.35 * dt / do_dai) * (1.0 + 0.04 * k)
+            env = math.sin(math.pi * dt / do_dai) ** 2
+            mau = 0.16 * env * math.sin(2.0 * math.pi * f * dt)
+            trai[i] += mau * (1.0 - pan)
+            phai[i] += mau * pan
+
+
+def _them_xung_click(trai: list[float], phai: list[float], sr: int, bat_dau: float, tan_so: float, bien_do: float, pan: float) -> None:
+    """Xung click ngan tat dan nhanh (tieng tich-tac dong ho / tieng lat trang sach)."""
+    i0 = int(bat_dau * sr)
+    do_dai = int(0.035 * sr)
+    for j in range(do_dai):
+        i = i0 + j
+        if i >= len(trai):
+            break
+        dt = j / sr
+        env = math.exp(-dt * 140.0)
+        mau = bien_do * env * math.sin(2.0 * math.pi * tan_so * dt)
+        trai[i] += mau * (1.0 - pan)
+        phai[i] += mau * pan
+
+
+def _tao_ambient_thien_nhien(sr: int = SAMPLE_RATE_AMBIENT, so_giay: float = THOI_LUONG_AMBIENT_GIAY) -> tuple[list[float], list[float]]:
+    """Gio nhe qua co cay (nhieu loc + LFO cham) + chim hot thua thot."""
+    n = int(sr * (so_giay + 1.0))
+    gio_l = _loc_thong_thap(_nhieu_nau(n, 11), 0.08)
+    gio_r = _loc_thong_thap(_nhieu_nau(n, 12), 0.08)
+    trai = [0.0] * n
+    phai = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        lfo = 0.55 + 0.45 * math.sin(2.0 * math.pi * t / 8.0)
+        trai[i] = gio_l[i] * 6.0 * lfo
+        phai[i] = gio_r[i] * 6.0 * (1.05 - 0.45 * lfo)
+    for t0, f, pan in ((1.2, 3200.0, 0.3), (4.7, 3800.0, 0.75), (9.1, 2900.0, 0.5), (13.4, 3500.0, 0.2), (18.2, 4100.0, 0.8), (21.6, 3000.0, 0.45)):
+        _them_tieng_chim(trai, phai, sr, t0, f, pan)
+    trai, phai = _vong_lap_muot(trai, phai, int(sr * so_giay), int(sr * 1.0))
+    trai = [_gioi_han_mem(x) for x in trai]
+    phai = [_gioi_han_mem(x) for x in phai]
+    return _chuan_hoa_peak(trai, phai, peak_muc_tieu=0.5)
+
+
+def _tao_ambient_thu_vien_co(sr: int = SAMPLE_RATE_AMBIENT, so_giay: float = THOI_LUONG_AMBIENT_GIAY) -> tuple[list[float], list[float]]:
+    """Tieng phong tram (room tone) + lat trang sach xa + lo suoi lach tach rat nhe."""
+    n = int(sr * (so_giay + 1.0))
+    phong = _loc_thong_thap(_nhieu_nau(n, 21), 0.03)
+    trai = [x * 5.0 for x in phong]
+    phai = [x * 5.0 for x in _loc_thong_thap(_nhieu_nau(n, 22), 0.03)]
+    bo_sinh = _BoSinhNhieuTatDinh(23)
+    for t0 in (3.0, 11.5, 19.0):
+        i0 = int(t0 * sr)
+        for j in range(int(0.28 * sr)):
+            i = i0 + j
+            if i >= n:
+                break
+            env = math.sin(math.pi * j / (0.28 * sr)) ** 1.5
+            mau = 0.05 * env * bo_sinh.tiep()
+            trai[i] += mau * 0.7
+            phai[i] += mau * 0.4
+    for k in range(int(so_giay * 3)):
+        t0 = 0.17 + k * 0.331 + 0.09 * math.sin(k * 1.7)
+        _them_xung_click(trai, phai, sr, t0, 1800.0 + 400.0 * math.sin(k), 0.035, 0.5 + 0.3 * math.sin(k * 0.9))
+    trai, phai = _vong_lap_muot(trai, phai, int(sr * so_giay), int(sr * 1.0))
+    trai = [_gioi_han_mem(x) for x in trai]
+    phai = [_gioi_han_mem(x) for x in phai]
+    return _chuan_hoa_peak(trai, phai, peak_muc_tieu=0.42)
+
+
+def _tao_ambient_dong_ho_bi_an(sr: int = SAMPLE_RATE_AMBIENT, so_giay: float = THOI_LUONG_AMBIENT_GIAY) -> tuple[list[float], list[float]]:
+    """Dong ho qua lac tich-tac 1Hz + drone tram bi an (2 sin lech pha cham)."""
+    n = int(sr * (so_giay + 1.0))
+    trai = [0.0] * n
+    phai = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        drone = 0.05 * math.sin(2.0 * math.pi * 55.0 * t) + 0.03 * math.sin(2.0 * math.pi * 82.5 * t + 0.7 * math.sin(2.0 * math.pi * t / 6.0))
+        trai[i] = drone
+        phai[i] = drone * 0.92
+    for k in range(int(so_giay + 1)):
+        la_tich = k % 2 == 0
+        _them_xung_click(trai, phai, sr, k + 0.05, 2600.0 if la_tich else 2100.0, 0.22, 0.38 if la_tich else 0.62)
+    trai, phai = _vong_lap_muot(trai, phai, int(sr * so_giay), int(sr * 0.04))
+    trai = [_gioi_han_mem(x) for x in trai]
+    phai = [_gioi_han_mem(x) for x in phai]
+    return _chuan_hoa_peak(trai, phai, peak_muc_tieu=0.5)
+
+
+def _tao_ambient_pho_co_dem(sr: int = SAMPLE_RATE_AMBIENT, so_giay: float = THOI_LUONG_AMBIENT_GIAY) -> tuple[list[float], list[float]]:
+    """Gio dem qua ngo pho da + de keu xa + tieng chuong nha tho vong lai rat xa."""
+    n = int(sr * (so_giay + 1.0))
+    trai = [x * 4.0 for x in _loc_thong_thap(_nhieu_nau(n, 31), 0.05)]
+    phai = [x * 4.0 for x in _loc_thong_thap(_nhieu_nau(n, 32), 0.05)]
+    for i in range(n):
+        t = i / sr
+        chu_ky = t % 1.6
+        if chu_ky < 0.36:
+            env = max(0.0, math.sin(math.pi * chu_ky / 0.36)) ** 0.7
+            xung = max(0.0, math.sin(2.0 * math.pi * 18.0 * chu_ky)) ** 1.6
+            mau = 0.035 * env * xung * math.sin(2.0 * math.pi * 4200.0 * t)
+            trai[i] += mau * 0.8
+            phai[i] += mau * 0.5
+    for t0 in (6.0, 18.0):
+        i0 = int(t0 * sr)
+        for j in range(int(4.5 * sr)):
+            i = i0 + j
+            if i >= n:
+                break
+            dt = j / sr
+            env = math.exp(-dt * 0.9)
+            mau = 0.06 * env * (math.sin(2.0 * math.pi * 392.0 * dt) + 0.5 * math.sin(2.0 * math.pi * 784.0 * dt) + 0.25 * math.sin(2.0 * math.pi * 1176.0 * dt))
+            trai[i] += mau * 0.45
+            phai[i] += mau * 0.6
+    trai, phai = _vong_lap_muot(trai, phai, int(sr * so_giay), int(sr * 1.0))
+    trai = [_gioi_han_mem(x) for x in trai]
+    phai = [_gioi_han_mem(x) for x in phai]
+    return _chuan_hoa_peak(trai, phai, peak_muc_tieu=0.45)
+
+
+BAN_DO_HAM_TAO_AMBIENT: dict[str, Callable[[int, float], tuple[list[float], list[float]]]] = {
+    "thien_nhien.mp3": _tao_ambient_thien_nhien,
+    "thu_vien_co.mp3": _tao_ambient_thu_vien_co,
+    "dong_ho_bi_an.mp3": _tao_ambient_dong_ho_bi_an,
+    "pho_co_dem.mp3": _tao_ambient_pho_co_dem,
+}
+
+
+def tao_am_nen_moi_truong(
+    thu_muc_ambient: Path | None = None,
+    ghi_de: bool = False,
+    thoi_luong_giay: float = THOI_LUONG_AMBIENT_GIAY,
+    tmp_dir: Path | None = None,
+) -> dict[str, list[Path]]:
+    """Sinh 4 file am nen moi truong loop muot vao public/ambient/ (stdlib + FFmpeg)."""
+    amb_dir = thu_muc_ambient or THU_MUC_AMBIENT_MAC_DINH
+    amb_dir.mkdir(parents=True, exist_ok=True)
+    da_tao: list[Path] = []
+    bo_qua: list[Path] = []
+    with tempfile.TemporaryDirectory(prefix="tao_ambient_") as tmp_str:
+        thu_muc_tam = tmp_dir or Path(tmp_str)
+        for ten_file in DANH_SACH_TEN_AMBIENT:
+            dich = amb_dir / ten_file
+            if dich.exists() and dich.stat().st_size > 0 and not ghi_de:
+                print(f"[Bo qua] Da ton tai {dich} (dung --ghi-de de tao lai)")
+                bo_qua.append(dich)
+                continue
+            trai, phai = BAN_DO_HAM_TAO_AMBIENT[ten_file](SAMPLE_RATE_AMBIENT, float(thoi_luong_giay))
+            wav_tam = thu_muc_tam / f"amb_{dich.stem}.wav"
+            _ghi_wav_stereo(wav_tam, trai, phai, sr=SAMPLE_RATE_AMBIENT)
+            _chuyen_wav_sang_mp3(wav_tam, dich, bitrate="96k")
+            print(f"[OK] Da tao am nen moi truong ({thoi_luong_giay:.0f}s loop): {dich} ({dich.stat().st_size:,} bytes)")
+            da_tao.append(dich)
+    return {"da_tao": da_tao, "bo_qua": bo_qua}
+
+
 def tao_tat_ca_am_thanh_mau(
     thu_muc_sfx: Path | None = None,
     thu_muc_bgm: Path | None = None,
     ghi_de: bool = False,
     thoi_luong_bgm_giay: float = 48.0,
+    thu_muc_ambient: Path | None = None,
+    tao_ambient: bool = True,
 ) -> dict[str, list[Path]]:
     """
     Sinh 6 file SFX vao public/sfx/ va 1 file nhac nen vao public/bgm/.
@@ -783,12 +1009,17 @@ def tao_tat_ca_am_thanh_mau(
             print(f"[OK] Da tao nhac nen ({thoi_luong_bgm_giay:.0f}s loop): {dich_bgm} ({dich_bgm.stat().st_size:,} bytes)")
             da_tao.append(dich_bgm)
 
+    if tao_ambient:
+        kq_amb = tao_am_nen_moi_truong(thu_muc_ambient=thu_muc_ambient, ghi_de=ghi_de)
+        da_tao.extend(kq_amb["da_tao"])
+        bo_qua.extend(kq_amb["bo_qua"])
+
     return {"da_tao": da_tao, "bo_qua": bo_qua}
 
 
 def tao_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Tong hop offline 6 file SFX hoat hinh (public/sfx/) va 1 ban nhac nen nhe (public/bgm/)."
+        description="Tong hop offline 6 SFX (public/sfx/), 5 nhac nen (public/bgm/) va 4 am nen moi truong (public/ambient/)."
     )
     parser.add_argument(
         "--ghi-de",

@@ -241,6 +241,21 @@ def _tach_danh_sach_khong_trung(raw: str, chuan_hoa: Callable[[str], str] | None
     return ket_qua
 
 
+THU_TU_KEY_HOP_LE: tuple[str, ...] = ("forward", "reverse")
+
+
+def sap_xep_thu_tu_key(keys: list[str], thu_tu: str | None = "") -> list[str]:
+    """
+    Dao chieu danh sach API key khi GEMINI_KEY_ORDER=reverse: workflow Video10P bat dau tu key CUOI,
+    tranh dung truc dien cung key dau voi repo Video-AI dung chung bo GEMINI_API_KEYS.
+    Gia tri khac (rong / forward / sai) giu nguyen thu tu goc.
+    """
+    sach = str(thu_tu or "").strip().lower()
+    if sach in ("reverse", "nguoc", "dao_nguoc"):
+        return list(reversed(keys))
+    return list(keys)
+
+
 def lay_cau_hinh_gemini(
     duong_dan_env: Path | str | None = None,
     env_override: dict[str, str] | None = None,
@@ -249,7 +264,14 @@ def lay_cau_hinh_gemini(
     tu_file = tai_env(duong_dan_env)
     nguon: dict[str, str] = {}
     nguon.update(tu_file)
-    for k in ("GEMINI_API_KEYS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_TEXT_MODELS"):
+    for k in (
+        "GEMINI_API_KEYS",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "GEMINI_FALLBACK_MODELS",
+        "GEMINI_TEXT_MODELS",
+        "GEMINI_KEY_ORDER",
+    ):
         if os.environ.get(k):
             nguon[k] = os.environ[k]
     if env_override:
@@ -259,7 +281,7 @@ def lay_cau_hinh_gemini(
     if not raw_keys:
         raw_keys = nguon.get("GEMINI_API_KEY", "").strip()
 
-    keys = _tach_danh_sach_khong_trung(raw_keys)
+    keys = sap_xep_thu_tu_key(_tach_danh_sach_khong_trung(raw_keys), nguon.get("GEMINI_KEY_ORDER", ""))
     model = _chuan_hoa_ten_model(nguon.get("GEMINI_MODEL", "")) or MAC_DINH_MODEL
     if la_model_van_ban_da_go(model):
         print(f"[Gemini] GEMINI_MODEL='{model}' da bi go (HTTP 404) -> dung '{MAC_DINH_MODEL}'.")

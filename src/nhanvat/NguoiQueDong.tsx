@@ -1333,7 +1333,9 @@ export const NguoiQueDong: React.FC<NguoiQueDongProps> = ({
     nguoiDangNoiProp !== undefined ? nguoiDangNoiProp : daGiai.nguoiDangNoiHieuLuc;
   const laMascot = laMascotDanChuyen(thongTin.id, mascotId);
   const dangNoiHieuLuc =
-    kieuPhatNgonHieuLuc === 'dan_chuyen'
+    kieuPhatNgonHieuLuc === 'noi_tam'
+      ? false
+      : kieuPhatNgonHieuLuc === 'dan_chuyen'
       ? laMascot && Boolean(trangThai.dangNoi)
       : kieuPhatNgonHieuLuc === 'doi_thoai' && nguoiDangNoiHieuLuc !== undefined
         ? thongTin.id === nguoiDangNoiHieuLuc && Boolean(trangThai.dangNoi)

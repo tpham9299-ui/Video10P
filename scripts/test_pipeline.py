@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 from typing import Any
@@ -4817,12 +4818,12 @@ class TestTaoBoiCanhAIV30Offline(unittest.TestCase):
     def test_v30_prompt_khoa_style_bible_va_can_canh_vat_the(self) -> None:
         # 1. STYLE_BIBLE_BOI_CANH phai chua du cac chi dan khoa phong cach dong nhat
         for yeu_cau in (
-            "Flat Editorial 2.5D background illustration",
-            "European comic gouache",
-            "Kurzgesagt-style clean vector lighting",
+            "Modern Anime Background Cinema",
+            "Makoto Shinkai x Studio Ghibli x Dr. Stone",
+            "cumulus clouds",
+            "god rays",
             "warm/cool split",
             "foreground",
-            "#1a1a1a",
             "lower 30%",
             "breathing space",
             "ZERO people",
@@ -7083,6 +7084,596 @@ class TestNangCapV37Offline(unittest.TestCase):
         # Danh sach mac dinh co ten model preview thuc te
         self.assertIn("gemini-3.1-flash-image-preview", MAC_DINH_IMAGE_MODELS)
         self.assertIn("gemini-3-pro-image-preview", MAC_DINH_IMAGE_MODELS)
+
+
+class TestAnimeV40Offline(unittest.TestCase):
+    """Anime v4.0 Phan 1/2: Screenplay doi thoai, Voice Cast 5 vai, nen Anime Cinema, checkpoint & am thanh 3 lop."""
+
+    # ------------------------------------------------------------------
+    # (a) Screenplay Anime: ty le doi thoai/noi tam vuot troi + gocMayAnime
+    # ------------------------------------------------------------------
+    def _kich_ban_thuyet_minh(self) -> dict[str, Any]:
+        """Kich ban kieu cu: gan nhu toan bo la loi dan chuyen ngoi thu 3."""
+        ds_nv = [
+            {"id": "galois", "ten": "Évariste Galois", "doTuoi": "thieu_nien", "gioiTinh": "nam"},
+            {"id": "poisson", "ten": "Siméon Poisson", "doTuoi": "gia", "vaiTroKichTinh": "Giáo sư bảo thủ"},
+            {"id": "sophie", "ten": "Sophie Germain", "gioiTinh": "nu"},
+            {"id": "cauchy", "ten": "Augustin Cauchy", "vaiTroKichTinh": "Đối thủ hoài nghi"},
+        ]
+        chuong = []
+        for h in range(1, 7):
+            canh = []
+            for c in range(6):
+                loi = (
+                    f"Ở hồi {h}, Galois tiếp tục đối mặt với những bài toán khó mà các nhà Toán học đương thời "
+                    f"chưa hiểu nổi và cậu kiên nhẫn ghi chép từng ý tưởng mới lạ số {c}."
+                )
+                muc: dict[str, Any] = {
+                    "boCuc": "mo_dau" if (h == 1 and c == 0) else "ke_chuyen",
+                    "boiCanh": "pho_co_chau_au",
+                    "loiThoai": loi,
+                    "nhanVat": [{"id": "galois"}, {"id": "poisson"}],
+                }
+                if c == 3:
+                    muc["loiThoai"] = "Ba năm sau, tại Paris, mọi thứ đã khác."
+                    muc["kieuPhatNgon"] = "dan_chuyen"
+                if c == 4:
+                    muc["kieuPhatNgon"] = "doi_thoai"
+                    muc["luotThoai"] = [
+                        {"nhanVatId": "galois", "noiDung": "Thầy chưa đọc đã bảo là sai ư?", "kieuBongBong": "quat_thao"},
+                        {"nhanVatId": "poisson", "noiDung": "Ta đọc rồi, nó rối như chữ viết của cậu vậy.", "kieuBongBong": "ca_khia"},
+                    ]
+                canh.append(muc)
+            chuong.append({"id": f"chuong_{h}", "tenChuong": f"{h}. Hồi {h}", "canh": canh})
+        return {"tieuDe": "Galois", "chuDe": "Galois", "danhSachNhanVat": ds_nv, "chuong": chuong}
+
+    def test_a_screenplay_anime_ty_le_thoai_va_goc_may(self) -> None:
+        from scripts.pipeline.tao_kich_ban_10p import (
+            GOC_MAY_ANIME,
+            HO_SO_GIONG_ANIME,
+            KHUNG_6_HOI,
+            LOAI_KIEU_PHAT_NGON,
+            SYSTEM_BIEN_KICH,
+            TI_LE_DAN_CHUYEN_ANIME_TOI_DA,
+            TI_LE_THOAI_ANIME_TOI_THIEU,
+            ap_dung_screenplay_anime,
+            chuan_hoa_toan_bo_kich_ban,
+            kiem_dinh_screenplay_anime,
+            tao_prompt_tang_2_hoi,
+            tinh_ti_le_phat_ngon,
+        )
+
+        self.assertIn("noi_tam", LOAI_KIEU_PHAT_NGON)
+        self.assertEqual(len(GOC_MAY_ANIME), 8)
+        self.assertEqual(
+            set(GOC_MAY_ANIME),
+            {
+                "establishing_pan",
+                "over_the_shoulder",
+                "shot_reverse_shot",
+                "eye_cut_in",
+                "dutch_angle",
+                "dramatic_zoom_speedlines",
+                "inner_monologue",
+                "chibi_reaction",
+            },
+        )
+        self.assertIn("Naruto", SYSTEM_BIEN_KICH)
+        self.assertIn("Dr. Stone", SYSTEM_BIEN_KICH)
+
+        kb, _ = chuan_hoa_toan_bo_kich_ban(self._kich_ban_thuyet_minh())
+        truoc = tinh_ti_le_phat_ngon(kb)
+        self.assertGreater(truoc["tiLeDanChuyen"], 0.5)
+
+        kb, nhat_ky = ap_dung_screenplay_anime(kb)
+        bc = kiem_dinh_screenplay_anime(kb)
+        self.assertTrue(bc["dat"], bc["loi"])
+        self.assertGreaterEqual(bc["tiLeThoai"], TI_LE_THOAI_ANIME_TOI_THIEU)
+        self.assertLessEqual(bc["tiLeDanChuyen"], TI_LE_DAN_CHUYEN_ANIME_TOI_DA)
+        self.assertTrue(bc["coldOpenDoiThoai"])
+        self.assertTrue(nhat_ky)
+        tat_ca = [c for ch in kb["chuong"] for c in ch["canh"]]
+        self.assertEqual(bc["soCanhCoGocMayAnime"], len(tat_ca))
+        for c in tat_ca:
+            self.assertIn(c["gocMayAnime"], GOC_MAY_ANIME)
+            self.assertIn(c["hoSoGiong"], HO_SO_GIONG_ANIME)
+            if c["kieuPhatNgon"] == "dan_chuyen":
+                self.assertEqual(c["hoSoGiong"], "dan_chuyen_anime")
+            else:
+                self.assertTrue(c.get("nguoiNoi"))
+        # The chuyen moc thoi gian ngan duoc uu tien GIU lam loi dan
+        the_chuyen_moc = [c for c in tat_ca if c["loiThoai"].startswith("Ba năm sau")]
+        self.assertTrue(any(c["kieuPhatNgon"] == "dan_chuyen" for c in the_chuyen_moc))
+        # Canh luot thoai -> shot_reverse_shot, luot ca khia co khoang lang 250-500ms
+        canh_lt = next(c for c in tat_ca if c.get("luotThoai"))
+        self.assertEqual(canh_lt["gocMayAnime"], "shot_reverse_shot")
+        self.assertTrue(all(250 <= lt["khoangLangTruocMs"] <= 500 for lt in canh_lt["luotThoai"]))
+        # Ho so giong co dinh cho tung nhan vat (5 vai)
+        hsg = {nv["id"]: nv["hoSoGiong"] for nv in kb["danhSachNhanVat"]}
+        self.assertEqual(hsg["galois"], "thien_tai_tre")
+        self.assertEqual(hsg["poisson"], "giao_su_tram")
+        self.assertEqual(hsg["sophie"], "nu_dong_hanh")
+        self.assertEqual(hsg["cauchy"], "doi_thu_gat")
+
+        # Chuan hoa canh: noi_tam khoa mieng + bong bong suy_nghi, khoangLangTruocMs ep [250, 500], enum sai bi bo
+        raw_nt = {
+            "tieuDe": "T",
+            "chuDe": "T",
+            "danhSachNhanVat": [{"id": "galois", "ten": "Galois"}],
+            "chuong": [
+                {
+                    "id": "chuong_1",
+                    "tenChuong": "1",
+                    "canh": [
+                        {
+                            "kieuPhatNgon": "noi_tam",
+                            "nguoiNoi": "galois",
+                            "gocMayAnime": "khong_hop_le",
+                            "khoangLangTruocMs": 900,
+                            "loiThoai": "Khoan đã... nếu đảo ngược phép toán thì sao?",
+                            "nhanVat": [{"id": "galois", "dangNoi": True, "bongBongThoai": "Hừm..."}],
+                        },
+                        {
+                            "kieuPhatNgon": "doi_thoai",
+                            "khoangLangTruocMs": 100,
+                            "hoSoGiong": "doi_thu_gat",
+                            "loiThoai": "Cậu sai rồi.",
+                            "luotThoai": [
+                                {"nhanVatId": "galois", "noiDung": "Mình nghĩ thầm thôi.", "kieuPhatNgon": "noi_tam"}
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+        kb_nt, _ = chuan_hoa_toan_bo_kich_ban(raw_nt)
+        c_nt, c_dt = kb_nt["chuong"][0]["canh"]
+        self.assertEqual(c_nt["kieuPhatNgon"], "noi_tam")
+        self.assertEqual(c_nt["nguoiDangNoi"], "galois")
+        self.assertFalse(c_nt["nhanVat"][0]["dangNoi"])
+        self.assertEqual(c_nt["nhanVat"][0]["kieuBongBong"], "suy_nghi")
+        self.assertNotIn("gocMayAnime", c_nt)
+        self.assertEqual(c_nt["khoangLangTruocMs"], 500)
+        self.assertEqual(c_dt["khoangLangTruocMs"], 250)
+        self.assertEqual(c_dt["hoSoGiong"], "doi_thu_gat")
+        self.assertEqual(c_dt["luotThoai"][0]["kieuPhatNgon"], "noi_tam")
+        self.assertEqual(c_dt["luotThoai"][0]["kieuBongBong"], "suy_nghi")
+
+        # Prompt Tang 2 mang du chi dan Screenplay Anime cho moi hoi
+        bp = {
+            "tieuDe": "Galois",
+            "danhSachNhanVat": [{"id": "galois", "ten": "Galois"}],
+            "danhSachBoiCanhAI": [],
+            "hookMoMan": {},
+        }
+        hoi = {"tenChuong": "Hồi 3", "boiCanhChinh": "pho_co_chau_au", "thoiTietChinh": "nang_dep", "tomTat": "Eureka"}
+        p3 = tao_prompt_tang_2_hoi(bp, hoi, KHUNG_6_HOI[2], "di_dom_gan_gui", "Hồi 2")
+        for kw in (
+            "SCREENPLAY ANIME v4.0",
+            "EUREKA KIEU DR. STONE",
+            "noi_tam",
+            "gocMayAnime",
+            "inner_monologue",
+            "nguoiNoi",
+            "nguoiNghe",
+            "hoSoGiong",
+            "khoangLangTruocMs",
+            "85-90%",
+        ):
+            self.assertIn(kw, p3, f"Prompt tang 2 thieu '{kw}'")
+        p1 = tao_prompt_tang_2_hoi(bp, hoi, KHUNG_6_HOI[0], "di_dom_gan_gui", "")
+        self.assertIn("COLD OPEN ANIME", p1)
+
+    # ------------------------------------------------------------------
+    # (b) Voice Cast Engine 5 vai + aecho noi tam + nhip lang dong bo frame/RMS/SRT
+    # ------------------------------------------------------------------
+    def test_b_voice_cast_5_ho_so_giong_va_aecho_noi_tam(self) -> None:
+        from scripts.pipeline.chuanbi_dai import (
+            BO_LOC_NOI_TAM,
+            HO_SO_GIONG_ANIME,
+            bam_noi_dung_tts,
+            lay_ho_so_giong_anime,
+            tinh_moc_va_rms_luot_thoai,
+            tinh_nghi_nhip_hai_luot_thoai,
+            xac_dinh_cau_hinh_tts_canh,
+        )
+
+        self.assertEqual(BO_LOC_NOI_TAM, "aecho=0.8:0.88:45:0.25")
+        ky_vong = {
+            "thien_tai_tre": ("vi-VN-NamMinhNeural", "+8%", "+3Hz"),
+            "giao_su_tram": ("vi-VN-NamMinhNeural", "-2%", "-6Hz"),
+            "doi_thu_gat": ("vi-VN-NamMinhNeural", "+6%", "+1Hz"),
+            "nu_dong_hanh": ("vi-VN-HoaiMyNeural", "+4%", "+2Hz"),
+            "dan_chuyen_anime": ("vi-VN-NamMinhNeural", None, None),
+        }
+        self.assertEqual(set(HO_SO_GIONG_ANIME), set(ky_vong))
+        for ten, (voice, rate, pitch) in ky_vong.items():
+            hs = HO_SO_GIONG_ANIME[ten]
+            self.assertEqual(hs["voice"], voice)
+            if rate is not None:
+                self.assertEqual(hs["rate"], rate)
+                self.assertEqual(hs["pitch"], pitch)
+            # EQ nhe, KHONG asetrate/rubberband de tranh giong robot
+            self.assertNotIn("asetrate", hs["boLoc"])
+            self.assertNotIn("rubberband", hs["boLoc"])
+        self.assertIn("equalizer=f=160", HO_SO_GIONG_ANIME["giao_su_tram"]["boLoc"])
+        self.assertIn("equalizer=f=1600", HO_SO_GIONG_ANIME["doi_thu_gat"]["boLoc"])
+        # nu_dong_hanh bieu cam linh hoat theo cam xuc
+        self.assertNotEqual(lay_ho_so_giong_anime("nu_dong_hanh", "hai_huoc")["rate"], lay_ho_so_giong_anime("nu_dong_hanh", "tram_lang")["rate"])
+        self.assertIsNone(lay_ho_so_giong_anime("khong_ton_tai"))
+
+        # Noi tam -> aecho; doi thoai -> khong aecho; kich ban cu (khong hoSoGiong) giu nguyen khoa giong v3.6
+        c_nt = xac_dinh_cau_hinh_tts_canh(
+            {"kieuPhatNgon": "noi_tam", "nguoiNoi": "galois", "hoSoGiong": "thien_tai_tre", "khoangLangTruocMs": 420, "nhanVat": [{"id": "galois"}]},
+            env_cfg={},
+        )
+        self.assertEqual(c_nt["kieuPhatNgon"], "noi_tam")
+        self.assertTrue(c_nt["boLocAmSac"].endswith(BO_LOC_NOI_TAM))
+        self.assertEqual((c_nt["rate"], c_nt["pitch"]), ("+8%", "+3Hz"))
+        self.assertAlmostEqual(c_nt["nghiDauGiay"], 0.42, places=3)
+        c_nt_cu = xac_dinh_cau_hinh_tts_canh(
+            {"kieuPhatNgon": "noi_tam", "nguoiDangNoi": "galois", "nhanVat": [{"id": "galois"}]}, env_cfg={}
+        )
+        self.assertIn(BO_LOC_NOI_TAM, c_nt_cu["boLocAmSac"])
+        c_dt = xac_dinh_cau_hinh_tts_canh(
+            {"kieuPhatNgon": "doi_thoai", "nguoiDangNoi": "sophie", "camXucGiong": "hai_huoc", "nhanVat": [{"id": "sophie"}]},
+            env_cfg={},
+            danh_sach_nv=[{"id": "sophie", "gioiTinh": "nu", "hoSoGiong": "nu_dong_hanh"}],
+        )
+        self.assertEqual(c_dt["voice"], "vi-VN-HoaiMyNeural")
+        self.assertNotIn("aecho", c_dt["boLocAmSac"])
+        c_cu = xac_dinh_cau_hinh_tts_canh({"boCuc": "ke_chuyen", "loiThoai": "x"}, env_cfg={})
+        self.assertEqual((c_cu["voice"], c_cu["boLocAmSac"], c_cu["hoSoGiong"]), ("vi-VN-NamMinhNeural", "", ""))
+        # Hash cache doi khi doi bo loc am sac, giu nguyen khi khong co bo loc (tuong thich cache cu)
+        self.assertNotEqual(
+            bam_noi_dung_tts("Câu", "v", "+0%", "+0Hz", bo_loc_am_sac="aecho=0.8:0.88:45:0.25"),
+            bam_noi_dung_tts("Câu", "v", "+0%", "+0Hz"),
+        )
+        self.assertEqual(bam_noi_dung_tts("Câu", "v", "+0%", "+0Hz", bo_loc_am_sac=""), bam_noi_dung_tts("Câu", "v", "+0%", "+0Hz"))
+
+        # Nhip tho phim: khoangLangTruocMs ep 250-500ms, dich dung moc frame + RMS 0.0
+        self.assertEqual(tinh_nghi_nhip_hai_luot_thoai({"khoangLangTruocMs": 900}), 0.5)
+        self.assertEqual(tinh_nghi_nhip_hai_luot_thoai({"khoangLangTruocMs": 100}), 0.25)
+        luot, rms, tong = tinh_moc_va_rms_luot_thoai(
+            [{"noiDung": "a"}, {"noiDung": "b", "khoangLangTruocMs": 450}],
+            [1.0, 1.0],
+            [[0.5] * 30, [0.5] * 30],
+            fps=30,
+            dung_nhip_hai_dong=True,
+            nghi_dau_giay=0.3,
+        )
+        self.assertEqual(luot[0]["batDauFrame"], 9)
+        self.assertEqual(luot[1]["batDauFrame"], 30 + 9 + 14)
+        self.assertEqual(rms[:9], [0.0] * 9)
+        self.assertEqual(len(rms), luot[1]["ketThucFrame"])
+        self.assertAlmostEqual(tong, 0.3 + 1.0 + 0.45 + 1.0, places=3)
+
+    def test_b2_chuan_bi_audio_long_tieng_da_vai_dong_bo_srt(self) -> None:
+        from scripts.pipeline.chuanbi_dai import BO_LOC_NOI_TAM, chuan_bi_audio_va_du_lieu_render
+
+        du_lieu = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=1)
+        du_lieu["danhSachNhanVat"] = [
+            {"id": "pythagoras", "ten": "Pythagoras", "hoSoGiong": "giao_su_tram"},
+            {"id": "hippasus", "ten": "Hippasus", "hoSoGiong": "thien_tai_tre"},
+        ]
+        canh_lt = du_lieu["chuong"][1]["canh"][0]
+        canh_lt.update(
+            {
+                "kieuPhatNgon": "doi_thoai",
+                "khoangLangTruocMs": 400,
+                "loiThoai": "Pythagoras: Năm 1950 ư? Hippasus: Không, căn hai là vô tỉ!",
+                "luotThoai": [
+                    {"nhanVatId": "pythagoras", "noiDung": "Pythagoras: Năm 1950 ư?"},
+                    {"nhanVatId": "hippasus", "noiDung": "Mình phải nói ra sự thật...", "kieuPhatNgon": "noi_tam", "khoangLangTruocMs": 500},
+                    {"nhanVatId": "hippasus", "noiDung": "Không, căn hai là vô tỉ!", "kieuBongBong": "ca_khia"},
+                ],
+            }
+        )
+        canh_nt = du_lieu["chuong"][2]["canh"][0]
+        canh_nt.update({"kieuPhatNgon": "noi_tam", "nguoiNoi": "pythagoras", "nguoiDangNoi": "pythagoras"})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            slug = "test_anime_v4"
+            (root / "du_lieu" / slug).mkdir(parents=True)
+            (root / "du_lieu" / slug / "nhap_kich_ban.json").write_text(json.dumps(du_lieu, ensure_ascii=False), encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                f_render, tk = chuan_bi_audio_va_du_lieu_render(
+                    slug=slug,
+                    thu_muc_du_lieu=root / "du_lieu",
+                    thu_muc_public=root / "public",
+                    thu_muc_out=root / "out",
+                    env_override={},
+                    tts_generator=lambda cid, txt, p: p.write_bytes(b"MP3"),
+                    duration_prober=lambda _: 2.0,
+                    rms_extractor=lambda p, f: [0.4] * 60,
+                    audio_concatenator=lambda ds, out, nghi: out.write_bytes(b"MP3") or out,
+                )
+            cache = json.loads((root / "du_lieu" / slug / "cache_audio.json").read_text(encoding="utf-8"))
+            id_lt = canh_lt["id"]
+            self.assertEqual(cache[f"{id_lt}_luot_01"]["rate"], "-2%")
+            self.assertEqual(cache[f"{id_lt}_luot_01"]["pitch"], "-6Hz")
+            self.assertIn(BO_LOC_NOI_TAM, cache[f"{id_lt}_luot_02"]["boLocAmSac"])
+            self.assertNotIn("aecho", cache[f"{id_lt}_luot_03"].get("boLocAmSac", ""))
+            self.assertIn(BO_LOC_NOI_TAM, cache[canh_nt["id"]]["boLocAmSac"])
+            self.assertEqual(tk["thongKeVaiNoi"].get("noi_tam"), 2)
+
+            render = json.loads(f_render.read_text(encoding="utf-8"))
+            c_r = next(c for ch in render["chuong"] for c in ch["canh"] if c["id"] == id_lt)
+            ds_lt = c_r["luotThoai"]
+            # Khoang lang dau canh 400ms = 12 frame; truoc luot 2 la 500ms = 15 frame
+            self.assertEqual(ds_lt[0]["batDauFrame"], 12)
+            self.assertEqual(ds_lt[1]["batDauFrame"] - ds_lt[0]["ketThucFrame"], 15)
+            self.assertEqual(c_r["denFrame"] - c_r["tuFrame"] >= ds_lt[-1]["ketThucFrame"], True)
+            srt = (root / "out" / slug / "phu_de.srt").read_text(encoding="utf-8")
+            self.assertIn("1950", srt)
+            self.assertNotIn("Pythagoras:", srt)
+
+    # ------------------------------------------------------------------
+    # (c) STYLE_BIBLE chuan Modern Anime Background Cinema
+    # ------------------------------------------------------------------
+    def test_c_style_bible_anime_cinema(self) -> None:
+        for kw in (
+            "Modern Anime Background Cinema",
+            "Makoto Shinkai",
+            "Ghibli",
+            "Dr. Stone",
+            "cumulus clouds",
+            "god rays",
+            "through windows",
+            "historical architecture",
+            "foreground",
+            "background",
+            "lower 30%",
+            "half-body",
+            "ZERO people",
+            "ZERO text",
+            "16:9 widescreen",
+        ):
+            self.assertIn(kw, STYLE_BIBLE_BOI_CANH, f"STYLE_BIBLE_BOI_CANH thieu '{kw}'")
+        self.assertNotIn("Flat Editorial", STYLE_BIBLE_BOI_CANH)
+        self.assertIn("Modern Anime Background Cinema", STYLE_BIBLE_CAN_CANH_VAT_THE)
+        self.assertIn("ZERO people", STYLE_BIBLE_CAN_CANH_VAT_THE)
+        p = tao_prompt_boi_canh(boi_canh="thu_vien_co_dien", thoi_tiet="nang_dep")
+        self.assertIn(STYLE_BIBLE_BOI_CANH, p)
+
+    # ------------------------------------------------------------------
+    # (d) Checkpoint / Resume theo hoi + GEMINI_KEY_ORDER=reverse
+    # ------------------------------------------------------------------
+    def test_d_checkpoint_resume_va_dao_chieu_key(self) -> None:
+        from scripts.pipeline.gemini_client import lay_cau_hinh_gemini, sap_xep_thu_tu_key
+        from scripts.pipeline.tao_kich_ban_10p import (
+            bien_kich_3_tang,
+            duong_dan_checkpoint_hoi,
+            liet_ke_checkpoint_hoi,
+            luu_checkpoint_hoi,
+            tai_checkpoint_hoi,
+            xoa_checkpoint_hoi,
+        )
+
+        class GeminiDutGiuaChung:
+            def __init__(self, hoi_loi: int | None) -> None:
+                self.hoi_loi = hoi_loi
+                self.da_goi: list[str] = []
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> Any:
+                if "DAN Y 6 HOI" in prompt:
+                    self.da_goi.append("dan_y")
+                    return {
+                        "tieuDe": "Galois và nhóm hoán vị",
+                        "chuDe": "Galois",
+                        "danhSachNhanVat": [
+                            {"id": "galois", "ten": "Évariste Galois", "doTuoi": "thieu_nien"},
+                            {"id": "poisson", "ten": "Siméon Poisson", "doTuoi": "gia"},
+                        ],
+                        "cacHoi": [
+                            {"soHoi": i, "tenChuong": f"{i}. Hồi {i}", "tomTat": f"Tóm tắt {i}", "boiCanhChinh": "pho_co_chau_au"}
+                            for i in range(1, 7)
+                        ],
+                    }
+                m = re.search(r"HOI (\d)/6", prompt)
+                if m:
+                    so = int(m.group(1))
+                    self.da_goi.append(f"hoi_{so}")
+                    if self.hoi_loi == so:
+                        raise RuntimeError("Gia lap het quota giua chung")
+                    return {
+                        "canh": [
+                            {
+                                "boCuc": "doi_thoai",
+                                "kieuPhatNgon": "doi_thoai",
+                                "loiThoai": "x",
+                                "luotThoai": [
+                                    {"nhanVatId": "galois", "noiDung": " ".join(["Thầy hãy nghe em giải thích nhóm hoán vị này"] * 3)},
+                                    {"nhanVatId": "poisson", "noiDung": " ".join(["Cậu viết rối quá ta không đọc nổi đâu"] * 3)},
+                                ],
+                                "nhanVat": [{"id": "galois"}, {"id": "poisson"}],
+                            }
+                            for _ in range(8)
+                        ]
+                    }
+                if "TU KIEM DINH" in prompt:
+                    return {"diemTongThe": 9.0, "nhanXetChung": "Tốt", "canhCanSua": [], "baiHocMoi": []}
+                return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            goc = Path(tmp)
+            slug = "galois_checkpoint"
+            base = goc / slug
+            g1 = GeminiDutGiuaChung(hoi_loi=3)
+            with redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+                bien_kich_3_tang(chu_de="Galois", slug=slug, client=g1, thu_muc_du_lieu=goc, bat_tu_kiem_dinh=False)  # type: ignore[arg-type]
+            self.assertEqual(liet_ke_checkpoint_hoi(base), [1, 2])
+            ck1 = json.loads(duong_dan_checkpoint_hoi(base, 1).read_text(encoding="utf-8"))
+            self.assertEqual(ck1["phienBan"], "anime_v4")
+            self.assertIn("danY", ck1)
+
+            # Mo phong runner CI moi: chi con checkpoint (mat toan bo cache_chuong/)
+            import shutil as _shutil
+
+            _shutil.rmtree(base / "cache_chuong")
+            g2 = GeminiDutGiuaChung(hoi_loi=None)
+            with redirect_stdout(io.StringIO()):
+                f_json, _f_md, kq = bien_kich_3_tang(
+                    chu_de="Galois", slug=slug, client=g2, thu_muc_du_lieu=goc, bat_tu_kiem_dinh=False  # type: ignore[arg-type]
+                )
+            self.assertNotIn("dan_y", g2.da_goi)
+            self.assertNotIn("hoi_1", g2.da_goi)
+            self.assertNotIn("hoi_2", g2.da_goi)
+            for so in (3, 4, 5, 6):
+                self.assertIn(f"hoi_{so}", g2.da_goi)
+            self.assertTrue(f_json.exists())
+            self.assertEqual(len(kq["chuong"]), 6)
+            self.assertEqual(liet_ke_checkpoint_hoi(base), [1, 2, 3, 4, 5, 6])
+            self.assertTrue(all(c.get("gocMayAnime") for ch in kq["chuong"] for c in ch["canh"]))
+
+            # Checkpoint cua dan y khac bi tu choi; xoa checkpoint sau khi hoan tat
+            bp_khac = {"tieuDe": "Khác", "danhSachNhanVat": [{"id": "x"}], "cacHoi": []}
+            self.assertIsNone(tai_checkpoint_hoi(base, 1, bp_khac))
+            luu_checkpoint_hoi(base, 2, {"canh": [{"id": "c"}]}, bp_khac, slug)
+            self.assertIsNotNone(tai_checkpoint_hoi(base, 2, bp_khac))
+            self.assertEqual(xoa_checkpoint_hoi(base), 6)
+            self.assertEqual(liet_ke_checkpoint_hoi(base), [])
+
+        # GEMINI_KEY_ORDER=reverse dao chieu xoay vong key (tranh dung truc dien Video-AI)
+        self.assertEqual(sap_xep_thu_tu_key(["a", "b", "c"], "reverse"), ["c", "b", "a"])
+        self.assertEqual(sap_xep_thu_tu_key(["a", "b", "c"], ""), ["a", "b", "c"])
+        self.assertEqual(sap_xep_thu_tu_key(["a", "b", "c"], "khong_ro"), ["a", "b", "c"])
+        with tempfile.TemporaryDirectory() as tmp_env:
+            env_rong = Path(tmp_env) / ".env"
+            keys_rev, _ = lay_cau_hinh_gemini(
+                duong_dan_env=env_rong, env_override={"GEMINI_API_KEYS": "k1,k2,k3", "GEMINI_KEY_ORDER": "reverse"}
+            )
+            keys_fwd, _ = lay_cau_hinh_gemini(
+                duong_dan_env=env_rong, env_override={"GEMINI_API_KEYS": "k1,k2,k3", "GEMINI_KEY_ORDER": "forward"}
+            )
+        self.assertEqual(keys_rev, ["k3", "k2", "k1"])
+        self.assertEqual(keys_fwd, ["k1", "k2", "k3"])
+
+        # Workflow: env GEMINI_KEY_ORDER=reverse + actions/cache checkpoint (save if: always()) + khong commit checkpoint
+        yml = (GOC_DU_AN / ".github" / "workflows" / "tu-dong-video10p.yml").read_text(encoding="utf-8")
+        self.assertRegex(yml, r"(?m)^env:\n  GEMINI_KEY_ORDER: reverse$")
+        self.assertIn("actions/cache/restore@v4", yml)
+        self.assertRegex(yml, r"if: always\(\)\n(?:\s+continue-on-error: true\n)?\s+uses: actions/cache/save@v4")
+        self.assertIn("du_lieu/*/checkpoint_hoi_*.json", yml)
+        self.assertIn('! -name "checkpoint_hoi_*.json"', yml)
+        self.assertIn("workflow_dispatch:", yml)
+        self.assertIn('"loai": "callback_10p"', yml)
+        self.assertNotIn("schedule:", yml)
+        self.assertIn("du_lieu/*/checkpoint_hoi_*.json", (GOC_DU_AN / ".gitignore").read_text(encoding="utf-8"))
+
+    # ------------------------------------------------------------------
+    # (e) Am thanh 3 lop FFmpeg: thoai + nhac 4 sac thai sidechain + ambient -28 LUFS
+    # ------------------------------------------------------------------
+    def test_e_am_thanh_3_lop_ffmpeg(self) -> None:
+        import shutil as _shutil
+
+        from scripts.pipeline import render_dai as rd
+        from scripts.pipeline.tao_am_thanh_mau import (
+            BAN_DO_HAM_TAO_AMBIENT,
+            DANH_SACH_TEN_AMBIENT,
+            tao_am_nen_moi_truong,
+        )
+        from scripts.pipeline.tao_kich_ban_10p import LOAI_BOI_CANH
+
+        self.assertEqual(
+            DANH_SACH_TEN_AMBIENT,
+            ("thien_nhien.mp3", "thu_vien_co.mp3", "dong_ho_bi_an.mp3", "pho_co_dem.mp3"),
+        )
+        # Tong hop tat dinh (2 lan chay giong het) & dung so mau loop
+        for ten, ham in BAN_DO_HAM_TAO_AMBIENT.items():
+            t1, p1 = ham(2000, 2.0)
+            t2, _ = ham(2000, 2.0)
+            self.assertEqual(len(t1), 4000, ten)
+            self.assertEqual(len(p1), 4000, ten)
+            self.assertEqual(t1[:200], t2[:200], ten)
+            self.assertLessEqual(max(abs(x) for x in t1), 1.0)
+            self.assertGreater(max(abs(x) for x in t1), 0.05, ten)
+        # Moi trong 23 boi canh deu anh xa sang 1 trong 4 ambient
+        loai_amb = {x[:-4] for x in DANH_SACH_TEN_AMBIENT}
+        for bc in LOAI_BOI_CANH:
+            self.assertIn(rd.chon_ambient_cho_canh({"boiCanh": bc}), loai_amb, bc)
+        self.assertEqual(rd.chon_ambient_cho_canh({"boiCanh": "rung_nui_thien_nhien", "thoiTiet": "ban_dem"}), "pho_co_dem")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            amb_dir = Path(tmp) / "ambient"
+            amb_dir.mkdir()
+            for ten in DANH_SACH_TEN_AMBIENT:
+                (amb_dir / ten).write_bytes(b"MP3")
+            du = {
+                "chuong": [
+                    {"id": "chuong_1", "canh": [{"id": "a", "tuFrame": 0, "denFrame": 300, "boiCanh": "rung_nui_thien_nhien"}]},
+                    {"id": "chuong_2", "canh": [{"id": "b", "tuFrame": 300, "denFrame": 600, "boiCanh": "vuon_tao_dong_que"}]},
+                    {"id": "chuong_3", "canh": [{"id": "c", "tuFrame": 600, "denFrame": 900, "boiCanh": "phong_giam_co"}]},
+                ]
+            }
+            lich = rd.tinh_lich_trinh_ambient(du, fps=30, thu_muc_ambient=amb_dir)
+            self.assertEqual([d["loaiAmbient"] for d in lich], ["thien_nhien", "dong_ho_bi_an"])
+            self.assertEqual(lich[0]["cacHoi"], [1, 2])
+            self.assertEqual(rd.tinh_lich_trinh_ambient(du, fps=30, thu_muc_ambient=Path(tmp) / "khong_co"), [])
+
+            doan_nhac = [
+                {"fileNhac": Path("a.mp3"), "thoiLuongGiay": 15.0},
+                {"fileNhac": Path("b.mp3"), "thoiLuongGiay": 15.0},
+            ]
+            fc = rd.tao_filter_hau_ky_audio(30.0, True, True, cac_doan_nhac=doan_nhac, cac_doan_ambient=lich)
+            self.assertIn("sidechaincompress=", fc)
+            self.assertIn("loudnorm=I=-28", fc)
+            self.assertIn("amix=inputs=3", fc)
+            self.assertIn("[amb]", fc)
+            self.assertIn("[3:a]", fc)  # input 0 video, 1-2 nhac nen, 3-4 ambient
+            self.assertIn("loudnorm=I=-14", fc)
+            fc_ko_sc = rd.tao_filter_hau_ky_audio(30.0, True, True, cac_doan_nhac=doan_nhac, cac_doan_ambient=lich, co_sidechain=False)
+            self.assertNotIn("sidechaincompress", fc_ko_sc)
+            self.assertIn("volume=-6dB", fc_ko_sc)
+            # Khong ambient -> chuoi cu 2 lop giu nguyen (tuong thich nguoc)
+            self.assertIn("amix=inputs=2", rd.tao_filter_hau_ky_audio(30.0, True, True, cac_doan_nhac=doan_nhac))
+            cmd = rd.dung_lenh_hau_ky_audio_ffmpeg(
+                Path("in.mp4"), Path("out.mp4"), 30.0, True, cac_doan_nhac=doan_nhac, cac_doan_ambient=lich
+            )
+            self.assertEqual(sum(1 for x in cmd if x == "-stream_loop"), 4)
+            self.assertIn(str(lich[0]["fileAmbient"]), cmd)
+            self.assertIn("-shortest", cmd)
+
+            # Fallback: lenh 3 lop loi -> tu thu lai 2 lop (bo ambient) truoc khi giu nguyen video
+            lenh_da_chay: list[str] = []
+
+            def chay_gia(cmd_g: list[str], **_kw: Any) -> None:
+                chuoi = " ".join(cmd_g)
+                lenh_da_chay.append(chuoi)
+                if "amix=inputs=3" in chuoi:
+                    raise RuntimeError("Gia lap thieu filter")
+
+            mp4_gia = Path(tmp) / "hoi_01.mp4"
+            mp4_gia.write_bytes(b"0")
+            with mock.patch.object(rd, "_chay_lenh", side_effect=chay_gia), mock.patch.object(
+                rd, "_co_luong_audio", return_value=True
+            ), mock.patch.object(rd, "do_thoi_luong_ffprobe", return_value=30.0), mock.patch.object(
+                rd, "ffmpeg_co_filter", return_value=True
+            ), redirect_stdout(io.StringIO()):
+                rd.ghep_cac_hoi_ffmpeg(
+                    [mp4_gia],
+                    Path(tmp) / "video.mp4",
+                    du_lieu_kich_ban=du,
+                    fps=30,
+                    thu_muc_ambient=amb_dir,
+                )
+            self.assertEqual(len(lenh_da_chay), 3)
+            self.assertIn("amix=inputs=3", lenh_da_chay[1])
+            self.assertNotIn("[amb]", lenh_da_chay[2])
+
+            # Sinh that 4 file ambient bang FFmpeg (bo qua neu may khong co ffmpeg)
+            if _shutil.which("ffmpeg"):
+                out_dir = Path(tmp) / "amb_that"
+                with redirect_stdout(io.StringIO()):
+                    kq = tao_am_nen_moi_truong(thu_muc_ambient=out_dir, ghi_de=True, thoi_luong_giay=3.0)
+                self.assertEqual(len(kq["da_tao"]), 4)
+                for ten in DANH_SACH_TEN_AMBIENT:
+                    self.assertGreater((out_dir / ten).stat().st_size, 1000)
+
+        # File ambient that da duoc sinh san trong public/ambient/
+        for ten in DANH_SACH_TEN_AMBIENT:
+            self.assertTrue((GOC_DU_AN / "public" / "ambient" / ten).exists(), ten)
 
 
 def main() -> int:

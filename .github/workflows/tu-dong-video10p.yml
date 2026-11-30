@@ -51,6 +51,11 @@ on:
 permissions:
   contents: write
 
+# Anime v4.0: Video10P xoay vong API key tu CUOI danh sach (GEMINI_KEY_ORDER=reverse) de khong dung
+# truc dien key dau cung luc voi repo Video-AI dung chung bo GEMINI_API_KEYS.
+env:
+  GEMINI_KEY_ORDER: reverse
+
 # Khoa trang thai theo nhom workflow de tranh 2 lan chay chong cheo ghi de bo_nho_hoc_hoi.json
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -129,6 +134,27 @@ jobs:
       - name: Chay bo kiem thu offline truoc khi san xuat
         run: npm run kiem-tra:all
 
+      - name: Tinh khoa cache Checkpoint theo tung hoi
+        id: khoa_checkpoint
+        env:
+          SLUG_INPUT: ${{ inputs.slug || '' }}
+          CHU_DE_INPUT: ${{ inputs.chu_de || '' }}
+          MA_BAI_INPUT: ${{ inputs.ma_bai || '' }}
+        run: |
+          KHOA="$(printf '%s|%s|%s' "$SLUG_INPUT" "$CHU_DE_INPUT" "$MA_BAI_INPUT" | sha256sum | cut -c1-16)"
+          echo "khoa=$KHOA" >> "$GITHUB_OUTPUT"
+          echo "Khoa checkpoint: $KHOA"
+
+      - name: Khoi phuc Checkpoint cac hoi da viet xong (chay lai khong mat hoi)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            du_lieu/*/checkpoint_hoi_*.json
+            du_lieu/*/cache_chuong/
+          key: checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-
+
       - name: San chu de, nghien cuu web, bien kich & TTS + RMS
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -171,6 +197,16 @@ jobs:
             ARGS+=("--chi-chuan-bi")
           fi
           python -X utf8 scripts/pipeline/san_xuat_lien_tuc.py "${ARGS[@]}"
+
+      - name: Luu Checkpoint tung hoi (ke ca khi job loi / bi huy / het gio)
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            du_lieu/*/checkpoint_hoi_*.json
+            du_lieu/*/cache_chuong/
+          key: checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Xuat danh sach chunk matrix cho job render song song
         id: xuat_output
@@ -465,7 +501,7 @@ jobs:
           fi
 
           # Chi add cac file JSON / Markdown nhe trong du_lieu/, tuyet doi KHONG push mp4/mp3/out
-          find du_lieu -maxdepth 2 -type f \( -name "*.json" -o -name "*.md" \) ! -name "cache_audio.json" ! -name "cache_boi_canh.json" -print0 | xargs -0 -r git add --
+          find du_lieu -maxdepth 2 -type f \( -name "*.json" -o -name "*.md" \) ! -name "cache_audio.json" ! -name "cache_boi_canh.json" ! -name "checkpoint_hoi_*.json" -print0 | xargs -0 -r git add --
 
           if [ -n "$(git status --porcelain du_lieu)" ]; then
             git commit -m "chore(ai): cap nhat bo nho hoc hoi va tu lieu/kich ban tu dong [skip ci]"
