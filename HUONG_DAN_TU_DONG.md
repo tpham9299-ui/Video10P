@@ -17,7 +17,7 @@ Hệ thống `Video10P v3.0` là dây chuyền AI tự chủ khép kín hằng n
    ```env
    GEMINI_API_KEYS=key_1,key_2,key_3
    GEMINI_MODEL=gemini-flash-latest
-   GEMINI_FALLBACK_MODELS=gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest
+   GEMINI_TEXT_MODELS=gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest
    GEMINI_IMAGE_MODELS=gemini-nano-banana-2.1,gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-3-pro-image,gemini-2.5-flash-image
 
    TTS_VOICE=vi-VN-NamMinhNeural

@@ -60,7 +60,8 @@ jobs:
   chuan-bi:
     name: 1. Chuan bi (San chu de, Nghien cuu, Bien kich, TTS + RMS & Chia Chunk)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 45 phut: du du cho san chu de + nghien cuu + bien kich + 14-20 anh AI + TTS 10 phut
+    timeout-minutes: 45
     outputs:
       slug: ${{ steps.xuat_output.outputs.slug }}
       danh_sach_hoi: ${{ steps.xuat_output.outputs.danh_sach_hoi }}
@@ -133,7 +134,8 @@ jobs:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
-          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS || 'gemini-2.5-flash,gemini-2.5-flash-lite,gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
+          GEMINI_TEXT_MODELS: ${{ vars.GEMINI_TEXT_MODELS || 'gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS || 'gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
           GEMINI_IMAGE_MODELS: ${{ secrets.GEMINI_IMAGE_MODELS || vars.GEMINI_IMAGE_MODELS || 'gemini-nano-banana-2.1,gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-3-pro-image,gemini-2.5-flash-image' }}
           TTS_VOICE: ${{ vars.TTS_VOICE || 'vi-VN-NamMinhNeural' }}
           TTS_VOICE_NGUOI_DAN: ${{ vars.TTS_VOICE_NGUOI_DAN || 'vi-VN-NamMinhNeural' }}
@@ -394,7 +396,8 @@ jobs:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
-          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS || 'gemini-2.5-flash,gemini-2.5-flash-lite,gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
+          GEMINI_TEXT_MODELS: ${{ vars.GEMINI_TEXT_MODELS || 'gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS || 'gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' }}
           TAT_NHAC_NEN: ${{ inputs.tat_nhac_nen || false }}
           TAT_VISUAL_QA: ${{ inputs.tat_visual_qa || false }}
         run: |

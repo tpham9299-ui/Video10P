@@ -376,8 +376,6 @@ class TestGeminiClientOffline(unittest.TestCase):
             self.assertEqual(
                 fb2,
                 [
-                    "gemini-2.5-flash",
-                    "gemini-2.5-flash-lite",
                     "gemini-flash-latest",
                     "gemini-flash-lite-latest",
                     "gemini-pro-latest",
@@ -518,7 +516,8 @@ class TestGeminiClientOffline(unittest.TestCase):
         def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
             if "/models/model-sai-ten:generateContent" in url:
                 return 400, '{"error": {"code": 400, "message": "Unexpected model name format"}}'
-            if "/models/gemini-2.5-flash:generateContent" in url:
+            # gemini-2.5-flash da bi go (404) -> bi loc khoi ListModels, chon ban flash ke tiep
+            if "/models/gemini-2.5-flash-preview-05-20:generateContent" in url:
                 return (
                     200,
                     json.dumps({"candidates": [{"content": {"parts": [{"text": "OK 2.5 flash"}]}}]}),
@@ -552,7 +551,7 @@ class TestGeminiClientOffline(unittest.TestCase):
         )
         kq = client.tao_van_ban("Thu 400 sai ten model")
         self.assertEqual(kq, "OK 2.5 flash")
-        self.assertEqual(client.model, "gemini-2.5-flash")
+        self.assertEqual(client.model, "gemini-2.5-flash-preview-05-20")
 
     def test_xoay_het_key_429_tu_chuyen_fallback_model(self) -> None:
         lich_su_goi: list[tuple[str, str]] = []
@@ -628,25 +627,36 @@ class TestGeminiClientOffline(unittest.TestCase):
         self.assertEqual(parse_json_an_toan(raw), {"a": 1, "b": [2, 3]})
         self.assertTrue(lam_sach_json(raw).startswith("{"))
 
-    def test_backoff_503_3_vong_chuyen_nhanh_429_2s_va_loc_model_chuan(self) -> None:
+    def test_qua_tai_503_chan_3_luot_chuyen_nhanh_429_2s_va_loc_model_chuan(self) -> None:
         import io
         from unittest import mock
 
         from scripts.pipeline.gemini_client import (
-            LICH_BACKOFF_THEO_VONG,
+            MODEL_VAN_BAN_DA_GO,
+            SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL,
             SO_VONG_TOI_DA_MAC_DINH,
             THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY,
             THOI_GIAN_NGHI_DOI_KEY_GIAY,
+            THOI_GIAN_NGHI_QUA_TAI_GIAY,
+            THOI_GIAN_TAM_NGHI_MODEL_GIAY,
+            TIMEOUT_BIEN_KICH_GIAY,
+            TIMEOUT_TRA_CUU_GIAY,
             TU_KHOA_LOAI_BO_MODEL,
             loc_va_xep_hang_models,
         )
 
-        self.assertEqual(LICH_BACKOFF_THEO_VONG, (8.0, 20.0, 40.0))
         self.assertEqual(SO_VONG_TOI_DA_MAC_DINH, 3)
+        self.assertLessEqual(SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL, 3)
+        self.assertGreaterEqual(THOI_GIAN_NGHI_QUA_TAI_GIAY, 2.0)
+        self.assertLessEqual(THOI_GIAN_NGHI_QUA_TAI_GIAY, 3.0)
         self.assertEqual(THOI_GIAN_NGHI_DOI_KEY_GIAY, 1.0)
         self.assertEqual(THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY, 2.0)
+        self.assertEqual(THOI_GIAN_TAM_NGHI_MODEL_GIAY, 900.0)
+        self.assertEqual(TIMEOUT_TRA_CUU_GIAY, 45)
+        self.assertLessEqual(TIMEOUT_BIEN_KICH_GIAY, 90)
+        self.assertEqual(MODEL_VAN_BAN_DA_GO, frozenset({"gemini-2.5-flash", "gemini-2.5-flash-lite"}))
 
-        # 0. Bo loc ListModels: loc sach toan bo model chuyen biet/khong phu hop sinh van ban
+        # 0. Bo loc ListModels: loc sach model chuyen biet & model van ban da bi go (404)
         for tk in (
             "transcribe",
             "computer-use",
@@ -683,6 +693,7 @@ class TestGeminiClientOffline(unittest.TestCase):
             {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/gemini-2.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/gemini-flash-latest", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-flash-lite-latest", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"]},
             {"name": "models/gemini-pro-latest", "supportedGenerationMethods": ["generateContent"]},
         ]
@@ -691,14 +702,13 @@ class TestGeminiClientOffline(unittest.TestCase):
             set(ds_sach),
             {
                 "gemini-flash-latest",
-                "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
+                "gemini-flash-lite-latest",
                 "gemini-2.0-flash",
                 "gemini-pro-latest",
             },
         )
 
-        # 1. Hang doi model mac dinh: khi bat dau tu gemini-flash-latest, gemini-pro-latest LUON o cuoi cung
+        # 1. Hang doi model mac dinh: gemini-flash-latest dau tien, gemini-pro-latest LUON o cuoi cung
         client_q = GeminiClient(
             api_keys=["k1"],
             model="gemini-flash-latest",
@@ -707,13 +717,9 @@ class TestGeminiClientOffline(unittest.TestCase):
             sleep_fn=lambda _: None,
         )
         hang_doi = client_q._tao_hang_doi_model()
-        self.assertEqual(hang_doi[0], "gemini-flash-latest")
-        self.assertEqual(hang_doi[-1], "gemini-pro-latest")
-        self.assertIn("gemini-2.5-flash", hang_doi[:-1])
-        self.assertIn("gemini-2.5-flash-lite", hang_doi[:-1])
-        self.assertNotIn("gemini-2.0-flash", hang_doi)
+        self.assertEqual(hang_doi, ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"])
 
-        # 2. Khi tat ca key deu 429 tren 1 model -> nghi dung 2.0s roi chuyen ngay sang model du phong (KHONG lap 3 vong)
+        # 2. Khi tat ca key deu 429 tren 1 model -> nghi dung 2.0s roi chuyen ngay sang model du phong
         cho_429: list[float] = []
         goi_429: list[tuple[str, str]] = []
 
@@ -724,79 +730,52 @@ class TestGeminiClientOffline(unittest.TestCase):
 
         client_429 = GeminiClient(
             api_keys=["key_1", "key_2"],
-            model="gemini-2.5-flash",
-            fallback_models=["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+            model="gemini-flash-latest",
+            fallback_models=["gemini-flash-latest", "gemini-flash-lite-latest"],
             http_caller=fake_429_all_keys,
             sleep_fn=cho_429.append,
         )
         with self.assertRaises(GeminiQuotaError):
             client_429.tao_van_ban("Test 429 chuyen nhanh 2s")
-        # Moi model chi thu dung 1 vong (2 key), giua 2 key nghi 1.0s, chuyen model nghi 2.0s, model cuoi thoat ngay!
         self.assertEqual(
             goi_429,
             [
-                ("gemini-2.5-flash", "key_1"),
-                ("gemini-2.5-flash", "key_2"),
-                ("gemini-2.5-flash-lite", "key_1"),
-                ("gemini-2.5-flash-lite", "key_2"),
+                ("gemini-flash-latest", "key_1"),
+                ("gemini-flash-latest", "key_2"),
+                ("gemini-flash-lite-latest", "key_1"),
+                ("gemini-flash-lite-latest", "key_2"),
             ],
         )
         self.assertEqual(cho_429, [1.0, 2.0, 1.0])
 
-        # 3. Gap 503 lien tiep 2 vong (4 luot voi 2 key) -> nghi 1.0s doi key, 8s/20s het vong -> thanh cong o vong 3
+        # 3. Gap 503 2 luot roi thanh cong o luot 3 tren CUNG model: chi nghi 2.5s/luot, khong ngu 8s/20s/40s
         cac_lan_cho: list[float] = []
         luot_503 = {"n": 0}
 
         def fake_503_then_ok(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
             luot_503["n"] += 1
-            if luot_503["n"] <= 4:
+            if luot_503["n"] <= 2:
                 return 503, '{"error": {"code": 503, "message": "The model is overloaded. Please try again later."}}'
-            return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": "OK sau 2 vong 503"}]}}]})
+            return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": "OK sau 2 luot 503"}]}}]})
 
         client_503 = GeminiClient(
             api_keys=["key_1", "key_2"],
-            model="gemini-2.5-flash",
-            fallback_models=["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-pro-latest"],
+            model="gemini-flash-latest",
+            fallback_models=["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"],
             http_caller=fake_503_then_ok,
             sleep_fn=cac_lan_cho.append,
         )
         buf = io.StringIO()
         with mock.patch("sys.stdout", buf):
-            kq = client_503.tao_van_ban("Test 503 backoff 3 vong")
-        self.assertEqual(kq, "OK sau 2 vong 503")
-        self.assertEqual(client_503.model, "gemini-2.5-flash")
-        self.assertEqual(cac_lan_cho, [1.0, 8.0, 1.0, 20.0])
-        log_txt = buf.getvalue()
-        self.assertIn("vong 1/3", log_txt)
-        self.assertIn("vong 2/3", log_txt)
-        self.assertIn("8.0s", log_txt)
-        self.assertIn("20.0s", log_txt)
+            kq = client_503.tao_van_ban("Test 503 thu gon")
+        self.assertEqual(kq, "OK sau 2 luot 503")
+        self.assertEqual(client_503.model, "gemini-flash-latest")
+        self.assertEqual(cac_lan_cho, [THOI_GIAN_NGHI_QUA_TAI_GIAY, THOI_GIAN_NGHI_QUA_TAI_GIAY])
+        self.assertTrue(all(x <= 3.0 for x in cac_lan_cho))
+        self.assertIn("luot 1/3", buf.getvalue())
+        self.assertFalse(client_503.trang_thai_phien.dang_tam_nghi("gemini-flash-latest"))
 
-        # 4. Gap 503 tron 3 vong tren model 1 -> nghi du 8s, 20s, 40s roi sang model du phong 2
-        cac_lan_cho_2: list[float] = []
-        models_goi: list[str] = []
-
-        def fake_503_full_3_vong(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
-            m = url.split("/models/")[1].split(":")[0]
-            models_goi.append(m)
-            if m == "gemini-2.5-flash":
-                return 503, "Service Unavailable"
-            return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": "OK tu 2.5-flash-lite"}]}}]})
-
-        client_chuyen = GeminiClient(
-            api_keys=["key_1", "key_2"],
-            model="gemini-2.5-flash",
-            fallback_models=["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-pro-latest"],
-            http_caller=fake_503_full_3_vong,
-            sleep_fn=cac_lan_cho_2.append,
-        )
-        kq2 = client_chuyen.tao_van_ban("Test 503 chuyen model sau 3 vong")
-        self.assertEqual(kq2, "OK tu 2.5-flash-lite")
-        self.assertEqual(client_chuyen.model, "gemini-2.5-flash-lite")
-        self.assertEqual(models_goi.count("gemini-2.5-flash"), 6)  # 3 vong x 2 key
-        self.assertEqual(cac_lan_cho_2, [1.0, 8.0, 1.0, 20.0, 1.0, 40.0])
-
-        # 5. Google Search Grounding gap 503 tren tat ca key/model -> tu ha cap goi khong dung search thanh cong
+        # 4. Google Search Grounding gap 503 tren tat ca key/model -> tu ha cap goi khong dung search thanh cong
         luot_search: list[tuple[str, bool]] = []
 
         def fake_grounding_503(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
@@ -809,10 +788,9 @@ class TestGeminiClientOffline(unittest.TestCase):
 
         client_gs = GeminiClient(
             api_keys=["key_1"],
-            model="gemini-2.5-flash",
-            fallback_models=["gemini-2.5-flash"],
-            so_vong_toi_da=2,
-            lich_backoff_theo_vong=(0.0, 0.0),
+            model="gemini-flash-latest",
+            fallback_models=["gemini-flash-latest"],
+            nghi_qua_tai_giay=0.0,
             nghi_doi_key_giay=0.0,
             http_caller=fake_grounding_503,
             sleep_fn=lambda _: None,
@@ -820,8 +798,156 @@ class TestGeminiClientOffline(unittest.TestCase):
         kq_gs, nguon_gs = client_gs.tao_json("Nghien cuu web", bat_tim_kiem_web=True, tra_ve_nguon=True)
         self.assertEqual(kq_gs, {"ok": True})
         self.assertEqual(nguon_gs, [])
-        self.assertTrue(any(cs for _, cs in luot_search))
-        self.assertEqual(luot_search[-1], ("gemini-2.5-flash", False))
+        self.assertEqual(sum(1 for _, cs in luot_search if cs), 3)
+        self.assertEqual(luot_search[-1], ("gemini-flash-latest", False))
+
+    def test_503_504_chi_thu_toi_da_3_luot_roi_chuyen_ngay_model_du_phong(self) -> None:
+        # Tai hien log that: gemini-flash-latest 503/504 lien tuc voi 7 key -> truoc day dot 21 luot + 68s ngu
+        keys = [f"key_{i}" for i in range(1, 8)]
+        luot_goi: list[str] = []
+        cac_lan_cho: list[float] = []
+        timeout_da_dung: list[int] = []
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            m = url.split("/models/")[1].split(":")[0]
+            luot_goi.append(m)
+            timeout_da_dung.append(timeout)
+            if m == "gemini-flash-latest":
+                return (504 if len(luot_goi) % 2 == 0 else 503), "The model is overloaded."
+            return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": '{"chuDe": "ok"}'}]}}]})
+
+        client = GeminiClient(
+            api_keys=keys,
+            model="gemini-flash-latest",
+            fallback_models=["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"],
+            http_caller=fake_post,
+            sleep_fn=cac_lan_cho.append,
+        )
+        kq = client.tao_json("San chu de", bat_tim_kiem_web=True, max_output_tokens=4096)
+        self.assertEqual(kq, {"chuDe": "ok"})
+        self.assertLessEqual(luot_goi.count("gemini-flash-latest"), 3)
+        self.assertEqual(luot_goi[-1], "gemini-flash-lite-latest")
+        self.assertEqual(client.model, "gemini-flash-lite-latest")
+        self.assertNotIn(8.0, cac_lan_cho)
+        self.assertNotIn(20.0, cac_lan_cho)
+        self.assertNotIn(40.0, cac_lan_cho)
+        self.assertLessEqual(sum(cac_lan_cho), 3 * 3.0)
+        # Timeout HTTP gon: 45s cho tra cuu/san chu de
+        self.assertTrue(all(t == 45 for t in timeout_da_dung))
+        # Model qua tai bi tam nghi trong phien
+        self.assertTrue(client.trang_thai_phien.dang_tam_nghi("gemini-flash-latest"))
+        # Buoc bien kich dai (> 8192 token) dung timeout 90s
+        timeout_da_dung.clear()
+        client.tao_json("Bien kich dai", max_output_tokens=32768)
+        self.assertEqual(timeout_da_dung, [90])
+
+    def test_circuit_breaker_bo_qua_model_404_va_429_sach_key_o_lan_goi_ke_tiep(self) -> None:
+        from scripts.pipeline.gemini_client import TrangThaiModelPhien
+
+        dong_ho = {"t": 1000.0}
+        trang_thai = TrangThaiModelPhien(dong_ho=lambda: dong_ho["t"])
+        luot_goi: list[tuple[str, str]] = []
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            m = url.split("/models/")[1].split(":")[0]
+            luot_goi.append((m, api_key))
+            if m == "gemini-model-da-go":
+                return 404, '{"error": {"code": 404, "message": "models/gemini-model-da-go is not found"}}'
+            if m == "gemini-flash-latest":
+                return 429, '{"error": {"status": "RESOURCE_EXHAUSTED"}}'
+            return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": f"OK {m}"}]}}]})
+
+        def tao_client() -> GeminiClient:
+            return GeminiClient(
+                api_keys=["key_1", "key_2", "key_3"],
+                model="gemini-model-da-go",
+                fallback_models=["gemini-model-da-go", "gemini-flash-latest", "gemini-flash-lite-latest"],
+                http_caller=fake_post,
+                sleep_fn=lambda _: None,
+                trang_thai_phien=trang_thai,
+            )
+
+        # Buoc 1 (San chu de): 404 -> loai vinh vien; flash-latest 429 sach 3 key -> tam nghi; lite thanh cong
+        client_1 = tao_client()
+        self.assertEqual(client_1.tao_van_ban("Buoc 1"), "OK gemini-flash-lite-latest")
+        self.assertEqual([m for m, _ in luot_goi].count("gemini-model-da-go"), 1)
+        self.assertEqual([m for m, _ in luot_goi].count("gemini-flash-latest"), 3)
+        self.assertTrue(trang_thai.bi_loai("gemini-model-da-go"))
+        self.assertTrue(trang_thai.dang_tam_nghi("gemini-flash-latest"))
+
+        # Buoc 2 (Nghien cuu) - CLIENT MOI cung phien: nhay thang sang model dang tot, 0 luot phi
+        luot_goi.clear()
+        client_2 = tao_client()
+        self.assertEqual(client_2.tao_van_ban("Buoc 2", bat_tim_kiem_web=True), "OK gemini-flash-lite-latest")
+        self.assertEqual(luot_goi, [("gemini-flash-lite-latest", luot_goi[0][1])])
+
+        # Buoc 3 (Bien kich) - cung client: van bo qua
+        luot_goi.clear()
+        client_2.tao_van_ban("Buoc 3")
+        self.assertEqual([m for m, _ in luot_goi], ["gemini-flash-lite-latest"])
+
+        # Het 15 phut tam nghi -> model 429 duoc thu lai; model 404 van bi loai vinh vien
+        dong_ho["t"] += 15 * 60 + 1
+        self.assertFalse(trang_thai.dang_tam_nghi("gemini-flash-latest"))
+        hang_doi = tao_client()._tao_hang_doi_model()
+        self.assertNotIn("gemini-model-da-go", hang_doi)
+        self.assertEqual(hang_doi[0], "gemini-flash-latest")
+
+        # Client that (khong gia lap HTTP) dung chung circuit breaker toan tien trinh
+        from scripts.pipeline.gemini_client import TRANG_THAI_MODEL_PHIEN
+
+        self.assertIs(GeminiClient(api_keys=["k"])._models_khong_kha_dung, TRANG_THAI_MODEL_PHIEN.models_loai_vinh_vien)
+
+    def test_web_search_grounding_khong_chua_model_2_5_da_go(self) -> None:
+        from scripts.pipeline.gemini_client import MAC_DINH_TEXT_MODELS
+
+        da_go = {"gemini-2.5-flash", "gemini-2.5-flash-lite"}
+        self.assertFalse(da_go & set(MAC_DINH_TEXT_MODELS))
+        self.assertFalse(da_go & set(MAC_DINH_FALLBACK_MODELS))
+
+        # Bien moi truong cu (vars.GEMINI_FALLBACK_MODELS con sot 2.5) -> van bi loc bo
+        with tempfile.TemporaryDirectory() as tmp:
+            khong_co = Path(tmp) / "khong_ton_tai"
+            fb = lay_fallback_models(
+                duong_dan_env=khong_co,
+                env_override={
+                    "GEMINI_FALLBACK_MODELS": "gemini-2.5-flash,gemini-2.5-flash-lite,gemini-flash-latest,gemini-flash-lite-latest",
+                    "GEMINI_TEXT_MODELS": "",
+                },
+            )
+            self.assertEqual(fb, ["gemini-flash-latest", "gemini-flash-lite-latest"])
+            # GEMINI_TEXT_MODELS duoc uu tien
+            fb_text = lay_fallback_models(
+                duong_dan_env=khong_co,
+                env_override={"GEMINI_TEXT_MODELS": "gemini-flash-lite-latest,gemini-2.5-flash", "GEMINI_FALLBACK_MODELS": "gemini-pro-latest"},
+            )
+            self.assertEqual(fb_text, ["gemini-flash-lite-latest"])
+            _, model = lay_cau_hinh_gemini(duong_dan_env=khong_co, env_override={"GEMINI_API_KEYS": "k", "GEMINI_MODEL": "gemini-2.5-flash"})
+            self.assertEqual(model, MAC_DINH_MODEL)
+
+        # Nhanh Grounding: flash-latest 429 sach key -> chi di qua chuoi hop le, KHONG bao gio goi 2.5
+        url_da_goi: list[str] = []
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            url_da_goi.append(url)
+            m = url.split("/models/")[1].split(":")[0]
+            if m == "gemini-flash-lite-latest" and payload.get("tools"):
+                return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]})
+            return 429, '{"error": {"status": "RESOURCE_EXHAUSTED"}}'
+
+        client = GeminiClient(
+            api_keys=["k1", "k2"],
+            model="gemini-2.5-flash",
+            fallback_models=["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"],
+            http_caller=fake_post,
+            sleep_fn=lambda _: None,
+        )
+        self.assertFalse(da_go & set(client._tao_hang_doi_model()))
+        self.assertEqual(client.tao_json("Nghien cuu", bat_tim_kiem_web=True), {"ok": 1})
+        self.assertTrue(url_da_goi)
+        for u in url_da_goi:
+            ten = u.split("/models/")[1].split(":")[0]
+            self.assertNotIn(ten, da_go)
 
 
 class TestSanitizerVaBienKichOffline(unittest.TestCase):

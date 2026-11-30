@@ -18,18 +18,28 @@ from pathlib import Path
 from typing import Any, Callable
 
 MAC_DINH_MODEL = "gemini-flash-latest"
-MAC_DINH_FALLBACK_MODELS = (
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+# Chuoi model van ban DUNG CHUNG cho ca goi thuong lan Google Search Grounding (ghi de bang GEMINI_TEXT_MODELS).
+MAC_DINH_TEXT_MODELS: tuple[str, ...] = (
     "gemini-flash-latest",
     "gemini-flash-lite-latest",
     "gemini-pro-latest",
 )
-# Lich nghi lui dan (giay) sau moi vong xoay het toan bo API key khi gap 503 qua tai server (toi da 3 vong)
-LICH_BACKOFF_THEO_VONG: tuple[float, ...] = (8.0, 20.0, 40.0)
+MAC_DINH_FALLBACK_MODELS = MAC_DINH_TEXT_MODELS
+# Cac model van ban da bi Google go (tra HTTP 404) -> luon loc khoi moi danh sach (env, fallback, ListModels).
+# So khop CHINH XAC ten, khong anh huong model anh rieng nhu gemini-2.5-flash-image.
+MODEL_VAN_BAN_DA_GO: frozenset[str] = frozenset({"gemini-2.5-flash", "gemini-2.5-flash-lite"})
+# 429 = quota theo KEY -> xoay het key; 503/504 = qua tai theo MODEL -> chi thu toi da 3 luot roi doi model.
 SO_VONG_TOI_DA_MAC_DINH = 3
+SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL = 3
+THOI_GIAN_NGHI_QUA_TAI_GIAY = 2.5
 THOI_GIAN_NGHI_DOI_KEY_GIAY = 1.0
 THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY = 2.0
+# Model dinh 429 sach key hoac 503/504 lien tiep -> tam nghi 15 phut trong phien chay
+THOI_GIAN_TAM_NGHI_MODEL_GIAY = 15 * 60.0
+# Timeout HTTP: 45s cho tra cuu/san chu de (<= 8192 token), 90s cho buoc bien kich dai (> 8192 token)
+TIMEOUT_TRA_CUU_GIAY = 45
+TIMEOUT_BIEN_KICH_GIAY = 90
+NGUONG_TOKEN_BIEN_KICH_DAI = 8192
 GEMINI_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
@@ -60,6 +70,83 @@ class GeminiError(RuntimeError):
 
 class GeminiQuotaError(GeminiError):
     """Loi het quota / rate limit tren tat ca cac API key."""
+
+
+class TrangThaiModelPhien:
+    """Circuit breaker model trong 1 phien chay (1 tien trinh Python).
+
+    - Model tra HTTP 404 / sai ten -> loai VINH VIEN khoi phien (khong thu lai o buoc sau).
+    - Model dinh 429 sach key hoac 503/504 lien tiep -> TAM NGHI (mac dinh 15 phut) de cac buoc sau
+      (Nghien cuu, Bien kich, Mo rong) nhay thang sang model dang hoat dong tot.
+    """
+
+    def __init__(
+        self,
+        thoi_gian_tam_nghi_giay: float = THOI_GIAN_TAM_NGHI_MODEL_GIAY,
+        dong_ho: Callable[[], float] | None = None,
+    ) -> None:
+        self.thoi_gian_tam_nghi_giay = max(0.0, float(thoi_gian_tam_nghi_giay))
+        self._dong_ho = dong_ho or time.monotonic
+        self.models_loai_vinh_vien: set[str] = set()
+        self._tam_nghi_den: dict[str, float] = {}
+        self.ly_do: dict[str, str] = {}
+
+    def dat_lai(self) -> None:
+        self.models_loai_vinh_vien.clear()
+        self._tam_nghi_den.clear()
+        self.ly_do.clear()
+
+    def loai_vinh_vien(self, model: str, ly_do: str = "") -> None:
+        m = _chuan_hoa_ten_model(model)
+        if not m:
+            return
+        self.models_loai_vinh_vien.add(m)
+        self._tam_nghi_den.pop(m, None)
+        self.ly_do[m] = ly_do or "HTTP 404"
+
+    def tam_nghi(self, model: str, ly_do: str = "", so_giay: float | None = None) -> None:
+        m = _chuan_hoa_ten_model(model)
+        if not m or m in self.models_loai_vinh_vien:
+            return
+        thoi_luong = self.thoi_gian_tam_nghi_giay if so_giay is None else max(0.0, float(so_giay))
+        self._tam_nghi_den[m] = self._dong_ho() + thoi_luong
+        self.ly_do[m] = ly_do or "tam nghi"
+
+    def ghi_nhan_thanh_cong(self, model: str) -> None:
+        self._tam_nghi_den.pop(_chuan_hoa_ten_model(model), None)
+
+    def bi_loai(self, model: str) -> bool:
+        return _chuan_hoa_ten_model(model) in self.models_loai_vinh_vien
+
+    def con_tam_nghi_giay(self, model: str) -> float:
+        m = _chuan_hoa_ten_model(model)
+        den = self._tam_nghi_den.get(m)
+        if den is None:
+            return 0.0
+        con_lai = den - self._dong_ho()
+        if con_lai <= 0:
+            self._tam_nghi_den.pop(m, None)
+            return 0.0
+        return con_lai
+
+    def dang_tam_nghi(self, model: str) -> bool:
+        return self.con_tam_nghi_giay(model) > 0
+
+    def kha_dung(self, model: str) -> bool:
+        return not self.bi_loai(model) and not self.dang_tam_nghi(model)
+
+
+# Trang thai dung chung cho moi GeminiClient tao trong cung tien trinh (san chu de -> nghien cuu -> bien kich)
+TRANG_THAI_MODEL_PHIEN = TrangThaiModelPhien()
+
+
+def dat_lai_trang_thai_model_phien() -> None:
+    """Xoa bo nho circuit breaker cua phien (dung cho test hoac khi bat dau tap moi)."""
+    TRANG_THAI_MODEL_PHIEN.dat_lai()
+
+
+def la_model_van_ban_da_go(ten: str) -> bool:
+    return _chuan_hoa_ten_model(ten).lower() in MODEL_VAN_BAN_DA_GO
 
 
 def tai_env(duong_dan_env: Path | str | None = None) -> dict[str, str]:
@@ -114,7 +201,7 @@ def lay_cau_hinh_gemini(
     tu_file = tai_env(duong_dan_env)
     nguon: dict[str, str] = {}
     nguon.update(tu_file)
-    for k in ("GEMINI_API_KEYS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS"):
+    for k in ("GEMINI_API_KEYS", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_TEXT_MODELS"):
         if os.environ.get(k):
             nguon[k] = os.environ[k]
     if env_override:
@@ -126,6 +213,9 @@ def lay_cau_hinh_gemini(
 
     keys = _tach_danh_sach_khong_trung(raw_keys)
     model = _chuan_hoa_ten_model(nguon.get("GEMINI_MODEL", "")) or MAC_DINH_MODEL
+    if la_model_van_ban_da_go(model):
+        print(f"[Gemini] GEMINI_MODEL='{model}' da bi go (HTTP 404) -> dung '{MAC_DINH_MODEL}'.")
+        model = MAC_DINH_MODEL
     return keys, model
 
 
@@ -133,18 +223,34 @@ def lay_fallback_models(
     duong_dan_env: Path | str | None = None,
     env_override: dict[str, str] | None = None,
 ) -> list[str]:
-    """Lay danh sach GEMINI_FALLBACK_MODELS tu .env / bien moi truong (co gia tri mac dinh)."""
+    """Lay chuoi model van ban dung chung (uu tien GEMINI_TEXT_MODELS, sau do GEMINI_FALLBACK_MODELS).
+
+    Chuoi nay dung chung cho ca goi van ban thuong lan Google Search Grounding; model da bi go
+    (gemini-2.5-flash, gemini-2.5-flash-lite) luon bi loc bo ke ca khi con sot trong bien moi truong.
+    """
     tu_file = tai_env(duong_dan_env)
     nguon: dict[str, str] = {}
     nguon.update(tu_file)
-    if os.environ.get("GEMINI_FALLBACK_MODELS"):
-        nguon["GEMINI_FALLBACK_MODELS"] = os.environ["GEMINI_FALLBACK_MODELS"]
+    for k in ("GEMINI_TEXT_MODELS", "GEMINI_FALLBACK_MODELS"):
+        if os.environ.get(k):
+            nguon[k] = os.environ[k]
     if env_override:
         nguon.update(env_override)
 
-    raw = nguon.get("GEMINI_FALLBACK_MODELS", "").strip()
+    raw = nguon.get("GEMINI_TEXT_MODELS", "").strip() or nguon.get("GEMINI_FALLBACK_MODELS", "").strip()
     models = _tach_danh_sach_khong_trung(raw, chuan_hoa=_chuan_hoa_ten_model) if raw else []
-    return models or list(MAC_DINH_FALLBACK_MODELS)
+    models = loc_model_van_ban_da_go(models)
+    return models or list(MAC_DINH_TEXT_MODELS)
+
+
+def loc_model_van_ban_da_go(models: list[str] | tuple[str, ...]) -> list[str]:
+    """Bo cac model van ban da bi go (HTTP 404) va ten trung lap, giu nguyen thu tu uu tien."""
+    ket_qua: list[str] = []
+    for m in models:
+        ten = _chuan_hoa_ten_model(m)
+        if ten and not la_model_van_ban_da_go(ten) and ten not in ket_qua:
+            ket_qua.append(ten)
+    return ket_qua
 
 
 def lam_sach_json(van_ban: str) -> str:
@@ -304,6 +410,8 @@ def loc_va_xep_hang_models(danh_sach_models: list[dict[str, Any]]) -> list[str]:
         thap = ten.lower()
         if any(tk in thap for tk in TU_KHOA_LOAI_BO_MODEL):
             continue
+        if la_model_van_ban_da_go(ten):
+            continue
         # Chi giu lai cac dong model van ban Gemini chuan (flash / pro)
         if not thap.startswith("gemini-") or not ("flash" in thap or "pro" in thap):
             continue
@@ -323,44 +431,45 @@ class GeminiClient:
         model: str | None = None,
         fallback_models: list[str] | tuple[str, ...] | None = None,
         duong_dan_env: Path | str | None = None,
-        timeout_giay: int = 180,
-        backoff_co_so: float = 1.5,
-        lich_backoff_theo_vong: tuple[float, ...] | list[float] | None = None,
+        timeout_giay: int | None = None,
         nghi_doi_key_giay: float = THOI_GIAN_NGHI_DOI_KEY_GIAY,
         nghi_chuyen_model_429_giay: float = THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY,
         so_vong_toi_da: int = SO_VONG_TOI_DA_MAC_DINH,
+        so_luot_qua_tai_toi_da: int = SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL,
+        nghi_qua_tai_giay: float = THOI_GIAN_NGHI_QUA_TAI_GIAY,
         http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
         http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
+        trang_thai_phien: TrangThaiModelPhien | None = None,
     ) -> None:
         env_keys, env_model = lay_cau_hinh_gemini(duong_dan_env=duong_dan_env)
         self.api_keys = list(api_keys) if api_keys is not None else env_keys
         self.model = _chuan_hoa_ten_model(model) if model else env_model
+        if la_model_van_ban_da_go(self.model):
+            self.model = MAC_DINH_MODEL
         if fallback_models is not None:
-            fb_sach: list[str] = []
-            for m in fallback_models:
-                ten = _chuan_hoa_ten_model(m)
-                if ten and ten not in fb_sach:
-                    fb_sach.append(ten)
-            self.fallback_models = fb_sach or list(MAC_DINH_FALLBACK_MODELS)
+            self.fallback_models = loc_model_van_ban_da_go(list(fallback_models)) or list(MAC_DINH_TEXT_MODELS)
         else:
             self.fallback_models = lay_fallback_models(duong_dan_env=duong_dan_env)
 
-        self.timeout_giay = timeout_giay
-        self.backoff_co_so = backoff_co_so
-        if lich_backoff_theo_vong is not None:
-            lich_sach = tuple(max(0.0, float(x)) for x in lich_backoff_theo_vong)
-            self.lich_backoff_theo_vong = lich_sach or LICH_BACKOFF_THEO_VONG
-        else:
-            self.lich_backoff_theo_vong = LICH_BACKOFF_THEO_VONG
+        # None = tu chon theo do dai dau ra (45s tra cuu / 90s bien kich dai)
+        self.timeout_giay = int(timeout_giay) if timeout_giay else None
         self.nghi_doi_key_giay = max(0.0, float(nghi_doi_key_giay))
         self.nghi_chuyen_model_429_giay = max(0.0, float(nghi_chuyen_model_429_giay))
         self.so_vong_toi_da = max(1, int(so_vong_toi_da))
+        self.so_luot_qua_tai_toi_da = max(1, int(so_luot_qua_tai_toi_da))
+        self.nghi_qua_tai_giay = max(0.0, float(nghi_qua_tai_giay))
         self._chi_so_key = 0
         self._http_caller = http_caller or self._goi_http_mac_dinh
         self._http_get_caller = http_get_caller or self._goi_http_get_mac_dinh
         self._sleep = sleep_fn or time.sleep
-        self._models_khong_kha_dung: set[str] = set()
+        # Client that dung chung circuit breaker toan tien trinh; client gia lap HTTP (test) co trang thai rieng
+        if trang_thai_phien is not None:
+            self.trang_thai_phien = trang_thai_phien
+        elif http_caller is None:
+            self.trang_thai_phien = TRANG_THAI_MODEL_PHIEN
+        else:
+            self.trang_thai_phien = TrangThaiModelPhien()
         self._models_da_do: list[str] = []
         self._google_search_het_quota = False
         self.nguon_tham_khao_gan_nhat: list[dict[str, str]] = []
@@ -374,6 +483,18 @@ class GeminiClient:
     @property
     def chi_so_key_hien_tai(self) -> int:
         return self._chi_so_key
+
+    @property
+    def _models_khong_kha_dung(self) -> set[str]:
+        """Tap model bi loai vinh vien trong phien (404/sai ten) — dung chung qua circuit breaker."""
+        return self.trang_thai_phien.models_loai_vinh_vien
+
+    def _chon_timeout(self, max_output_tokens: int, timeout_giay: int | None = None) -> int:
+        if timeout_giay:
+            return int(timeout_giay)
+        if self.timeout_giay:
+            return self.timeout_giay
+        return TIMEOUT_BIEN_KICH_GIAY if int(max_output_tokens) > NGUONG_TOKEN_BIEN_KICH_DAI else TIMEOUT_TRA_CUU_GIAY
 
     def _xoay_key(self) -> None:
         self._chi_so_key = (self._chi_so_key + 1) % len(self.api_keys)
@@ -446,7 +567,7 @@ class GeminiClient:
                 key = self.api_keys[chi_so]
                 query = urllib.parse.urlencode({"key": key})
                 url = f"{GEMINI_MODELS_LIST_URL}?{query}"
-                status, body = self._http_get_caller(url, self.timeout_giay)
+                status, body = self._http_get_caller(url, self.timeout_giay or TIMEOUT_TRA_CUU_GIAY)
                 if status == 200:
                     try:
                         du_lieu = json.loads(body)
@@ -472,32 +593,47 @@ class GeminiClient:
                 return ung_vien
         return None
 
-    def _tinh_thoi_gian_cho_het_vong(self, vong_hien_tai: int) -> float:
-        """Tra ve so giay nghi sau khi xoay het 1 vong tat ca API key (mac dinh 8s -> 20s -> 40s -> 60s)."""
-        lich = self.lich_backoff_theo_vong or LICH_BACKOFF_THEO_VONG
-        chi_so = max(0, min(len(lich) - 1, int(vong_hien_tai) - 1))
-        return float(lich[chi_so])
-
     def _tao_hang_doi_model(self) -> list[str]:
-        """Xay dung danh sach model se thu theo dung thu tu uu tien: model hien tai -> fallback -> model da do."""
-        hang_doi: list[str] = []
+        """Thu tu model se thu: model hien tai -> fallback -> model da do.
+
+        Model bi loai vinh vien (404) va model da go bi bo han. Model dang tam nghi (429 sach key /
+        503-504 lien tiep) bi day xuong CUOI hang doi lam phuong an chot, de cac buoc sau nhay thang
+        sang model dang hoat dong tot.
+        """
+        kha_dung: list[str] = []
+        tam_nghi: list[tuple[float, str]] = []
+        da_xet: set[str] = set()
 
         def _them(ten: str) -> None:
             m = _chuan_hoa_ten_model(ten)
-            if m and m not in hang_doi and m not in self._models_khong_kha_dung:
-                hang_doi.append(m)
+            if not m or m in da_xet:
+                return
+            da_xet.add(m)
+            if la_model_van_ban_da_go(m) or self.trang_thai_phien.bi_loai(m):
+                return
+            con_lai = self.trang_thai_phien.con_tam_nghi_giay(m)
+            if con_lai > 0:
+                tam_nghi.append((con_lai, m))
+            else:
+                kha_dung.append(m)
 
         _them(self.model)
-
         # Giu nguyen thu tu uu tien trong fallback_models (dam bao gemini-pro-latest luon nam cuoi cung)
         for m in self.fallback_models:
             _them(m)
-
         for m in self._models_da_do:
             _them(m)
 
+        if tam_nghi:
+            tam_nghi.sort(key=lambda x: x[0])
+            mo_ta = ", ".join(
+                f"'{m}' ({self.trang_thai_phien.ly_do.get(m, 'tam nghi')}, con {con:.0f}s)" for con, m in tam_nghi
+            )
+            print(f"[Gemini] Circuit breaker: tam bo qua {mo_ta} -> uu tien model dang hoat dong tot.")
+
+        hang_doi = kha_dung + [m for _, m in tam_nghi]
         if not hang_doi:
-            hang_doi.append(self.model)
+            hang_doi.append(MAC_DINH_MODEL if la_model_van_ban_da_go(self.model) else self.model)
         return hang_doi
 
     @staticmethod
@@ -606,12 +742,20 @@ class GeminiClient:
         bat_tim_kiem_web: bool = False,
         tra_ve_nguon: bool = False,
         cho_phep_ha_cap_khong_tim_kiem: bool = True,
+        timeout_giay: int | None = None,
     ) -> str | tuple[str, list[dict[str, str]]]:
-        """Loi goi chung Gemini generateContent (text hoac da phuong thuc kem anh inlineData), xoay key & fallback model."""
+        """Loi goi chung Gemini generateContent (text hoac da phuong thuc kem anh inlineData), xoay key & fallback model.
+
+        - 429 (quota theo KEY): xoay lan luot tung key; khi tat ca key deu 429 -> tam nghi model & doi model ngay.
+        - 500/502/503/504 (qua tai theo MODEL): chi thu toi da `so_luot_qua_tai_toi_da` (3) luot, moi luot cach
+          `nghi_qua_tai_giay` (2.5s), roi tam nghi model & doi sang model du phong (KHONG lap nhieu vong, KHONG ngu dai).
+        - 404 / sai ten model: loai vinh vien khoi phien chay.
+        """
         if bat_tim_kiem_web and cho_phep_ha_cap_khong_tim_kiem and self._google_search_het_quota:
             bat_tim_kiem_web = False
         model_ban_dau = self.model
         so_vong = max(1, int(self.so_vong_toi_da if so_vong_toi_da is None else so_vong_toi_da))
+        timeout = self._chon_timeout(max_output_tokens, timeout_giay)
         generation_config: dict[str, Any] = {
             "temperature": nhiet_do,
             "maxOutputTokens": max_output_tokens,
@@ -632,13 +776,21 @@ class GeminiClient:
             }
 
         so_key = len(self.api_keys)
-        tong_luot_thu_moi_model = so_key * so_vong
+        # Tran tren an toan cho 1 model (chu yeu khi xen ke 429 va loi tam thoi khac)
+        tong_luot_thu_moi_model = max(so_key * so_vong, self.so_luot_qua_tai_toi_da)
         hang_doi_model = self._tao_hang_doi_model()
         models_da_thu: set[str] = set()
         thu_tu_models_da_thu: list[str] = []
         da_tu_do_trong_luot = False
         co_loi_quota = False
         loi_cuoi = ""
+
+        def _con_fallback() -> list[str]:
+            return [
+                m
+                for m in hang_doi_model
+                if m not in models_da_thu and not self.trang_thai_phien.bi_loai(m)
+            ]
 
         while hang_doi_model:
             model_hien_tai = hang_doi_model.pop(0)
@@ -649,15 +801,18 @@ class GeminiClient:
 
             url = GEMINI_ENDPOINT_TEMPLATE.format(model=model_hien_tai)
             keys_bi_429: set[int] = set()
+            so_luot_qua_tai = 0
             chuyen_model = False
+            ly_do_bo_model = ""
 
-            for luot in range(tong_luot_thu_moi_model):
+            for _luot in range(tong_luot_thu_moi_model):
                 key = self.api_keys[self._chi_so_key]
                 key_an = f"...{key[-4:]}" if len(key) >= 4 else "***"
-                status, body = self._http_caller(url, payload, key, self.timeout_giay)
+                status, body = self._http_caller(url, payload, key, timeout)
 
                 if status == 200:
                     self.model = model_hien_tai
+                    self.trang_thai_phien.ghi_nhan_thanh_cong(model_hien_tai)
                     van_ban = self._trich_van_ban_tu_phan_hoi(body)
                     nguon, truy_van = self._trich_nguon_tu_phan_hoi(body)
                     self.nguon_tham_khao_gan_nhat = nguon
@@ -672,33 +827,24 @@ class GeminiClient:
                 )
 
                 if bat_tim_kiem_web and self._la_loi_khong_ho_tro_tool_tim_kiem(status, body):
-                    con_fallback = [
-                        m
-                        for m in hang_doi_model
-                        if m not in models_da_thu and m not in self._models_khong_kha_dung
-                    ]
+                    con_fallback = _con_fallback()
                     if con_fallback:
-                        model_ke_tiep = con_fallback[0]
                         print(
                             f"[Gemini] Model '{model_hien_tai}' khong ho tro google_search. "
-                            f"Chuyen sang model du phong '{model_ke_tiep}'..."
+                            f"Chuyen sang model du phong '{con_fallback[0]}'..."
                         )
                         hang_doi_model = con_fallback
                         chuyen_model = True
                         break
 
                 if _la_loi_model_khong_hop_le(status, body):
-                    self._models_khong_kha_dung.add(model_hien_tai)
-                    con_fallback = [
-                        m
-                        for m in hang_doi_model
-                        if m not in models_da_thu and m not in self._models_khong_kha_dung
-                    ]
+                    self.trang_thai_phien.loai_vinh_vien(model_hien_tai, f"HTTP {status}")
+                    con_fallback = _con_fallback()
                     if con_fallback:
                         model_ke_tiep = con_fallback[0]
                         print(
-                            f"[Gemini] Model '{model_hien_tai}' khong ton tai/khong hop le (HTTP {status}). "
-                            f"Chuyen sang model van ban chuan '{model_ke_tiep}'..."
+                            f"[Gemini] Model '{model_hien_tai}' khong ton tai/khong hop le (HTTP {status}) "
+                            f"-> loai vinh vien khoi phien. Chuyen sang model van ban chuan '{model_ke_tiep}'..."
                         )
                         self.model = model_ke_tiep
                         hang_doi_model = con_fallback
@@ -722,7 +868,7 @@ class GeminiClient:
                                 m_do != model_tu_do
                                 and m_do not in hang_doi_model
                                 and m_do not in models_da_thu
-                                and m_do not in self._models_khong_kha_dung
+                                and not self.trang_thai_phien.bi_loai(m_do)
                             ):
                                 hang_doi_model.append(m_do)
                         chuyen_model = True
@@ -730,81 +876,59 @@ class GeminiClient:
 
                     raise GeminiError(f"Loi khong the thu lai tu Gemini: {loi_cuoi}")
 
-                if _la_loi_quota_hoac_tam_thoi(status, body):
-                    co_loi_quota = True
-                    la_429 = _la_loi_het_quota_429(status, body)
-                    if la_429:
-                        keys_bi_429.add(self._chi_so_key)
+                if not _la_loi_quota_hoac_tam_thoi(status, body):
+                    raise GeminiError(f"Loi khong the thu lai tu Gemini: {loi_cuoi}")
+
+                co_loi_quota = True
+                if _la_loi_het_quota_429(status, body):
+                    # 429 = quota theo KEY -> xoay sang key ke tiep
+                    keys_bi_429.add(self._chi_so_key)
                     self._xoay_key()
-
-                    con_fallback = [
-                        m
-                        for m in hang_doi_model
-                        if m not in models_da_thu and m not in self._models_khong_kha_dung
-                    ]
-                    vong_hien_tai = (luot // so_key) + 1
-                    het_vong = (luot + 1) % so_key == 0 or so_key == 1
-
-                    # Khi tat ca API key deu tra ve 429 tren 1 model -> chuyen nhanh sau 2.0s (KHONG lap 3 vong dai)
                     if len(keys_bi_429) >= so_key:
+                        ly_do_bo_model = f"429 sach {so_key} key"
+                        self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model)
+                        con_fallback = _con_fallback()
                         if con_fallback:
                             model_ke_tiep = con_fallback[0]
-                            thoi_gian_cho_429 = self.nghi_chuyen_model_429_giay
                             print(
-                                f"[Gemini] Model '{model_hien_tai}' het quota (429) tren tat ca {so_key} API key. "
-                                f"Cho {thoi_gian_cho_429:.1f}s roi chuyen ngay sang model du phong '{model_ke_tiep}'..."
+                                f"[Gemini] Model '{model_hien_tai}' het quota (429) tren tat ca {so_key} API key "
+                                f"-> tam nghi {self.trang_thai_phien.thoi_gian_tam_nghi_giay / 60:.0f} phut. "
+                                f"Cho {self.nghi_chuyen_model_429_giay:.1f}s roi chuyen ngay sang model du phong "
+                                f"'{model_ke_tiep}'..."
                             )
-                            self._sleep(thoi_gian_cho_429)
+                            self._sleep(self.nghi_chuyen_model_429_giay)
                             self.model = model_ke_tiep
                             hang_doi_model = con_fallback
                             chuyen_model = True
-                            break
-                        # Het sach fallback va tat ca key deu 429 -> thoat ngay (de ha cap grounding hoac bao QuotaError)
                         break
-
-                    nhan_loi = (
-                        f"rate limit/quota ({status})"
-                        if la_429
-                        else (f"qua tai server ({status})" if status in MA_LOI_QUA_TAI_SERVER else f"tam thoi ({status})")
+                    print(
+                        f"[Gemini] Gap loi rate limit/quota ({status}) o model '{model_hien_tai}', "
+                        f"xoay sang key #{self._chi_so_key + 1}/{so_key}, cho {self.nghi_doi_key_giay:.1f}s..."
                     )
-                    if het_vong:
-                        thoi_gian_cho = self._tinh_thoi_gian_cho_het_vong(vong_hien_tai)
-                        if vong_hien_tai < so_vong:
-                            print(
-                                f"[Gemini] Het vong {vong_hien_tai}/{so_vong} tren model '{model_hien_tai}' "
-                                f"van gap loi {nhan_loi} -> nghi {thoi_gian_cho:.1f}s truoc khi thu vong "
-                                f"{vong_hien_tai + 1}/{so_vong} (key #{self._chi_so_key + 1}/{so_key})..."
-                            )
-                            self._sleep(thoi_gian_cho)
-                        elif con_fallback or (bat_tim_kiem_web and cho_phep_ha_cap_khong_tim_kiem):
-                            print(
-                                f"[Gemini] Het vong cuoi {vong_hien_tai}/{so_vong} tren model '{model_hien_tai}' "
-                                f"van gap loi {nhan_loi} -> nghi {thoi_gian_cho:.1f}s truoc khi chuyen phuong an du phong..."
-                            )
-                            self._sleep(thoi_gian_cho)
-                    else:
-                        thoi_gian_cho = self.nghi_doi_key_giay
-                        print(
-                            f"[Gemini] Gap loi {nhan_loi} o model '{model_hien_tai}' "
-                            f"(vong {vong_hien_tai}/{so_vong}), xoay sang key #{self._chi_so_key + 1}/{so_key}, "
-                            f"cho {thoi_gian_cho:.1f}s..."
-                        )
-                        self._sleep(thoi_gian_cho)
+                    self._sleep(self.nghi_doi_key_giay)
                     continue
 
-                raise GeminiError(f"Loi khong the thu lai tu Gemini: {loi_cuoi}")
+                # 500/502/503/504 / overloaded = qua tai theo MODEL -> chi thu gon vai luot roi doi model
+                so_luot_qua_tai += 1
+                self._xoay_key()
+                if so_luot_qua_tai >= self.so_luot_qua_tai_toi_da:
+                    ly_do_bo_model = f"qua tai {status} x{so_luot_qua_tai}"
+                    self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model)
+                    break
+                print(
+                    f"[Gemini] Model '{model_hien_tai}' qua tai server ({status}) luot "
+                    f"{so_luot_qua_tai}/{self.so_luot_qua_tai_toi_da}, thu lai sau {self.nghi_qua_tai_giay:.1f}s "
+                    f"(key #{self._chi_so_key + 1}/{so_key})..."
+                )
+                self._sleep(self.nghi_qua_tai_giay)
 
             if not chuyen_model:
-                con_fallback = [
-                    m
-                    for m in hang_doi_model
-                    if m not in models_da_thu and m not in self._models_khong_kha_dung
-                ]
+                con_fallback = _con_fallback()
                 if con_fallback:
                     model_ke_tiep = con_fallback[0]
                     print(
-                        f"[Gemini] Model '{model_hien_tai}' that bai sau {so_vong} vong ({tong_luot_thu_moi_model} luot thu). "
-                        f"Chuyen sang model du phong '{model_ke_tiep}'..."
+                        f"[Gemini] Model '{model_hien_tai}' that bai ({ly_do_bo_model or 'het luot thu'}) "
+                        f"-> chuyen NGAY sang model du phong '{model_ke_tiep}'..."
                     )
                     self.model = model_ke_tiep
                     hang_doi_model = con_fallback
@@ -827,6 +951,7 @@ class GeminiClient:
                     bat_tim_kiem_web=False,
                     tra_ve_nguon=tra_ve_nguon,
                     cho_phep_ha_cap_khong_tim_kiem=False,
+                    timeout_giay=timeout_giay,
                 )
             raise GeminiQuotaError(
                 f"Tat ca {so_key} API key Gemini va cac model ({' -> '.join(thu_tu_models_da_thu)}) "
@@ -845,6 +970,7 @@ class GeminiClient:
         bat_tim_kiem_web: bool = False,
         tra_ve_nguon: bool = False,
         cho_phep_ha_cap_khong_tim_kiem: bool = True,
+        timeout_giay: int | None = None,
     ) -> str | tuple[str, list[dict[str, str]]]:
         """Goi Gemini API, tu dong xoay key, tu do model khi 404/400, chuyen fallback khi 429 va ho tro Google Search Grounding."""
         return self._goi_generate_content(
@@ -857,6 +983,7 @@ class GeminiClient:
             bat_tim_kiem_web=bat_tim_kiem_web,
             tra_ve_nguon=tra_ve_nguon,
             cho_phep_ha_cap_khong_tim_kiem=cho_phep_ha_cap_khong_tim_kiem,
+            timeout_giay=timeout_giay,
         )
 
     @staticmethod
@@ -974,6 +1101,7 @@ class GeminiClient:
         so_lan_thu_lai_json: int = 2,
         bat_tim_kiem_web: bool = False,
         tra_ve_nguon: bool = False,
+        timeout_giay: int | None = None,
     ) -> Any:
         """Goi Gemini yeu cau tra ve JSON, tu lam sach, thu lai toi da 2 lan (tu tang max_output_tokens neu cat cut) va ho tro Google Search Grounding."""
         prompt_hien_tai = prompt
@@ -992,6 +1120,7 @@ class GeminiClient:
                     max_output_tokens=gioi_han_token,
                     bat_tim_kiem_web=bat_tim_kiem_web,
                     tra_ve_nguon=True,
+                    timeout_giay=timeout_giay,
                 )
                 assert isinstance(ket_qua_raw, tuple)
                 raw, nguon_lan = ket_qua_raw
