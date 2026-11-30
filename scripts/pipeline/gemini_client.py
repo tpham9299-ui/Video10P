@@ -31,15 +31,23 @@ MODEL_VAN_BAN_DA_GO: frozenset[str] = frozenset({"gemini-2.5-flash", "gemini-2.5
 # 429 = quota theo KEY -> xoay het key; 503/504 = qua tai theo MODEL -> chi thu toi da 3 luot roi doi model.
 SO_VONG_TOI_DA_MAC_DINH = 3
 SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL = 3
-THOI_GIAN_NGHI_QUA_TAI_GIAY = 2.5
+# Gian cach giua cac luot 503/504 tren CUNG model: bac tang dan nhe 4s -> 10s (thay cho 2.5s co dinh)
+LICH_NGHI_QUA_TAI_GIAY: tuple[float, ...] = (4.0, 10.0)
+THOI_GIAN_NGHI_QUA_TAI_GIAY = LICH_NGHI_QUA_TAI_GIAY[0]
+# Khi TOAN BO model deu that bai vi loi tam thoi 5xx -> nghi 20s roi hoi phuc DUNG 1 vong cho model uu tien
+THOI_GIAN_NGHI_HOI_PHUC_GIAY = 20.0
 THOI_GIAN_NGHI_DOI_KEY_GIAY = 1.0
 THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY = 2.0
 # Model dinh 429 sach key hoac 503/504 lien tiep -> tam nghi 15 phut trong phien chay
 THOI_GIAN_TAM_NGHI_MODEL_GIAY = 15 * 60.0
-# Timeout HTTP: 45s cho tra cuu/san chu de (<= 8192 token), 90s cho buoc bien kich dai (> 8192 token)
+# Tran cung maxOutputTokens cho MOI lenh goi (ke ca thu lai JSON): khong bao gio cham 32768/65536
+# de tranh 504 read timeout va giam tai server. Lan dau goi 4096-8192, lan thu lai toi da 12288.
+TRAN_MAX_OUTPUT_TOKENS = 12288
+MAX_OUTPUT_TOKENS_THU_LAI_TOI_THIEU = 8192
+# Timeout HTTP: 45s cho tra cuu/san chu de (<= 4096 token), 90s cho buoc bien kich (> 4096 token)
 TIMEOUT_TRA_CUU_GIAY = 45
 TIMEOUT_BIEN_KICH_GIAY = 90
-NGUONG_TOKEN_BIEN_KICH_DAI = 8192
+NGUONG_TOKEN_BIEN_KICH_DAI = 4096
 GEMINI_ENDPOINT_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
@@ -72,12 +80,24 @@ class GeminiQuotaError(GeminiError):
     """Loi het quota / rate limit tren tat ca cac API key."""
 
 
-class TrangThaiModelPhien:
-    """Circuit breaker model trong 1 phien chay (1 tien trinh Python).
+NHANH_VAN_BAN = "text"
+NHANH_GROUNDING = "grounding"
+CAC_NHANH_GOI: tuple[str, ...] = (NHANH_VAN_BAN, NHANH_GROUNDING)
 
-    - Model tra HTTP 404 / sai ten -> loai VINH VIEN khoi phien (khong thu lai o buoc sau).
-    - Model dinh 429 sach key hoac 503/504 lien tiep -> TAM NGHI (mac dinh 15 phut) de cac buoc sau
-      (Nghien cuu, Bien kich, Mo rong) nhay thang sang model dang hoat dong tot.
+
+def _chuan_hoa_nhanh(nhanh: str | None) -> str:
+    return NHANH_GROUNDING if str(nhanh or "").strip().lower() == NHANH_GROUNDING else NHANH_VAN_BAN
+
+
+class TrangThaiModelPhien:
+    """Circuit breaker model trong 1 phien chay (1 tien trinh Python), TACH RIENG theo nhanh goi.
+
+    - Model tra HTTP 404 / sai ten -> loai VINH VIEN khoi phien (moi nhanh, vi model khong ton tai).
+    - Model dinh 429 sach key hoac 503/504 lien tiep -> TAM NGHI (mac dinh 15 phut) theo khoa
+      `(model, nhanh)` voi nhanh = "text" (van ban thuong) hoac "grounding" (tool google_search).
+    - Khoa nhanh "grounding" CHI chan Google Search Grounding, TUYET DOI KHONG chan cung model o
+      nhanh "text" (quota Grounding tach rieng voi quota sinh van ban thuong).
+    - Khoa nhanh "text" ap dung cho ca 2 nhanh (model khong sinh duoc van ban thi cung khong grounding duoc).
     """
 
     def __init__(
@@ -88,8 +108,9 @@ class TrangThaiModelPhien:
         self.thoi_gian_tam_nghi_giay = max(0.0, float(thoi_gian_tam_nghi_giay))
         self._dong_ho = dong_ho or time.monotonic
         self.models_loai_vinh_vien: set[str] = set()
-        self._tam_nghi_den: dict[str, float] = {}
-        self.ly_do: dict[str, str] = {}
+        self._tam_nghi_den: dict[tuple[str, str], float] = {}
+        # Ly do theo khoa (model, nhanh) cho tam nghi; ly do loai vinh vien luu theo ten model
+        self.ly_do: dict[Any, str] = {}
 
     def dat_lai(self) -> None:
         self.models_loai_vinh_vien.clear()
@@ -101,39 +122,66 @@ class TrangThaiModelPhien:
         if not m:
             return
         self.models_loai_vinh_vien.add(m)
-        self._tam_nghi_den.pop(m, None)
+        for nh in CAC_NHANH_GOI:
+            self._tam_nghi_den.pop((m, nh), None)
         self.ly_do[m] = ly_do or "HTTP 404"
 
-    def tam_nghi(self, model: str, ly_do: str = "", so_giay: float | None = None) -> None:
+    def tam_nghi(
+        self,
+        model: str,
+        ly_do: str = "",
+        so_giay: float | None = None,
+        nhanh: str = NHANH_VAN_BAN,
+    ) -> None:
         m = _chuan_hoa_ten_model(model)
         if not m or m in self.models_loai_vinh_vien:
             return
+        nh = _chuan_hoa_nhanh(nhanh)
         thoi_luong = self.thoi_gian_tam_nghi_giay if so_giay is None else max(0.0, float(so_giay))
-        self._tam_nghi_den[m] = self._dong_ho() + thoi_luong
-        self.ly_do[m] = ly_do or "tam nghi"
+        self._tam_nghi_den[(m, nh)] = self._dong_ho() + thoi_luong
+        self.ly_do[(m, nh)] = ly_do or "tam nghi"
 
-    def ghi_nhan_thanh_cong(self, model: str) -> None:
-        self._tam_nghi_den.pop(_chuan_hoa_ten_model(model), None)
+    def ghi_nhan_thanh_cong(self, model: str, nhanh: str = NHANH_VAN_BAN) -> None:
+        m = _chuan_hoa_ten_model(model)
+        nh = _chuan_hoa_nhanh(nhanh)
+        self._tam_nghi_den.pop((m, nh), None)
+        # Grounding thanh cong chung to model sinh van ban binh thuong -> go luon khoa nhanh text
+        if nh == NHANH_GROUNDING:
+            self._tam_nghi_den.pop((m, NHANH_VAN_BAN), None)
 
     def bi_loai(self, model: str) -> bool:
         return _chuan_hoa_ten_model(model) in self.models_loai_vinh_vien
 
-    def con_tam_nghi_giay(self, model: str) -> float:
-        m = _chuan_hoa_ten_model(model)
-        den = self._tam_nghi_den.get(m)
+    def _con_lai_khoa(self, khoa: tuple[str, str]) -> float:
+        den = self._tam_nghi_den.get(khoa)
         if den is None:
             return 0.0
         con_lai = den - self._dong_ho()
         if con_lai <= 0:
-            self._tam_nghi_den.pop(m, None)
+            self._tam_nghi_den.pop(khoa, None)
             return 0.0
         return con_lai
 
-    def dang_tam_nghi(self, model: str) -> bool:
-        return self.con_tam_nghi_giay(model) > 0
+    def con_tam_nghi_giay(self, model: str, nhanh: str = NHANH_VAN_BAN) -> float:
+        m = _chuan_hoa_ten_model(model)
+        nh = _chuan_hoa_nhanh(nhanh)
+        con_lai = self._con_lai_khoa((m, NHANH_VAN_BAN))
+        if nh == NHANH_GROUNDING:
+            con_lai = max(con_lai, self._con_lai_khoa((m, NHANH_GROUNDING)))
+        return con_lai
 
-    def kha_dung(self, model: str) -> bool:
-        return not self.bi_loai(model) and not self.dang_tam_nghi(model)
+    def ly_do_tam_nghi(self, model: str, nhanh: str = NHANH_VAN_BAN) -> str:
+        m = _chuan_hoa_ten_model(model)
+        nh = _chuan_hoa_nhanh(nhanh)
+        if nh == NHANH_GROUNDING and self._con_lai_khoa((m, NHANH_GROUNDING)) > 0:
+            return f"grounding: {self.ly_do.get((m, NHANH_GROUNDING), 'tam nghi')}"
+        return self.ly_do.get((m, NHANH_VAN_BAN), "tam nghi")
+
+    def dang_tam_nghi(self, model: str, nhanh: str = NHANH_VAN_BAN) -> bool:
+        return self.con_tam_nghi_giay(model, nhanh) > 0
+
+    def kha_dung(self, model: str, nhanh: str = NHANH_VAN_BAN) -> bool:
+        return not self.bi_loai(model) and not self.dang_tam_nghi(model, nhanh)
 
 
 # Trang thai dung chung cho moi GeminiClient tao trong cung tien trinh (san chu de -> nghien cuu -> bien kich)
@@ -287,16 +335,95 @@ def lam_sach_json(van_ban: str) -> str:
     return s.strip()
 
 
+def _bo_fence_markdown_cat_do(van_ban: str) -> str:
+    """Bo boc ```json o dau (ke ca khi phan hoi bi cat cut, khong co ``` dong) va cat tu ngoac mo dau tien."""
+    s = van_ban.strip().lstrip("\ufeff")
+    khop_fence = re.search(r"```(?:json|JSON)?\s*\n?(.*?)```", s, flags=re.DOTALL)
+    if khop_fence:
+        s = khop_fence.group(1).strip()
+    elif s.startswith("```"):
+        s = re.sub(r"^```(?:json|JSON)?\s*\n?", "", s)
+    vi_tri = [p for p in (s.find("{"), s.find("[")) if p != -1]
+    return s[min(vi_tri):] if vi_tri else s
+
+
+def va_json_cat_do(van_ban: str) -> str | None:
+    """Va JSON bi cat cut giua chung (het token / dut ket noi) ma KHONG can goi lai API.
+
+    Quet tuan tu (ton trong chuoi & ky tu thoat), ghi nho diem cat an toan cuoi cung (ngay truoc dau
+    phay ngoai chuoi hoac ngay sau 1 phan tu {..}/[..] dong tron ven), roi cat tai do va dong lai toan bo
+    ngoac con mo. Tra ve None neu khong the va (vd chua co phan tu tron ven nao).
+    """
+    s = _bo_fence_markdown_cat_do(van_ban)
+    if not s or s[0] not in "{[":
+        return None
+    ngan_xep: list[str] = []
+    trong_chuoi = False
+    thoat = False
+    diem_cat: tuple[int, list[str]] | None = None
+    for i, ch in enumerate(s):
+        if trong_chuoi:
+            if thoat:
+                thoat = False
+            elif ch == "\\":
+                thoat = True
+            elif ch == '"':
+                trong_chuoi = False
+            continue
+        if ch == '"':
+            trong_chuoi = True
+        elif ch in "{[":
+            ngan_xep.append("}" if ch == "{" else "]")
+        elif ch in "}]":
+            if not ngan_xep or ngan_xep[-1] != ch:
+                return None
+            ngan_xep.pop()
+            if not ngan_xep:
+                # JSON goc da dong tron ven -> khong can va, chi cat phan thua phia sau
+                return s[: i + 1]
+            diem_cat = (i + 1, list(ngan_xep))
+        elif ch == ",":
+            diem_cat = (i, list(ngan_xep))
+    if diem_cat is None:
+        return None
+    vi_tri, ngoac_mo = diem_cat
+    than = re.sub(r",\s*$", "", s[:vi_tri].rstrip())
+    return than + "".join(reversed(ngoac_mo))
+
+
 def parse_json_an_toan(van_ban: str) -> Any:
-    """Parse chuoi JSON sau khi lam sach markdown va sua ky tu dieu khien nhe."""
+    """Parse chuoi JSON sau khi lam sach markdown, sua ky tu dieu khien nhe va va JSON bi cat cut."""
     sach = lam_sach_json(van_ban)
     try:
         return json.loads(sach)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as loi_goc:
         # Thu them mot luot bo BOM va ky tu control bat hop le trong chuoi
         sach2 = sach.lstrip("\ufeff")
         sach2 = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", sach2)
-        return json.loads(sach2)
+        try:
+            return json.loads(sach2)
+        except json.JSONDecodeError:
+            pass
+        # Luot cuoi: va JSON cat do tu van ban GOC (truoc khi lam_sach_json cat theo rfind) de giu toi da phan tu
+        goc = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", van_ban)
+        da_va = va_json_cat_do(goc)
+        if da_va:
+            try:
+                ket_qua = json.loads(re.sub(r",\s*([}\]])", r"\1", da_va))
+            except json.JSONDecodeError:
+                raise loi_goc
+            print(
+                f"[Gemini] Da va JSON bi cat cut ({len(van_ban)} -> {len(da_va)} ky tu) "
+                "ma khong can goi lai API."
+            )
+            return ket_qua
+        raise loi_goc
+
+
+def tinh_max_output_tokens_thu_lai(gioi_han_hien_tai: int) -> int:
+    """maxOutputTokens cho lan thu lai JSON: tang nhe x1.5 (toi thieu 8192), khoa tran TRAN_MAX_OUTPUT_TOKENS."""
+    de_xuat = max(int(int(gioi_han_hien_tai) * 1.5), MAX_OUTPUT_TOKENS_THU_LAI_TOI_THIEU)
+    return min(TRAN_MAX_OUTPUT_TOKENS, de_xuat)
 
 
 def _la_loi_het_quota_429(status_code: int | None, body_text: str) -> bool:
@@ -436,7 +563,8 @@ class GeminiClient:
         nghi_chuyen_model_429_giay: float = THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY,
         so_vong_toi_da: int = SO_VONG_TOI_DA_MAC_DINH,
         so_luot_qua_tai_toi_da: int = SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL,
-        nghi_qua_tai_giay: float = THOI_GIAN_NGHI_QUA_TAI_GIAY,
+        nghi_qua_tai_giay: float | list[float] | tuple[float, ...] | None = None,
+        nghi_hoi_phuc_giay: float = THOI_GIAN_NGHI_HOI_PHUC_GIAY,
         http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
         http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
@@ -458,7 +586,16 @@ class GeminiClient:
         self.nghi_chuyen_model_429_giay = max(0.0, float(nghi_chuyen_model_429_giay))
         self.so_vong_toi_da = max(1, int(so_vong_toi_da))
         self.so_luot_qua_tai_toi_da = max(1, int(so_luot_qua_tai_toi_da))
-        self.nghi_qua_tai_giay = max(0.0, float(nghi_qua_tai_giay))
+        # None -> lich bac tang dan (4s, 10s); so don -> gian cach co dinh (giu tuong thich test/cau hinh cu)
+        if nghi_qua_tai_giay is None:
+            lich = list(LICH_NGHI_QUA_TAI_GIAY)
+        elif isinstance(nghi_qua_tai_giay, (list, tuple)):
+            lich = [max(0.0, float(x)) for x in nghi_qua_tai_giay] or list(LICH_NGHI_QUA_TAI_GIAY)
+        else:
+            lich = [max(0.0, float(nghi_qua_tai_giay))]
+        self.lich_nghi_qua_tai_giay: list[float] = lich
+        self.nghi_qua_tai_giay = lich[0]
+        self.nghi_hoi_phuc_giay = max(0.0, float(nghi_hoi_phuc_giay))
         self._chi_so_key = 0
         self._http_caller = http_caller or self._goi_http_mac_dinh
         self._http_get_caller = http_get_caller or self._goi_http_get_mac_dinh
@@ -495,6 +632,11 @@ class GeminiClient:
         if self.timeout_giay:
             return self.timeout_giay
         return TIMEOUT_BIEN_KICH_GIAY if int(max_output_tokens) > NGUONG_TOKEN_BIEN_KICH_DAI else TIMEOUT_TRA_CUU_GIAY
+
+    def _thoi_gian_nghi_qua_tai(self, so_luot_qua_tai: int) -> float:
+        """Gian cach truoc luot thu thu (so_luot_qua_tai + 1): bac tang dan 4s -> 10s, giu bac cuoi neu vuot lich."""
+        lich = self.lich_nghi_qua_tai_giay
+        return lich[min(max(0, so_luot_qua_tai - 1), len(lich) - 1)]
 
     def _xoay_key(self) -> None:
         self._chi_so_key = (self._chi_so_key + 1) % len(self.api_keys)
@@ -593,13 +735,15 @@ class GeminiClient:
                 return ung_vien
         return None
 
-    def _tao_hang_doi_model(self) -> list[str]:
+    def _tao_hang_doi_model(self, nhanh: str = NHANH_VAN_BAN) -> list[str]:
         """Thu tu model se thu: model hien tai -> fallback -> model da do.
 
         Model bi loai vinh vien (404) va model da go bi bo han. Model dang tam nghi (429 sach key /
-        503-504 lien tiep) bi day xuong CUOI hang doi lam phuong an chot, de cac buoc sau nhay thang
-        sang model dang hoat dong tot.
+        503-504 lien tiep) O DUNG NHANH `nhanh` bi day xuong CUOI hang doi lam phuong an chot, de cac
+        buoc sau nhay thang sang model dang hoat dong tot. Khoa nhanh "grounding" khong anh huong
+        hang doi nhanh "text".
         """
+        nhanh = _chuan_hoa_nhanh(nhanh)
         kha_dung: list[str] = []
         tam_nghi: list[tuple[float, str]] = []
         da_xet: set[str] = set()
@@ -611,7 +755,7 @@ class GeminiClient:
             da_xet.add(m)
             if la_model_van_ban_da_go(m) or self.trang_thai_phien.bi_loai(m):
                 return
-            con_lai = self.trang_thai_phien.con_tam_nghi_giay(m)
+            con_lai = self.trang_thai_phien.con_tam_nghi_giay(m, nhanh)
             if con_lai > 0:
                 tam_nghi.append((con_lai, m))
             else:
@@ -627,9 +771,11 @@ class GeminiClient:
         if tam_nghi:
             tam_nghi.sort(key=lambda x: x[0])
             mo_ta = ", ".join(
-                f"'{m}' ({self.trang_thai_phien.ly_do.get(m, 'tam nghi')}, con {con:.0f}s)" for con, m in tam_nghi
+                f"'{m}' ({self.trang_thai_phien.ly_do_tam_nghi(m, nhanh)}, con {con:.0f}s)" for con, m in tam_nghi
             )
-            print(f"[Gemini] Circuit breaker: tam bo qua {mo_ta} -> uu tien model dang hoat dong tot.")
+            print(
+                f"[Gemini] Circuit breaker [{nhanh}]: tam bo qua {mo_ta} -> uu tien model dang hoat dong tot."
+            )
 
         hang_doi = kha_dung + [m for _, m in tam_nghi]
         if not hang_doi:
@@ -731,6 +877,13 @@ class GeminiClient:
             for tk in ("google_search", "search grounding", "grounding", "tools are not supported")
         )
 
+    @staticmethod
+    def _la_loi_khong_ho_tro_mime_json(body_text: str) -> bool:
+        thap = body_text.lower()
+        return ("responsemimetype" in thap or "response_mime_type" in thap or "mime" in thap) and any(
+            tk in thap for tk in ("not supported", "unsupported", "invalid", "not available", "unknown")
+        )
+
     def _goi_generate_content(
         self,
         parts: list[dict[str, Any]],
@@ -743,16 +896,24 @@ class GeminiClient:
         tra_ve_nguon: bool = False,
         cho_phep_ha_cap_khong_tim_kiem: bool = True,
         timeout_giay: int | None = None,
+        _hang_doi_ep: list[str] | None = None,
+        _la_vong_hoi_phuc: bool = False,
     ) -> str | tuple[str, list[dict[str, str]]]:
         """Loi goi chung Gemini generateContent (text hoac da phuong thuc kem anh inlineData), xoay key & fallback model.
 
-        - 429 (quota theo KEY): xoay lan luot tung key; khi tat ca key deu 429 -> tam nghi model & doi model ngay.
-        - 500/502/503/504 (qua tai theo MODEL): chi thu toi da `so_luot_qua_tai_toi_da` (3) luot, moi luot cach
-          `nghi_qua_tai_giay` (2.5s), roi tam nghi model & doi sang model du phong (KHONG lap nhieu vong, KHONG ngu dai).
+        - 429 (quota theo KEY): xoay lan luot tung key; khi tat ca key deu 429 -> tam nghi model O DUNG NHANH
+          (text / grounding) & doi model ngay. 429 o nhanh Grounding KHONG khoa model o nhanh van ban thuong.
+        - 500/502/503/504 (qua tai theo MODEL): chi thu toi da `so_luot_qua_tai_toi_da` (3) luot, gian cach bac
+          tang dan (4s, 10s), roi tam nghi model & doi sang model du phong.
+        - Neu TOAN BO model deu that bai va co loi tam thoi 5xx (nhanh van ban): nghi 20s roi hoi phuc DUNG 1 vong
+          cho model van ban uu tien truoc khi nem loi.
         - 404 / sai ten model: loai vinh vien khoi phien chay.
+        - maxOutputTokens luon bi khoa tran `TRAN_MAX_OUTPUT_TOKENS` (12288).
         """
         if bat_tim_kiem_web and cho_phep_ha_cap_khong_tim_kiem and self._google_search_het_quota:
             bat_tim_kiem_web = False
+        nhanh = NHANH_GROUNDING if bat_tim_kiem_web else NHANH_VAN_BAN
+        max_output_tokens = max(256, min(TRAN_MAX_OUTPUT_TOKENS, int(max_output_tokens)))
         model_ban_dau = self.model
         so_vong = max(1, int(self.so_vong_toi_da if so_vong_toi_da is None else so_vong_toi_da))
         timeout = self._chon_timeout(max_output_tokens, timeout_giay)
@@ -778,9 +939,10 @@ class GeminiClient:
         so_key = len(self.api_keys)
         # Tran tren an toan cho 1 model (chu yeu khi xen ke 429 va loi tam thoi khac)
         tong_luot_thu_moi_model = max(so_key * so_vong, self.so_luot_qua_tai_toi_da)
-        hang_doi_model = self._tao_hang_doi_model()
+        hang_doi_model = list(_hang_doi_ep) if _hang_doi_ep else self._tao_hang_doi_model(nhanh)
         models_da_thu: set[str] = set()
         thu_tu_models_da_thu: list[str] = []
+        models_loi_qua_tai: list[str] = []
         da_tu_do_trong_luot = False
         co_loi_quota = False
         loi_cuoi = ""
@@ -812,7 +974,9 @@ class GeminiClient:
 
                 if status == 200:
                     self.model = model_hien_tai
-                    self.trang_thai_phien.ghi_nhan_thanh_cong(model_hien_tai)
+                    self.trang_thai_phien.ghi_nhan_thanh_cong(model_hien_tai, nhanh)
+                    if _la_vong_hoi_phuc:
+                        print(f"[Gemini] Vong hoi phuc thanh cong voi model '{model_hien_tai}'.")
                     van_ban = self._trich_van_ban_tu_phan_hoi(body)
                     nguon, truy_van = self._trich_nguon_tu_phan_hoi(body)
                     self.nguon_tham_khao_gan_nhat = nguon
@@ -825,6 +989,19 @@ class GeminiClient:
                     f"HTTP {status} (model {model_hien_tai}, key #{self._chi_so_key + 1} {key_an}): "
                     f"{body[:240]}"
                 )
+
+                # Model khong ho tro responseMimeType=application/json -> bo truong nay va thu lai NGAY cung model
+                if (
+                    status == 400
+                    and "responseMimeType" in generation_config
+                    and self._la_loi_khong_ho_tro_mime_json(body)
+                ):
+                    generation_config.pop("responseMimeType", None)
+                    print(
+                        f"[Gemini] Model '{model_hien_tai}' khong ho tro responseMimeType=application/json "
+                        "-> bo truong nay, giu lam sach/va JSON phia client va thu lai."
+                    )
+                    continue
 
                 if bat_tim_kiem_web and self._la_loi_khong_ho_tro_tool_tim_kiem(status, body):
                     con_fallback = _con_fallback()
@@ -886,13 +1063,14 @@ class GeminiClient:
                     self._xoay_key()
                     if len(keys_bi_429) >= so_key:
                         ly_do_bo_model = f"429 sach {so_key} key"
-                        self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model)
+                        self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model, nhanh=nhanh)
                         con_fallback = _con_fallback()
                         if con_fallback:
                             model_ke_tiep = con_fallback[0]
                             print(
                                 f"[Gemini] Model '{model_hien_tai}' het quota (429) tren tat ca {so_key} API key "
-                                f"-> tam nghi {self.trang_thai_phien.thoi_gian_tam_nghi_giay / 60:.0f} phut. "
+                                f"-> tam nghi nhanh [{nhanh}] "
+                                f"{self.trang_thai_phien.thoi_gian_tam_nghi_giay / 60:.0f} phut. "
                                 f"Cho {self.nghi_chuyen_model_429_giay:.1f}s roi chuyen ngay sang model du phong "
                                 f"'{model_ke_tiep}'..."
                             )
@@ -913,14 +1091,17 @@ class GeminiClient:
                 self._xoay_key()
                 if so_luot_qua_tai >= self.so_luot_qua_tai_toi_da:
                     ly_do_bo_model = f"qua tai {status} x{so_luot_qua_tai}"
-                    self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model)
+                    self.trang_thai_phien.tam_nghi(model_hien_tai, ly_do_bo_model, nhanh=nhanh)
+                    if model_hien_tai not in models_loi_qua_tai:
+                        models_loi_qua_tai.append(model_hien_tai)
                     break
+                nghi = self._thoi_gian_nghi_qua_tai(so_luot_qua_tai)
                 print(
                     f"[Gemini] Model '{model_hien_tai}' qua tai server ({status}) luot "
-                    f"{so_luot_qua_tai}/{self.so_luot_qua_tai_toi_da}, thu lai sau {self.nghi_qua_tai_giay:.1f}s "
+                    f"{so_luot_qua_tai}/{self.so_luot_qua_tai_toi_da}, thu lai sau {nghi:.1f}s "
                     f"(key #{self._chi_so_key + 1}/{so_key})..."
                 )
-                self._sleep(self.nghi_qua_tai_giay)
+                self._sleep(nghi)
 
             if not chuyen_model:
                 con_fallback = _con_fallback()
@@ -952,6 +1133,30 @@ class GeminiClient:
                     tra_ve_nguon=tra_ve_nguon,
                     cho_phep_ha_cap_khong_tim_kiem=False,
                     timeout_giay=timeout_giay,
+                )
+            # Vong hoi phuc nhe: moi model deu da that bai va co loi tam thoi 5xx -> nghi 20s, thu lai DUNG 1 vong
+            # cho model van ban uu tien nhat da dinh 5xx (khong ap dung cho nhanh Grounding vi da co ha cap rieng)
+            if not bat_tim_kiem_web and not _la_vong_hoi_phuc and models_loi_qua_tai:
+                model_uu_tien = models_loi_qua_tai[0]
+                print(
+                    f"[Gemini] Toan bo model ({' -> '.join(thu_tu_models_da_thu)}) deu that bai vi loi tam thoi. "
+                    f"Nghi {self.nghi_hoi_phuc_giay:.0f}s roi thu hoi phuc 1 vong cho model uu tien "
+                    f"'{model_uu_tien}' truoc khi bao hong..."
+                )
+                self._sleep(self.nghi_hoi_phuc_giay)
+                return self._goi_generate_content(
+                    parts=parts,
+                    system_instruction=system_instruction,
+                    nhiet_do=nhiet_do,
+                    yeu_cau_json=yeu_cau_json,
+                    max_output_tokens=max_output_tokens,
+                    so_vong_toi_da=so_vong,
+                    bat_tim_kiem_web=False,
+                    tra_ve_nguon=tra_ve_nguon,
+                    cho_phep_ha_cap_khong_tim_kiem=False,
+                    timeout_giay=timeout_giay,
+                    _hang_doi_ep=[model_uu_tien],
+                    _la_vong_hoi_phuc=True,
                 )
             raise GeminiQuotaError(
                 f"Tat ca {so_key} API key Gemini va cac model ({' -> '.join(thu_tu_models_da_thu)}) "
@@ -1060,7 +1265,7 @@ class GeminiClient:
         """Goi Gemini Vision yeu cau tra ve JSON hop le (co lam sach markdown va thu lai khi loi cu phap)."""
         prompt_hien_tai = prompt
         loi_gan_nhat: Exception | None = None
-        gioi_han_token = max(1024, int(max_output_tokens))
+        gioi_han_token = max(1024, min(TRAN_MAX_OUTPUT_TOKENS, int(max_output_tokens)))
 
         for lan in range(so_lan_thu_lai_json + 1):
             try:
@@ -1081,7 +1286,7 @@ class GeminiClient:
                     raise
                 loi_gan_nhat = err
                 if lan < so_lan_thu_lai_json:
-                    gioi_han_token = min(32768, max(gioi_han_token * 2, 8192))
+                    gioi_han_token = tinh_max_output_tokens_thu_lai(gioi_han_token)
                     prompt_hien_tai = (
                         f"{prompt}\n\n"
                         f"LUU Y BAT BUOC: Lan tra loi truoc bi loi JSON ({err}). "
@@ -1097,18 +1302,19 @@ class GeminiClient:
         prompt: str,
         system_instruction: str | None = None,
         nhiet_do: float = 0.7,
-        max_output_tokens: int = 16384,
+        max_output_tokens: int = 8192,
         so_lan_thu_lai_json: int = 2,
         bat_tim_kiem_web: bool = False,
         tra_ve_nguon: bool = False,
         timeout_giay: int | None = None,
     ) -> Any:
-        """Goi Gemini yeu cau tra ve JSON, tu lam sach, thu lai toi da 2 lan (tu tang max_output_tokens neu cat cut) va ho tro Google Search Grounding."""
+        """Goi Gemini yeu cau tra ve JSON (responseMimeType=application/json), tu lam sach & va JSON cat do,
+        thu lai toi da 2 lan voi maxOutputTokens tang NHE va bi khoa tran 12288 (khong bao gio 32768/65536)."""
         prompt_hien_tai = prompt
         loi_gan_nhat: Exception | None = None
         nguon_gop: list[dict[str, str]] = []
         url_da_co: set[str] = set()
-        gioi_han_token = max(1024, int(max_output_tokens))
+        gioi_han_token = max(1024, min(TRAN_MAX_OUTPUT_TOKENS, int(max_output_tokens)))
 
         for lan in range(so_lan_thu_lai_json + 1):
             try:
@@ -1142,7 +1348,7 @@ class GeminiClient:
                     raise
                 loi_gan_nhat = err
                 if lan < so_lan_thu_lai_json:
-                    gioi_han_token = min(65536, max(gioi_han_token * 2, 16384))
+                    gioi_han_token = tinh_max_output_tokens_thu_lai(gioi_han_token)
                     print(
                         f"[Gemini] JSON loi cu phap / rong (lan {lan + 1}/{so_lan_thu_lai_json}), "
                         f"dang thu lai voi maxOutputTokens={gioi_han_token}..."

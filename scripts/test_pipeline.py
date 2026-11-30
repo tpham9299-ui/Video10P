@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import array
+import io
 import json
 import math
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from typing import Any
 
 GOC_DU_AN = Path(__file__).resolve().parents[1]
@@ -114,6 +116,7 @@ from scripts.pipeline.tao_boi_canh_ai import (
 )
 from scripts.pipeline.gemini_client import (
     GeminiClient,
+    GeminiError,
     GeminiQuotaError,
     MAC_DINH_FALLBACK_MODELS,
     MAC_DINH_MODEL,
@@ -647,8 +650,8 @@ class TestGeminiClientOffline(unittest.TestCase):
 
         self.assertEqual(SO_VONG_TOI_DA_MAC_DINH, 3)
         self.assertLessEqual(SO_LUOT_QUA_TAI_TOI_DA_MOI_MODEL, 3)
-        self.assertGreaterEqual(THOI_GIAN_NGHI_QUA_TAI_GIAY, 2.0)
-        self.assertLessEqual(THOI_GIAN_NGHI_QUA_TAI_GIAY, 3.0)
+        # v3.6.1: gian cach 503/504 bac tang dan nhe 4s -> 10s thay cho 2.5s co dinh
+        self.assertEqual(THOI_GIAN_NGHI_QUA_TAI_GIAY, 4.0)
         self.assertEqual(THOI_GIAN_NGHI_DOI_KEY_GIAY, 1.0)
         self.assertEqual(THOI_GIAN_NGHI_CHUYEN_MODEL_429_GIAY, 2.0)
         self.assertEqual(THOI_GIAN_TAM_NGHI_MODEL_GIAY, 900.0)
@@ -748,7 +751,7 @@ class TestGeminiClientOffline(unittest.TestCase):
         )
         self.assertEqual(cho_429, [1.0, 2.0, 1.0])
 
-        # 3. Gap 503 2 luot roi thanh cong o luot 3 tren CUNG model: chi nghi 2.5s/luot, khong ngu 8s/20s/40s
+        # 3. Gap 503 2 luot roi thanh cong o luot 3 tren CUNG model: nghi bac tang dan 4s -> 10s, khong ngu 20s/40s
         cac_lan_cho: list[float] = []
         luot_503 = {"n": 0}
 
@@ -770,8 +773,8 @@ class TestGeminiClientOffline(unittest.TestCase):
             kq = client_503.tao_van_ban("Test 503 thu gon")
         self.assertEqual(kq, "OK sau 2 luot 503")
         self.assertEqual(client_503.model, "gemini-flash-latest")
-        self.assertEqual(cac_lan_cho, [THOI_GIAN_NGHI_QUA_TAI_GIAY, THOI_GIAN_NGHI_QUA_TAI_GIAY])
-        self.assertTrue(all(x <= 3.0 for x in cac_lan_cho))
+        self.assertEqual(cac_lan_cho, [4.0, 10.0])
+        self.assertTrue(all(x <= 10.0 for x in cac_lan_cho))
         self.assertIn("luot 1/3", buf.getvalue())
         self.assertFalse(client_503.trang_thai_phien.dang_tam_nghi("gemini-flash-latest"))
 
@@ -828,14 +831,14 @@ class TestGeminiClientOffline(unittest.TestCase):
         self.assertLessEqual(luot_goi.count("gemini-flash-latest"), 3)
         self.assertEqual(luot_goi[-1], "gemini-flash-lite-latest")
         self.assertEqual(client.model, "gemini-flash-lite-latest")
-        self.assertNotIn(8.0, cac_lan_cho)
         self.assertNotIn(20.0, cac_lan_cho)
         self.assertNotIn(40.0, cac_lan_cho)
-        self.assertLessEqual(sum(cac_lan_cho), 3 * 3.0)
+        self.assertLessEqual(sum(cac_lan_cho), 4.0 + 10.0)
         # Timeout HTTP gon: 45s cho tra cuu/san chu de
         self.assertTrue(all(t == 45 for t in timeout_da_dung))
-        # Model qua tai bi tam nghi trong phien
-        self.assertTrue(client.trang_thai_phien.dang_tam_nghi("gemini-flash-latest"))
+        # Model qua tai bi tam nghi trong phien O NHANH GROUNDING, khong khoa nhanh van ban thuong
+        self.assertTrue(client.trang_thai_phien.dang_tam_nghi("gemini-flash-latest", "grounding"))
+        self.assertFalse(client.trang_thai_phien.dang_tam_nghi("gemini-flash-latest", "text"))
         # Buoc bien kich dai (> 8192 token) dung timeout 90s
         timeout_da_dung.clear()
         client.tao_json("Bien kich dai", max_output_tokens=32768)
@@ -2111,7 +2114,8 @@ class TestAmThanhVaLipSyncV06Offline(unittest.TestCase):
         self.assertEqual(kq, {"tieuDe": "Ramanujan 1729", "ok": True})
         self.assertEqual(len(tokens_da_gui), 2)
         self.assertEqual(tokens_da_gui[0], 4096)
-        self.assertGreaterEqual(tokens_da_gui[1], 16384)
+        self.assertGreaterEqual(tokens_da_gui[1], 8192)
+        self.assertLessEqual(tokens_da_gui[1], 12288)
 
     def test_hoi_quy_tts_retry_khi_no_audio_received_va_luu_cache_tung_buoc(self) -> None:
         """Khi Edge TTS bi rate-limit NoAudioReceived 2 lan dau, _sinh_audio_hang_loat phai thu lai den khi thanh cong va goi on_done."""
@@ -6526,6 +6530,233 @@ class TestNangCapV36Offline(unittest.TestCase):
         self.assertIn("Évariste", srt)
         self.assertNotIn("một nghìn tám trăm", srt)
         self.assertIn("một nghìn tám trăm ba mươi hai", chuan_hoa_doc_toan(cau).lower())
+
+
+class TestGeminiOnDinhHoi6V361(unittest.TestCase):
+    """v3.6.1: chong gay Hoi 6/6 — tach circuit breaker Grounding/van ban, khoa tran token, vong hoi phuc 5xx."""
+
+    @staticmethod
+    def _ok(text: str) -> tuple[int, str]:
+        return 200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]})
+
+    def test_a_429_grounding_khong_chan_cung_model_o_nhanh_van_ban(self) -> None:
+        from scripts.pipeline.gemini_client import TrangThaiModelPhien
+
+        trang_thai = TrangThaiModelPhien()
+        luot_goi: list[tuple[str, bool]] = []
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            m = url.split("/models/")[1].split(":")[0]
+            co_search = bool(payload.get("tools"))
+            luot_goi.append((m, co_search))
+            if co_search:
+                return 429, '{"error": {"status": "RESOURCE_EXHAUSTED"}}'
+            return self._ok(f"OK {m}")
+
+        def tao_client() -> GeminiClient:
+            return GeminiClient(
+                api_keys=["key_1", "key_2"],
+                model="gemini-flash-latest",
+                fallback_models=["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"],
+                http_caller=fake_post,
+                sleep_fn=lambda _: None,
+                trang_thai_phien=trang_thai,
+            )
+
+        # Buoc Nghien cuu: Grounding 429 tren flash-latest va pro-latest (va lite) -> chi khoa nhanh grounding
+        client_nc = tao_client()
+        client_nc.tao_van_ban("Nghien cuu web", bat_tim_kiem_web=True)
+        for m in ("gemini-flash-latest", "gemini-pro-latest"):
+            self.assertTrue(trang_thai.dang_tam_nghi(m, "grounding"), m)
+            self.assertFalse(trang_thai.dang_tam_nghi(m, "text"), m)
+            self.assertTrue(trang_thai.kha_dung(m, "text"), m)
+
+        # Buoc Bien kich (client MOI cung phien): van goi thang gemini-flash-latest, KHONG bi ep sang lite
+        luot_goi.clear()
+        client_bk = tao_client()
+        self.assertEqual(client_bk._tao_hang_doi_model("text")[0], "gemini-flash-latest")
+        self.assertEqual(client_bk.tao_van_ban("Viet Hoi 6/6"), "OK gemini-flash-latest")
+        self.assertEqual(luot_goi, [("gemini-flash-latest", False)])
+
+        # Nguoc lai, 429 nhanh van ban van chan ca Grounding cua model do
+        trang_thai.tam_nghi("gemini-pro-latest", "429 sach 2 key", nhanh="text")
+        self.assertTrue(trang_thai.dang_tam_nghi("gemini-pro-latest", "grounding"))
+
+    def test_b_max_output_tokens_thu_lai_json_khong_vuot_tran(self) -> None:
+        from scripts.pipeline.gemini_client import TRAN_MAX_OUTPUT_TOKENS, tinh_max_output_tokens_thu_lai
+
+        self.assertLessEqual(TRAN_MAX_OUTPUT_TOKENS, 12288)
+        for dau_vao in (1024, 4096, 6144, 8192, 16384, 32768, 65536):
+            self.assertLessEqual(tinh_max_output_tokens_thu_lai(dau_vao), TRAN_MAX_OUTPUT_TOKENS)
+
+        tokens_da_gui: list[int] = []
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            tokens_da_gui.append(int(payload["generationConfig"]["maxOutputTokens"]))
+            self.assertEqual(payload["generationConfig"].get("responseMimeType"), "application/json")
+            return self._ok("Day khong phai JSON <<<")  # luon loi cu phap -> ep thu lai het luot
+
+        client = GeminiClient(api_keys=["k1"], model="gemini-flash-latest", http_caller=fake_post, sleep_fn=lambda _: None)
+        with self.assertRaises(GeminiError):
+            client.tao_json("Viet Hoi 6/6", max_output_tokens=6144)
+        self.assertEqual(len(tokens_da_gui), 3)
+        self.assertEqual(tokens_da_gui[0], 6144)
+        self.assertTrue(all(t <= TRAN_MAX_OUTPUT_TOKENS for t in tokens_da_gui))
+        self.assertNotIn(32768, tokens_da_gui)
+        self.assertNotIn(65536, tokens_da_gui)
+
+        # Lenh goi cu truyen 32768/65536 van bi khoa tran o lop HTTP
+        tokens_da_gui.clear()
+        with self.assertRaises(GeminiError):
+            client.tao_json("Lenh cu", max_output_tokens=65536)
+        self.assertTrue(all(t <= TRAN_MAX_OUTPUT_TOKENS for t in tokens_da_gui))
+
+        # Pipeline bien kich khong con xin token khong lo
+        import scripts.pipeline.tao_kich_ban_10p as tkb
+
+        for ten in ("MAX_TOKENS_DAN_Y", "MAX_TOKENS_VIET_HOI", "MAX_TOKENS_BO_SUNG_HOI", "MAX_TOKENS_MO_RONG_HOI", "MAX_TOKENS_TU_KIEM_DINH"):
+            self.assertLessEqual(getattr(tkb, ten), 8192, ten)
+        nguon_tkb = Path(tkb.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("max_output_tokens=32768", nguon_tkb)
+        self.assertNotIn("max_output_tokens=65536", nguon_tkb)
+
+    def test_b2_va_json_cat_do_khong_can_goi_lai_api(self) -> None:
+        from scripts.pipeline.gemini_client import parse_json_an_toan, va_json_cat_do
+
+        cat_do = (
+            '```json\n{"id": "chuong_6", "canh": [{"loiThoai": "Cảnh một trọn vẹn."}, '
+            '{"loiThoai": "Cảnh hai trọn vẹn, có dấu \\"ngoặc\\"."}, {"loiThoai": "Cảnh ba bị cắt gi'
+        )
+        kq = parse_json_an_toan(cat_do)
+        self.assertEqual(kq["id"], "chuong_6")
+        self.assertEqual([c["loiThoai"] for c in kq["canh"]], ["Cảnh một trọn vẹn.", 'Cảnh hai trọn vẹn, có dấu "ngoặc".'])
+        self.assertIsNone(va_json_cat_do('{"loiThoai": "chưa có phần tử'))
+
+        luot = {"n": 0}
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            luot["n"] += 1
+            return self._ok(cat_do)
+
+        client = GeminiClient(api_keys=["k1"], model="gemini-flash-latest", http_caller=fake_post, sleep_fn=lambda _: None)
+        self.assertEqual(len(client.tao_json("Viet Hoi 6/6", max_output_tokens=6144)["canh"]), 2)
+        self.assertEqual(luot["n"], 1)
+
+    def test_c_toan_bo_model_503_504_co_vong_hoi_phuc_truoc_khi_nem_loi(self) -> None:
+        cac_lan_cho: list[float] = []
+        luot_goi: list[str] = []
+        da_hoi_phuc = {"bat": False}
+
+        def fake_post(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            m = url.split("/models/")[1].split(":")[0]
+            luot_goi.append(m)
+            if da_hoi_phuc["bat"] and m == "gemini-flash-lite-latest":
+                return self._ok('{"ok": true}')
+            if 20.0 in cac_lan_cho:
+                da_hoi_phuc["bat"] = True
+                return 503, "The model is overloaded."
+            return (504 if len(luot_goi) % 2 else 503), "HTTP 504: The read operation timed out"
+
+        client = GeminiClient(
+            api_keys=["k1", "k2"],
+            model="gemini-flash-lite-latest",
+            fallback_models=["gemini-flash-lite-latest", "gemini-pro-latest"],
+            http_caller=fake_post,
+            sleep_fn=cac_lan_cho.append,
+        )
+        buf = io.StringIO()
+        with mock.patch("sys.stdout", buf):
+            kq = client.tao_json("Viet Hoi 6/6", max_output_tokens=6144)
+        self.assertEqual(kq, {"ok": True})
+        # 3 luot/model voi gian cach bac tang 4s -> 10s, roi nghi 20s DUNG 1 lan truoc vong hoi phuc
+        self.assertEqual(cac_lan_cho[:5], [4.0, 10.0, 4.0, 10.0, 20.0])
+        self.assertEqual(cac_lan_cho.count(20.0), 1)
+        self.assertEqual(luot_goi[6:], ["gemini-flash-lite-latest", "gemini-flash-lite-latest"])
+        self.assertIn("hoi phuc", buf.getvalue())
+
+        # Neu vong hoi phuc van that bai -> chi 1 vong roi moi nem GeminiQuotaError
+        cac_lan_cho.clear()
+        luot_goi.clear()
+
+        def fake_luon_503(url: str, payload: dict[str, Any], api_key: str, timeout: int) -> tuple[int, str]:
+            luot_goi.append(url.split("/models/")[1].split(":")[0])
+            return 503, "The model is overloaded."
+
+        client_hong = GeminiClient(
+            api_keys=["k1"],
+            model="gemini-flash-lite-latest",
+            fallback_models=["gemini-flash-lite-latest", "gemini-pro-latest"],
+            http_caller=fake_luon_503,
+            sleep_fn=cac_lan_cho.append,
+        )
+        with mock.patch("sys.stdout", io.StringIO()):
+            with self.assertRaises(GeminiQuotaError):
+                client_hong.tao_van_ban("Viet Hoi 6/6")
+        self.assertEqual(cac_lan_cho.count(20.0), 1)
+        self.assertEqual(len(luot_goi), 3 + 3 + 3)
+        self.assertEqual(luot_goi[-3:], ["gemini-flash-lite-latest"] * 3)
+
+    def test_d_prompt_hoi_8_10_canh_va_nguong_goi_bu_le_200_tu(self) -> None:
+        import scripts.pipeline.tao_kich_ban_10p as tkb
+
+        self.assertEqual(tkb.NGUONG_TU_GOI_BU_LE_HOI, 200)
+        self.assertEqual((tkb.HOI_TU_MUC_TIEU_MIN, tkb.HOI_TU_MUC_TIEU_MAX), (280, 360))
+        self.assertTrue(all(k["soCanh"] == "8-10" for k in tkb.KHUNG_6_HOI))
+        bp = {
+            "tieuDe": "Thử nghiệm",
+            "danhSachNhanVat": [{"id": "nv_a", "ten": "A"}],
+            "cacHoi": [],
+        }
+        hoi = {"tenChuong": "6. Hồi kết", "tomTat": "Kết", "boiCanhChinh": "hoang_hon", "thoiTietChinh": "nang_dep"}
+        p = tkb.tao_prompt_tang_2_hoi(bp, hoi, tkb.KHUNG_6_HOI[5], "di_dom_gan_gui", "Mạch trước")
+        self.assertIn("8-10 canh", p)
+        self.assertIn("280-360 tu", p)
+        self.assertNotIn("toi thieu 16 canh", p)
+
+        # Hoi dat 200-279 tu KHONG bi goi bu le giua chung
+        class FakeGemini:
+            def __init__(self) -> None:
+                self.prompts: list[str] = []
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> Any:
+                self.prompts.append(prompt)
+                tok = int(kwargs.get("max_output_tokens") or 0)
+                assert tok <= 8192, tok
+                if "DAN Y 6 HOI" in prompt:
+                    return {
+                        "tieuDe": "Hành Trình",
+                        "danhSachNhanVat": [{"id": "nv_a", "ten": "A"}],
+                        "cacHoi": [{"tenChuong": f"{i}. Hồi {i}", "tomTat": f"Hồi {i}"} for i in range(1, 7)],
+                    }
+                if "TU KIEM DINH" in prompt:
+                    return {"diemTongThe": 9, "nhanXetChung": "Tốt", "canhCanSua": [], "baiHocMoi": []}
+                if "canhBoSung" in prompt:
+                    return {"canhBoSung": []}
+                # 9 canh x 25 tu = 225 tu/hoi (>= 200, < 280)
+                return {
+                    "canh": [
+                        {"boCuc": "ke_chuyen", "loiThoai": " ".join(["Lời kể lịch sử Toán học có dấu đầy đủ"] * 2) + " nữa nhé bạn ơi hay"}
+                        for _ in range(9)
+                    ]
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = FakeGemini()
+            with mock.patch("sys.stdout", io.StringIO()):
+                tkb.bien_kich_3_tang(
+                    chu_de="Thử nghiệm",
+                    slug="thu_nghiem",
+                    muc_tieu_phut=11,
+                    client=fake,  # type: ignore[arg-type]
+                    thu_muc_du_lieu=Path(tmp),
+                )
+            vi_tri_kd = next(i for i, pr in enumerate(fake.prompts) if "TU KIEM DINH" in pr)
+            # 1 dan y + 6 hoi, KHONG co luot goi bu le nao truoc Tang 3
+            self.assertEqual(vi_tri_kd, 7)
+            self.assertFalse(any("canhBoSung" in pr for pr in fake.prompts[:vi_tri_kd]))
+            # Phan thieu tong the chi duoc gom bu o 1 vong cuoi (toi da so_hoi_mo_rong_toi_da luot), khong bu tung hoi
+            so_goi_bu = sum(1 for pr in fake.prompts if "canhBoSung" in pr)
+            self.assertLessEqual(so_goi_bu, 3)
 
 
 def main() -> int:

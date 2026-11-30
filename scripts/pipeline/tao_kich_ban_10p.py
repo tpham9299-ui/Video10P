@@ -652,9 +652,9 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "bi_an",
         "vaiTro": "Cold Open 15 giây đầu gây sốc tò mò (Mascot kênh) & Nhập cuộc câu chuyện",
         "phutMucTieu": 1.6,
-        "tuToiThieu": 250,
-        "tuMucTieu": "280-330",
-        "soCanh": "16-19",
+        "tuToiThieu": 280,
+        "tuMucTieu": "300-360",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "BẮT BUỘC mở màn bằng COLD OPEN 15 GIÂY ĐẦU (2-3 cảnh đầu tiên, tổng 40-58 từ) có Mascot kênh (`mascot_pi`) "
             "đi thẳng vào nghịch lý Toán học gây sốc, ẩn dụ hiện đại hài hước hoặc tình huống dở khóc dở cười "
@@ -673,7 +673,7 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "phutMucTieu": 2.0,
         "tuToiThieu": 280,
         "tuMucTieu": "300-360",
-        "soCanh": "16-22",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Giới thiệu nhân vật chính với tính cách đời thường dí dỏm (dùng ẩn dụ hiện đại hài hước), kèm bài toán hóc búa. "
             "Xen kẽ cảnh doi_thoai, dong_thoi_gian, ít nhất 1 cảnh `ban_do_hanh_trinh` (hoặc `bao_chi_co`) và 1 cảnh `phan_ung_cam` 1.5-2.5s. "
@@ -687,8 +687,8 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "vaiTro": "Khoảnh khắc 'Ơ-rê-ca!' & Giải mã Toán học phần 1",
         "phutMucTieu": 2.0,
         "tuToiThieu": 280,
-        "tuMucTieu": "310-360",
-        "soCanh": "16-22",
+        "tuMucTieu": "300-360",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Khai thác ý tưởng đột phá bằng ẩn dụ hiện đại cực dễ hiểu. BẮT BUỘC có tối thiểu 2 cảnh boCuc='giai_thich_toan' "
             "dùng boiCanh='lop_hoc_bang_xanh', có congThucLatex rõ ràng và minhHoaToan trực quan "
@@ -704,7 +704,7 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "phutMucTieu": 2.0,
         "tuToiThieu": 280,
         "tuMucTieu": "300-360",
-        "soCanh": "16-22",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Giai thoại thật thú vị, phản ứng 'cạn lời' của người đương thời. "
             "BẮT BUỘC có ít nhất 1 cảnh `bao_chi_co` (tờ báo giật gân xoay vào màn hình), 1 cảnh `phan_ung_cam` (1.5-2.5s nhấp trà/nhướng mày/trợn mắt), "
@@ -720,7 +720,7 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "phutMucTieu": 2.0,
         "tuToiThieu": 280,
         "tuMucTieu": "300-360",
-        "soCanh": "16-22",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Mở rộng bản chất định lý (thêm ít nhất 1 cảnh boCuc='giai_thich_toan' có congThucLatex & minhHoaToan trực quan), "
             "dùng ẩn dụ hiện đại hài hước kết nối với GPS, Wi-Fi, điện thoại, trò chơi hay thiên văn ngày nay. "
@@ -733,9 +733,9 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         "tamTrangNhacMacDinh": "tram_lang",
         "vaiTro": "Dư âm câu chuyện, Cái kết dí dỏm & End-Screen 15 giây (Mascot)",
         "phutMucTieu": 1.6,
-        "tuToiThieu": 250,
-        "tuMucTieu": "280-330",
-        "soCanh": "16-19",
+        "tuToiThieu": 280,
+        "tuMucTieu": "300-360",
+        "soCanh": "8-10",
         "yeuCauDacBiet": (
             "Khép lại vòng cung câu chuyện trên bối cảnh hoang_hon hoặc bau_troi_dem_vu_tru + ban_dem, "
             "đọng lại 3 ý chính + 1 câu kết có duyên. "
@@ -744,6 +744,18 @@ KHUNG_6_HOI: list[dict[str, Any]] = [
         ),
     },
 ]
+
+# v3.6.1: moi hoi sinh 8-10 canh, 280-360 tu NGAY LAN DAU; chi goi bu le khi hoi < 200 tu,
+# phan thieu tong the duoc gom bu DUY NHAT 1 lan o vong kiem tra tong thoi luong cuoi kich ban.
+HOI_TU_MUC_TIEU_MIN = 280
+HOI_TU_MUC_TIEU_MAX = 360
+NGUONG_TU_GOI_BU_LE_HOI = 200
+# Ngan sach maxOutputTokens cho tung lenh JSON bien kich (gemini_client khoa tran 12288 khi thu lai)
+MAX_TOKENS_DAN_Y = 8192
+MAX_TOKENS_VIET_HOI = 6144
+MAX_TOKENS_BO_SUNG_HOI = 4096
+MAX_TOKENS_MO_RONG_HOI = 6144
+MAX_TOKENS_TU_KIEM_DINH = 8192
 
 TONG_TU_TOI_THIEU = 1950
 TONG_TU_TOI_DA = 2400
@@ -2760,7 +2772,7 @@ def tao_prompt_tang_2_hoi(
     ngu_canh_hoc_hoi: str = "",
     su_kien_da_dung: list[str] | None = None,
 ) -> str:
-    """Tang 2: Viet chi tiet 16-22 canh ngan cho 1 Hoi (2 vai: Bien kich ke chuyen + Dao dien Storyboard)."""
+    """Tang 2: Viet chi tiet 8-10 canh day dan (280-360 tu) cho 1 Hoi (2 vai: Bien kich ke chuyen + Dao dien Storyboard)."""
     nv_json = json.dumps(blueprint["danhSachNhanVat"], ensure_ascii=False)
     ds_bc_ai = blueprint.get("danhSachBoiCanhAI") if isinstance(blueprint.get("danhSachBoiCanhAI"), list) else []
     bc_ai_json = (
@@ -2841,7 +2853,8 @@ Ban dang dam nhiem 2 VAI (BIEN KICH KE CHUYEN + DAO DIEN STORYBOARD) de viet CHI
 - Danh sach boi canh minh hoa AI da quy hoach (`maBoiCanhAI` de anh xa vao TUNG canh): {bc_ai_json}
 {phan_phu}
 === VAI 1: BIEN KICH KE CHUYEN v3.6 ===
-1. Sinh tu {khung_hoi['soCanh']} canh ngan (toi thieu 16 canh). Moi canh co `loiThoai` dai 18-30 tu tieng Viet tu nhien (rieng canh `phan_ung_cam` rat ngan 4-8 tu tuong duong 1.5-2.5 giay). TONG SO TU cua hoi nay BAT BUOC dat 330-400 tu (khong duoc duoi 280 tu) de tong thoi luong toan tap o toc do +10% CHAC CHAN >= 600 giay (10 phut).
+1. DO DAI BAT BUOC NGAY LAN VIET DAU TIEN (he thong KHONG goi bu tung hoi): sinh DUNG {khung_hoi['soCanh']} canh day dan (toi thieu 8, toi da 10 canh). Moi canh co `loiThoai` dai 30-42 tu tieng Viet tu nhien (rieng canh `phan_ung_cam` rat ngan 4-8 tu tuong duong 1.5-2.5 giay; canh `doi_thoai` thi `loiThoai` = toan bo noi dung cac `luotThoai` noi lien nhau). TONG SO TU `loiThoai` cua hoi nay BAT BUOC dat {HOI_TU_MUC_TIEU_MIN}-{HOI_TU_MUC_TIEU_MAX} tu (muc tieu ~330 tu, TUYET DOI khong duoi {HOI_TU_MUC_TIEU_MIN} tu) de 6 hoi cong lai o toc do +10% CHAC CHAN >= 600 giay (10 phut). Hay tu dem tong so tu truoc khi tra ve; thieu thi viet them chi tiet giai thoai/vi du vao cac canh hien co thay vi them canh moi.
+   - GON JSON: chi khai bao cac truong can thiet cho tung canh (bo qua truong rong/null), de JSON ngan va KHONG bi cat cut.
    - CHONG LAP Y GIUA CAC HOI: Moi su kien lich su chi duoc ke 1 lan o dung hoi chinh; hoi sau CHI duoc nhac noi tiep ngan gon chu TUYET DOI KHONG ke lai chi tiet cu!
 2. PHAN TACH PHAT NGON (`kieuPhatNgon`), NHAN NHA CAM XUC (`camXucGiong`) & DOI THOAI SAC BEN (BAT BUOC):
    - Moi canh BAT BUOC khai bao `kieuPhatNgon`: `"dan_chuyen"` (loi ke ngoi thu 3, mac dinh; KHONG dat `dangNoi: true` cho nhan vat lich su, chi Mascot `{ID_MASCOT_KENH}` duoc noi) hoac `"doi_thoai"` (nhan vat doi thoai truc tiep, chi duy nhat `nguoiDangNoi` / `luotThoai` duoc nhep mieng).
@@ -4590,7 +4603,7 @@ def tu_kiem_dinh_kich_ban(
             "Tra ve DUY NHAT JSON hop le."
         ),
         nhiet_do=0.3,
-        max_output_tokens=16384,
+        max_output_tokens=MAX_TOKENS_TU_KIEM_DINH,
     )
     if not isinstance(raw_critique, dict):
         raw_critique = {}
@@ -4763,7 +4776,7 @@ def mo_rong_kich_ban_neu_thieu_thoi_luong(
                 ),
                 system_instruction=SYSTEM_BIEN_KICH,
                 nhiet_do=0.75,
-                max_output_tokens=16384,
+                max_output_tokens=MAX_TOKENS_MO_RONG_HOI,
             )
         except Exception as err:  # khong lam vo pipeline
             bao_cao["loi"] = f"Hoi {idx + 1}: {err}"
@@ -5035,7 +5048,7 @@ def bien_kich_3_tang(
             ),
             system_instruction=SYSTEM_BIEN_KICH,
             nhiet_do=0.75,
-            max_output_tokens=16384,
+            max_output_tokens=MAX_TOKENS_DAN_Y,
         )
         danh_sach_nv_bp = chuan_hoa_danh_sach_nhan_vat(raw_bp.get("danhSachNhanVat"))
         tieu_de_bp = str(raw_bp.get("tieuDe") or chu_de).strip()
@@ -5115,16 +5128,23 @@ def bien_kich_3_tang(
                 ),
                 system_instruction=SYSTEM_BIEN_KICH,
                 nhiet_do=0.75,
-                max_output_tokens=32768,
+                max_output_tokens=MAX_TOKENS_VIET_HOI,
             )
             canh_list = du_lieu_hoi.get("canh") if isinstance(du_lieu_hoi.get("canh"), list) else []
             so_tu_hoi = sum(dem_tu(c.get("loiThoai", "")) for c in canh_list if isinstance(c, dict))
 
-            # Tu dong bo sung neu hoi duoi 250 tu
-            if so_tu_hoi < 250:
+            # Chi goi bu le khi hoi qua ngan (< 200 tu); hoi dat muc kha de vong tong thoi luong cuoi gom bu 1 lan
+            if so_tu_hoi < NGUONG_TU_GOI_BU_LE_HOI:
                 print(
-                    f"[Tang 2] Hoi {khung['soHoi']} moi co {so_tu_hoi} tu (<250), tu dong goi Gemini bo sung 4-5 canh..."
+                    f"[Tang 2] Hoi {khung['soHoi']} moi co {so_tu_hoi} tu (<{NGUONG_TU_GOI_BU_LE_HOI}), "
+                    "tu dong goi Gemini bo sung 4-5 canh..."
                 )
+            elif so_tu_hoi < HOI_TU_MUC_TIEU_MIN:
+                print(
+                    f"[Tang 2] Hoi {khung['soHoi']} co {so_tu_hoi} tu (>= {NGUONG_TU_GOI_BU_LE_HOI}) -> KHONG goi bu le, "
+                    "de vong kiem tra tong thoi luong cuoi kich ban gom bu 1 lan neu can."
+                )
+            if so_tu_hoi < NGUONG_TU_GOI_BU_LE_HOI:
                 bo_sung = gemini.tao_json(
                     prompt=tao_prompt_bo_sung_hoi(
                         blueprint=blueprint,
@@ -5134,7 +5154,7 @@ def bien_kich_3_tang(
                     ),
                     system_instruction=SYSTEM_BIEN_KICH,
                     nhiet_do=0.75,
-                    max_output_tokens=16384,
+                    max_output_tokens=MAX_TOKENS_BO_SUNG_HOI,
                 )
                 canh_them = bo_sung.get("canhBoSung") if isinstance(bo_sung.get("canhBoSung"), list) else []
                 if canh_them:
@@ -5203,64 +5223,14 @@ def bien_kich_3_tang(
             su_kien_da_dung.append(f"Hoi {khung['soHoi']}: {tom_tat_hoi_truoc[:120]}")
         danh_sach_chuong_raw.append(du_lieu_hoi)
 
-    # Dam bao tong thoi luong uoc tinh dat >= 600s (10 phut) truoc khi sang Tang 3 (v3.6)
+    # v3.6.1: KHONG goi bu tong thoi luong o day nua (tranh goi API lat vat giua chung). Neu tong < 600s,
+    # vong `mo_rong_kich_ban_neu_thieu_thoi_luong` sau Tang 3 se gom bu DUY NHAT 1 lan cho cac hoi ngan nhat.
     uoc_luong_truoc_t3 = uoc_luong_tong_thoi_luong_giay({"chuong": danh_sach_chuong_raw})
-    so_lan_bo_sung_thoi_luong = 0
-    while uoc_luong_truoc_t3 < THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY and so_lan_bo_sung_thoi_luong < 2 and len(danh_sach_chuong_raw) >= 2:
-        # Chon hoi ngan nhat (tru hoi cuoi End-Screen) de bo sung 4-5 canh chi tiet moi
-        idx_ngan_nhat = min(
-            range(len(danh_sach_chuong_raw) - 1),
-            key=lambda i_h: sum(
-                dem_tu(str(c.get("loiThoai") or ""))
-                for c in (danh_sach_chuong_raw[i_h].get("canh") or [])
-                if isinstance(c, dict)
-            ),
-        )
-        hoi_ngan = danh_sach_chuong_raw[idx_ngan_nhat]
-        canh_hien_co = hoi_ngan.get("canh") if isinstance(hoi_ngan.get("canh"), list) else []
-        tu_hien_tai = sum(dem_tu(str(c.get("loiThoai") or "")) for c in canh_hien_co if isinstance(c, dict))
-        thieu_giay = THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY - uoc_luong_truoc_t3
-        tu_can_them = max(120, int(math.ceil(thieu_giay * TU_MOI_GIAY_TOC_DO_KE_CHUYEN)))
+    if uoc_luong_truoc_t3 < THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY:
         print(
-            f"[Tang 2] Tong thoi luong moi uoc tinh {uoc_luong_truoc_t3:.1f}s (<600s), "
-            f"bo sung ~{tu_can_them} tu vao Hoi {idx_ngan_nhat + 1}..."
+            f"[Tang 2] Tong thoi luong uoc tinh {uoc_luong_truoc_t3:.1f}s (<600s) -> de vong kiem tra tong thoi luong "
+            "cuoi kich ban gom bu 1 lan."
         )
-        bo_sung_tl = gemini.tao_json(
-            prompt=tao_prompt_bo_sung_hoi(
-                blueprint=blueprint,
-                thong_tin_hoi=blueprint["cacHoi"][idx_ngan_nhat],
-                canh_hien_co=canh_hien_co,
-                so_tu_hien_tai=tu_hien_tai,
-                muc_tieu_tu=tu_hien_tai + tu_can_them,
-                su_kien_da_ke=[
-                    sk for sk in su_kien_da_dung if not sk.startswith(f"Hoi {idx_ngan_nhat + 1}:")
-                ],
-            ),
-            system_instruction=SYSTEM_BIEN_KICH,
-            nhiet_do=0.75,
-            max_output_tokens=16384,
-        )
-        canh_them_tl = bo_sung_tl.get("canhBoSung") if isinstance(bo_sung_tl.get("canhBoSung"), list) else []
-        if not canh_them_tl:
-            break
-        so_cu = len(canh_hien_co)
-        canh_moi_sach = [
-            chuan_hoa_canh(
-                c_raw,
-                canh_id=f"h{idx_ngan_nhat + 1}_c{so_cu + j + 1:02d}",
-                danh_sach_nv_ids=nv_ids,
-                boi_canh_mac_dinh=blueprint["cacHoi"][idx_ngan_nhat]["boiCanhChinh"],
-                thoi_tiet_mac_dinh=blueprint["cacHoi"][idx_ngan_nhat]["thoiTietChinh"],
-            )[0]
-            for j, c_raw in enumerate(canh_them_tl)
-            if isinstance(c_raw, dict)
-        ]
-        if len(canh_hien_co) >= 2:
-            hoi_ngan["canh"] = canh_hien_co[:-1] + canh_moi_sach + canh_hien_co[-1:]
-        else:
-            hoi_ngan["canh"] = canh_hien_co + canh_moi_sach
-        so_lan_bo_sung_thoi_luong += 1
-        uoc_luong_truoc_t3 = uoc_luong_tong_thoi_luong_giay({"chuong": danh_sach_chuong_raw})
 
     # --- TANG 3: HAU KIEM LATEX + TU KIEM DINH (SELF-CRITIQUE) & TU RUT KINH NGHIEM ---
     raw_tong = {
