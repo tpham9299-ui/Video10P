@@ -653,6 +653,9 @@ LOAI_CHUYEN_CANH: tuple[str, ...] = (
     "mo_dan",
     "quet_ngang",
     "vong_tron_hoat_hinh",
+    "anime_flash_cut",
+    "whip_pan_toc_do",
+    "iris_dong_mo",
 )
 
 KIEU_CAMERA: tuple[str, ...] = (

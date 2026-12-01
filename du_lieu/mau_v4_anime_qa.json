@@ -1,0 +1,320 @@
+{
+  "tieuDe": "Bletchley Park: Cuộc Đấu Trí Bẻ Khóa Enigma",
+  "chuDe": "Kịch bản kiểm thử 10 giây hội tụ đủ 8 cú máy Anime v4.0",
+  "batSfx": false,
+  "batPhuDe": true,
+  "bangMau": {
+    "nenChinh": "#0F172A",
+    "nenPhu": "#FEF3C7",
+    "luoi": "#CBD5E1",
+    "chuChinh": "#FFFFFF",
+    "chuPhu": "#FEF08A",
+    "nhanManh": "#F5C542",
+    "canhBao": "#FB923C"
+  },
+  "danhSachNhanVat": [
+    {
+      "id": "alan",
+      "ten": "Alan Turing",
+      "mauThan": "#1E293B",
+      "mauChuDao": "#2F6FDE",
+      "mauDa": "#F6D7BF",
+      "phuKien": "khong",
+      "trangPhuc": "ao_vest_co_dien",
+      "kieuToc": "gon_gang",
+      "coRau": "khong",
+      "mauAo": "#4B5A70",
+      "doTuoi": "truong_thanh",
+      "gioiTinh": "nam"
+    },
+    {
+      "id": "joan",
+      "ten": "Joan Clarke",
+      "mauThan": "#1E293B",
+      "mauChuDao": "#C2410C",
+      "mauDa": "#F8DCC8",
+      "phuKien": "khong",
+      "trangPhuc": "ao_len_mua_dong",
+      "coRau": "khong",
+      "mauAo": "#9F3A2C",
+      "doTuoi": "truong_thanh",
+      "gioiTinh": "nu"
+    }
+  ],
+  "chuong": [
+    {
+      "id": "chuong_qa",
+      "tenChuong": "Cuộc Đấu Trí Bẻ Khóa Enigma",
+      "canh": [
+        {
+          "id": "qa_01_establishing",
+          "boCuc": "ke_chuyen",
+          "loaiCanh": "ke_chuyen",
+          "gocMayAnime": "establishing_pan",
+          "kieuPhatNgon": "dan_chuyen",
+          "boiCanh": "san_truong_co_dien",
+          "thoiTiet": "nang_dep",
+          "tuFrame": 0,
+          "denFrame": 60,
+          "tieuDeNho": "Bletchley Park",
+          "namMoc": "1939",
+          "loiThoai": "Mùa thu năm 1939, một dinh thự yên tĩnh trở thành chiến trường của những bộ óc.",
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 860,
+              "y": 900,
+              "huong": "phai",
+              "hanhDong": "di_bo",
+              "bieuCam": "tram_tu"
+            },
+            {
+              "id": "joan",
+              "x": 1080,
+              "y": 905,
+              "huong": "trai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "binh_thuong"
+            }
+          ]
+        },
+        {
+          "id": "qa_02_ots",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "over_the_shoulder",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "joan",
+          "nguoiNghe": "alan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "chuyenCanh": "anime_flash_cut",
+          "tuFrame": 60,
+          "denFrame": 105,
+          "loiThoai": "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có mười tám tiếng.",
+          "luotThoai": [
+            {
+              "nhanVatId": "joan",
+              "noiDung": "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có mười tám tiếng.",
+              "bieuCam": "tram_tu",
+              "dongTac": "chi_tro_giai_thich",
+              "batDauFrame": 0,
+              "ketThucFrame": 45
+            }
+          ],
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 600,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "tram_tu"
+            },
+            {
+              "id": "joan",
+              "x": 1300,
+              "y": 860,
+              "huong": "trai",
+              "hanhDong": "chi_tro_giai_thich",
+              "bieuCam": "tram_tu"
+            }
+          ]
+        },
+        {
+          "id": "qa_03_srs",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "shot_reverse_shot",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "alan",
+          "nguoiNghe": "joan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "tuFrame": 105,
+          "denFrame": 132,
+          "loiThoai": "Vậy đừng đoán khóa nữa.",
+          "luotThoai": [
+            {
+              "nhanVatId": "alan",
+              "noiDung": "Vậy đừng đoán khóa nữa.",
+              "bieuCam": "binh_thuong",
+              "dongTac": "chi_tro_giai_thich",
+              "batDauFrame": 0,
+              "ketThucFrame": 26
+            }
+          ],
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 700,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "chi_tro_giai_thich",
+              "bieuCam": "binh_thuong"
+            },
+            {
+              "id": "joan",
+              "x": 1220,
+              "y": 860,
+              "huong": "trai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "ngac_nhien"
+            }
+          ]
+        },
+        {
+          "id": "qa_03b_dutch",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "dutch_angle",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "joan",
+          "nguoiNghe": "alan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "tuFrame": 132,
+          "denFrame": 159,
+          "loiThoai": "Ý anh là... loại trừ những gì không thể?",
+          "luotThoai": [
+            {
+              "nhanVatId": "joan",
+              "noiDung": "Ý anh là... loại trừ những gì không thể?",
+              "bieuCam": "hoang_mang",
+              "dongTac": "dung_tho",
+              "batDauFrame": 0,
+              "ketThucFrame": 27
+            }
+          ],
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 700,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "binh_thuong"
+            },
+            {
+              "id": "joan",
+              "x": 1220,
+              "y": 860,
+              "huong": "trai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "hoang_mang"
+            }
+          ]
+        },
+        {
+          "id": "qa_04_eye",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "eye_cut_in",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "alan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "chuyenCanh": "whip_pan_toc_do",
+          "tuFrame": 159,
+          "denFrame": 189,
+          "loiThoai": "Khoan đã... mỗi bức điện đều kết thúc giống nhau!",
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 960,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "giat_minh_nhay_dung",
+              "bieuCam": "ngac_nhien",
+              "dangNoi": true
+            }
+          ]
+        },
+        {
+          "id": "qa_05_eureka",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "dramatic_zoom_speedlines",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "alan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "tuFrame": 189,
+          "denFrame": 234,
+          "loiThoai": "Xác suất trùng khớp chỉ là một phần hai mươi sáu mũ ba!",
+          "congThucLatex": [
+            {
+              "latex": "P = \\left(\\frac{1}{26}\\right)^{3}",
+              "noiBat": true
+            }
+          ],
+          "nhanVat": [
+            {
+              "id": "alan",
+              "x": 600,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "giat_minh_nhay_dung",
+              "bieuCam": "vui_tuoi",
+              "dangNoi": true
+            }
+          ]
+        },
+        {
+          "id": "qa_06_noitam",
+          "boCuc": "doi_thoai",
+          "loaiCanh": "doi_thoai",
+          "gocMayAnime": "inner_monologue",
+          "kieuPhatNgon": "noi_tam",
+          "nguoiNoi": "joan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "thoiTiet": "ban_dem",
+          "chuyenCanh": "iris_dong_mo",
+          "tuFrame": 234,
+          "denFrame": 270,
+          "loiThoai": "Nếu anh ấy đúng, chiến tranh có thể ngắn đi hai năm...",
+          "nhanVat": [
+            {
+              "id": "joan",
+              "x": 1150,
+              "y": 860,
+              "huong": "trai",
+              "hanhDong": "dung_tho",
+              "bieuCam": "tram_tu",
+              "dangNoi": true
+            }
+          ]
+        },
+        {
+          "id": "qa_07_chibi",
+          "boCuc": "hai_huoc",
+          "loaiCanh": "ke_chuyen",
+          "gocMayAnime": "chibi_reaction",
+          "kieuPhatNgon": "doi_thoai",
+          "nguoiNoi": "joan",
+          "boiCanh": "phong_thi_nghiem_co",
+          "chuyenCanh": "anime_flash_cut",
+          "tuFrame": 270,
+          "denFrame": 300,
+          "loiThoai": "Khoan, anh định đặt tên cỗ máy là... Cái Bom?!",
+          "loiBinhHaiHuoc": {
+            "noiDung": "CÁI BOM?!"
+          },
+          "nhanVat": [
+            {
+              "id": "joan",
+              "x": 700,
+              "y": 860,
+              "huong": "phai",
+              "hanhDong": "giat_minh_nhay_dung",
+              "bieuCam": "ngac_nhien"
+            },
+            {
+              "id": "alan",
+              "x": 1220,
+              "y": 860,
+              "huong": "trai",
+              "hanhDong": "gai_dau_kho_hieu",
+              "bieuCam": "hoang_mang"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

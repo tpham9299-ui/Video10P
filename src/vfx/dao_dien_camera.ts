@@ -930,3 +930,6 @@ export function tinhBienDoiCamera(
     laChiaDoiManHinh: false,
   };
 }
+
+// Anime v4.0: 8 cu may dao dien Anime + 3 chuyen canh Anime (logic tach rieng, re-export tai day)
+export * from './cu_may_anime.ts';

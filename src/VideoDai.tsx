@@ -28,6 +28,8 @@ import { CanhPhanUngCam } from './canh/CanhPhanUngCam';
 import { CanhKet } from './canh/CanhKet';
 import { CanhTuongTacKhanGia } from './canh/CanhTuongTacKhanGia';
 import { CanhChiaDoiManHinh } from './canh/CanhChiaDoiManHinh';
+import { CanhAnime } from './canh/CanhAnime';
+import { PhuDeAnime } from './canh/PhuDeAnime';
 import { TheTenHoi } from './canh/TheTenHoi';
 import { layHoSoMascotKenh } from './nhanvat/mascot_kenh';
 import { BoiCanhHienTaiContext, TreTheTenNhanVatContext } from './nhanvat/ngu_canh_boi_canh';
@@ -41,6 +43,14 @@ import {
   type CanhDaCanKhung,
 } from './canh/dieu_phoi_canh';
 import { easeInOutCubic, kepGiaTri, noiSuy } from './xuong/duong_cong';
+import {
+  laCanhDungKhungAnime,
+  laChuyenCanhAnime,
+  layDoDaiChuyenCanhAnime,
+  tinhChuyenCanhAnime,
+  type ChuyenCanhAnime,
+} from './vfx/dao_dien_camera';
+import { bamTatDinh } from './vfx/tat_dinh';
 
 /**
  * Khung chuyen canh noi tiep phu kin 100% khung hinh (khong lo nen toi trong khi truot slide):
@@ -63,6 +73,18 @@ const KhungChuyenCanhNoiTiep: React.FC<{
 
   if (!chuyenCanhVao) {
     return <>{noiDungMoi}</>;
+  }
+
+  if (laChuyenCanhAnime(chuyenCanhVao)) {
+    return (
+      <ChuyenCanhAnimeKhung
+        loai={chuyenCanhVao}
+        frame={frame}
+        noiDungMoi={noiDungMoi}
+        noiDungTruoc={noiDungTruoc}
+        frameCuoiCanhTruoc={frameCuoiCanhTruoc}
+      />
+    );
   }
 
   const doDaiVao =
@@ -192,6 +214,86 @@ const KhungChuyenCanhNoiTiep: React.FC<{
   );
 };
 
+/**
+ * 3 chuyen canh Anime v4.0 tat dinh 8-10 frame (KHONG lam mo):
+ * - anime_flash_cut: vet cat sang xeo quet qua canh truoc roi bung trang tat nhanh tren canh moi
+ * - whip_pan_toc_do: lia ngang cuc nhanh + vach toc do ngang
+ * - iris_dong_mo: iris dong tren canh truoc, mo ra tren canh moi (ket hoi)
+ */
+const ChuyenCanhAnimeKhung: React.FC<{
+  loai: ChuyenCanhAnime;
+  frame: number;
+  noiDungMoi: React.ReactNode;
+  noiDungTruoc?: React.ReactNode;
+  frameCuoiCanhTruoc: number;
+}> = ({ loai, frame, noiDungMoi, noiDungTruoc, frameCuoiCanhTruoc }) => {
+  if (frame >= layDoDaiChuyenCanhAnime(loai)) {
+    return <>{noiDungMoi}</>;
+  }
+  const tt = tinhChuyenCanhAnime(loai, frame);
+  const canhTruoc = noiDungTruoc ? (
+    <Freeze frame={Math.max(0, frameCuoiCanhTruoc)}>{noiDungTruoc}</Freeze>
+  ) : null;
+
+  if (loai === 'anime_flash_cut') {
+    if (tt.hienCanhTruoc && canhTruoc) {
+      const x = -400 + tt.giaTri * 2700;
+      return (
+        <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', isolation: 'isolate' }}>
+          {canhTruoc}
+          <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0, zIndex: 40 }}>
+            <polygon points={`${x - 260},1080 ${x + 60},1080 ${x + 460},0 ${x + 140},0`} fill="#FFFFFF" />
+            <polygon points={`${x - 340},1080 ${x - 290},1080 ${x + 110},0 ${x + 60},0`} fill="#FDE68A" />
+          </svg>
+        </div>
+      );
+    }
+    return (
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', isolation: 'isolate' }}>
+        {noiDungMoi}
+        <div style={{ position: 'absolute', inset: 0, backgroundColor: '#FFFFFF', opacity: tt.hienCanhTruoc ? 1 : tt.giaTri, zIndex: 40 }} />
+      </div>
+    );
+  }
+
+  if (loai === 'whip_pan_toc_do') {
+    const dich = tt.giaTri;
+    return (
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', isolation: 'isolate', backgroundColor: '#0B0B12' }}>
+        {canhTruoc && (
+          <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(-dich).toFixed(1)}px)` }}>{canhTruoc}</div>
+        )}
+        <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1920 - dich).toFixed(1)}px)` }}>{noiDungMoi}</div>
+        <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0, zIndex: 40 }}>
+          {Array.from({ length: 34 }).map((_, i) => {
+            const y = bamTatDinh(i * 13 + frame * 7) * 1080;
+            const dai = 400 + bamTatDinh(i * 31 + frame) * 900;
+            const x = bamTatDinh(i * 17 + frame * 3) * 1920 - dai / 2;
+            return <rect key={`whip-${i}`} x={x} y={y} width={dai} height={3 + (i % 4) * 2} fill="#FFFFFF" fillOpacity={0.55} />;
+          })}
+        </svg>
+      </div>
+    );
+  }
+
+  // iris_dong_mo
+  const r = Math.max(0, tt.giaTri);
+  const d = `M 0 0 H 1920 V 1080 H 0 Z M ${960 - r} 540 a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', isolation: 'isolate', backgroundColor: '#05050A' }}>
+      {tt.hienCanhTruoc ? canhTruoc : noiDungMoi}
+      <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0, zIndex: 40 }}>
+        <path d={d} fill="#05050A" fillRule="evenodd" />
+      </svg>
+    </div>
+  );
+};
+
+/** Hoi mo dau bang cu may establishing_pan cua khung Anime (the moc dia diem thay TheTenHoi) */
+function laMoDauHoiBangEstablishing(canh: Canh): boolean {
+  return canh.gocMayAnime === 'establishing_pan' && laCanhDungKhungAnime(canh);
+}
+
 /** Phu de Clean Cinema v3.0: chu trang net dam vien toi manh (khong hop den day, khong blur), tu an neu da hien tren bong bong chat */
 const PhuDeCanh: React.FC<{
   canh: Canh;
@@ -302,6 +404,7 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
     const laDauHoi = thongKeChuong[muc.chiSoChuong]?.tuFrame === muc.tuFrameThuc;
     if (!laDauHoi) return 0;
     if (muc.chiSoChuong === 0 && chuong[0]?.canh?.[0]?.boCuc === 'mo_dau') return 0;
+    if (laMoDauHoiBangEstablishing(muc.canh)) return 0;
     return soFrameTheHoi;
   };
   const veNoiDungCanh = (muc: CanhDaCanKhung) => (
@@ -378,6 +481,18 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
           canh={canh}
           bangMau={bangMau}
           banDoNhanVat={banDoNhanVat}
+        />
+      );
+    }
+
+    // Anime v4.0: canh co gocMayAnime -> CanhAnime (8 cu may dao dien Anime, nhan vat Cel-Shaded 3 goc mat)
+    if (!hienManHinhKetThuc && laCanhDungKhungAnime(canh)) {
+      return (
+        <CanhAnime
+          canh={canh}
+          bangMau={bangMau}
+          banDoNhanVat={banDoNhanVat}
+          tenHoi={laCanhDauHoi && laMoDauHoiBangEstablishing(canh) ? tenChuong : undefined}
         />
       );
     }
@@ -517,7 +632,10 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
               }
             />
 
-            {batPhuDe && (
+            {batPhuDe && !muc.hienManHinhKetThuc && laCanhDungKhungAnime(muc.canh) && (
+              <PhuDeAnime canh={muc.canh} banDoNhanVat={banDoNhanVat} />
+            )}
+            {batPhuDe && (muc.hienManHinhKetThuc || !laCanhDungKhungAnime(muc.canh)) && (
               <PhuDeCanh
                 canh={muc.canh}
                 banDoNhanVat={banDoNhanVat}
@@ -559,6 +677,10 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
         }
         const canhDauHoi = chuong[idx]?.canh?.[0];
         if (idx === 0 && canhDauHoi?.boCuc === 'mo_dau') {
+          return null;
+        }
+        // Anime v4.0: Hoi mo bang establishing_pan -> ten Hoi gop vao the moc dia diem, khong phu toi de khung
+        if (canhDauHoi && laMoDauHoiBangEstablishing(canhDauHoi)) {
           return null;
         }
         const durThe = Math.min(soFrameTheHoi, doDaiHoi);

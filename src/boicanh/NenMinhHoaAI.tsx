@@ -10,6 +10,7 @@ import { bamTatDinh } from '../vfx/tat_dinh';
 import { useCameraParallax } from '../vfx/MayQuayDong';
 import { SinhVatVaMoiTruong } from './SinhVatVaMoiTruong';
 import { tinhKenBurnsNenAI, tinhLopKhongKhiNenAI } from './nen_ai_logic';
+import { LopTienCanhParallax } from './LopTienCanhParallax';
 
 type NenMinhHoaAIProps = {
   anhBoiCanh: string;
@@ -333,6 +334,16 @@ export const NenMinhHoaAI: React.FC<NenMinhHoaAIProps> = ({
           </g>
         )}
       </svg>
+
+      {/* Anime v4.0: lop tien canh Parallax (tia nang + la roi gan ong kinh) truot nhanh hon nen theo may quay */}
+      <LopTienCanhParallax
+        frame={frame}
+        panX={cam.panX}
+        laTrongNha={khongKhi.laTrongNha}
+        coNang={khongKhi.coLuongNangXien}
+        laKhungTranhDacTa={laKhungTranhDacTa}
+        maId={`tc-${idPrefix}`}
+      />
     </div>
   );
 };

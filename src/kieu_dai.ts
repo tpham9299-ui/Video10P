@@ -256,7 +256,17 @@ export type LoaiMinhHoaToan =
   | 'luoi_duong_cheo'
   | 'bieu_do_cot';
 
-export type LoaiChuyenCanh = 'mo_dan' | 'quet_ngang' | 'vong_tron_hoat_hinh';
+/**
+ * Chuyen canh toan khung: 3 kieu co dien + 3 kieu Anime v4.0 tat dinh 8-10 frame
+ * (anime_flash_cut: vet cat sang nhanh | whip_pan_toc_do: whip-pan vach toc do | iris_dong_mo: iris dong/mo khi ket hoi).
+ */
+export type LoaiChuyenCanh =
+  | 'mo_dan'
+  | 'quet_ngang'
+  | 'vong_tron_hoat_hinh'
+  | 'anime_flash_cut'
+  | 'whip_pan_toc_do'
+  | 'iris_dong_mo';
 
 export type KieuCamera = 'tinh' | 'pan_nhe' | 'zoom_cham' | 'zoom_hai_huoc';
 

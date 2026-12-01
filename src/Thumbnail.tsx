@@ -6,13 +6,11 @@ import type {
   LoaiBieuCam,
   LoaiBoiCanh,
   LoaiDaoCu,
-  LoaiHanhDong,
-  LoaiVatCamTay,
-  NhanVatTrongCanh,
   ThongTinNhanVat,
 } from './kieu_dai';
 import { BoiCanhHoatHinh } from './boicanh/BoiCanhHoatHinh';
-import { NguoiQueDong } from './nhanvat/NguoiQueDong';
+import { NhanVatAnime } from './nhanvat/NhanVatAnime';
+import { chonTuTheTayAnime } from './nhanvat/anime_logic';
 import { CongThucMath } from './daocu/CongThucMath';
 import { DaoCu } from './daocu/DaoCu';
 import { bamTatDinh } from './vfx/tat_dinh';
@@ -30,8 +28,10 @@ export const THUMBNAIL_MAC_DINH: DuLieuThumbnail = {
     ten: 'Pythagoras',
     mauThan: '#0F172A',
     mauChuDao: '#EA580C',
-    mauDa: '#FFFDF7',
+    mauDa: '#F6D7BF',
     phuKien: 'vong_nguyet_que',
+    trangPhuc: 'ao_choang_hy_lap',
+    coRau: 'rau_quai_non',
   },
   bieuCam: 'ngac_nhien',
   hanhDong: 'giat_minh_nhay_dung',
@@ -46,68 +46,20 @@ const NHAN_VAT_DU_PHONG: ThongTinNhanVat = {
   ten: 'Nhà Toán Học',
   mauThan: '#0F172A',
   mauChuDao: '#2563EB',
-  mauDa: '#FFFDF7',
+  mauDa: '#F6D7BF',
   phuKien: 'kinh_tron',
 };
 
-/** Rut gon dong chu lon toi da 4 tu de doc ro tren man hinh dien thoai */
+/** Rut gon dong chu lon 3-5 tu de doc ro o kich thuoc thu nho 320x180 */
 export function chuanHoaTieuDeThumbnail(vanBan: string): string {
   const tu = (vanBan || '').trim().split(/\s+/).filter(Boolean);
   if (tu.length === 0) return 'BÍ ẨN TOÁN HỌC';
-  return tu.slice(0, 4).join(' ').toUpperCase();
+  return tu.slice(0, 5).join(' ').toUpperCase();
 }
 
-/** Ve tia sunburst tat dinh 100% (khong blur, khong Math.random) */
-const TiaSunburst: React.FC<{
-  cx: number;
-  cy: number;
-  soTia: number;
-  mau: string;
-  doMo: number;
-}> = ({ cx, cy, soTia, mau, doMo }) => {
-  const banKinh = 1480;
-  return (
-    <g transform={`translate(${cx}, ${cy})`} opacity={doMo}>
-      {Array.from({ length: soTia }).map((_, i) => {
-        const a1 = (i / soTia) * Math.PI * 2;
-        const a2 = ((i + 0.45) / soTia) * Math.PI * 2;
-        return (
-          <polygon
-            key={`tb-tia-${i}`}
-            points={`0,0 ${(Math.cos(a1) * banKinh).toFixed(1)},${(Math.sin(a1) * banKinh).toFixed(1)} ${(Math.cos(a2) * banKinh).toFixed(1)},${(Math.sin(a2) * banKinh).toFixed(1)}`}
-            fill={mau}
-          />
-        );
-      })}
-    </g>
-  );
-};
-
-/** Ve cac ngoi sao/cham trang tri tat dinh quanh khu vuc trung tam */
-const HatNhanManhTatDinh: React.FC<{ seed: number; mau: string }> = ({ seed, mau }) => {
-  return (
-    <g pointerEvents="none">
-      {Array.from({ length: 12 }).map((_, i) => {
-        const x = 60 + bamTatDinh(seed * 17 + i * 29) * 1160;
-        const y = 55 + bamTatDinh(seed * 31 + i * 19) * 610;
-        const r = 4 + bamTatDinh(seed * 13 + i * 7) * 6;
-        return (
-          <g key={`hat-${i}`} transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)})`}>
-            <polygon
-              points={`0,${-r * 1.7} ${r * 0.55},${-r * 0.55} ${r * 1.7},0 ${r * 0.55},${r * 0.55} 0,${r * 1.7} ${-r * 0.55},${r * 0.55} ${-r * 1.7},0 ${-r * 0.55},${-r * 0.55}`}
-              fill={mau}
-              fillOpacity={0.78}
-            />
-          </g>
-        );
-      })}
-    </g>
-  );
-};
-
 /**
- * Chia tieu de 2-4 tu thanh 1-2 dong CAN BANG theo ranh gioi tu (tat dinh, v3.6.1):
- * chon diem cat lam chieu dai dong dai nhat nho nhat -> tranh kieu "BI MAT O / KHOA" lech lac.
+ * Chia tieu de 2-5 tu thanh 1-2 dong CAN BANG theo ranh gioi tu (tat dinh, v3.6.1):
+ * chon diem cat lam chieu dai dong dai nhat nho nhat.
  */
 export function chiaDongTieuDeCanBang(text: string, kyTuToiDaMotDong = 11): string[] {
   const tu = (text || '').trim().split(/\s+/).filter(Boolean);
@@ -138,70 +90,120 @@ export function tinhCoChuVuaKhung(
   return Math.max(44, Math.min(coGoc, Math.floor(chieuRongNoiDung / (dai * 0.66))));
 }
 
-/** Vien chu tuong phan cao khong dung blur, doc ro o kich thuoc dien thoai */
-const ChuLonNoiBat: React.FC<{
+/** Tia sang poster toa tu tam (tat dinh, khong lam mo) */
+const TiaPoster: React.FC<{ cx: number; cy: number; soTia: number; mau: string; doMo: number }> = ({
+  cx,
+  cy,
+  soTia,
+  mau,
+  doMo,
+}) => (
+  <g transform={`translate(${cx}, ${cy})`} opacity={doMo}>
+    {Array.from({ length: soTia }).map((_, i) => {
+      const a1 = (i / soTia) * Math.PI * 2;
+      const a2 = ((i + 0.42) / soTia) * Math.PI * 2;
+      const R = 1500;
+      return (
+        <polygon
+          key={`tp-${i}`}
+          points={`0,0 ${(Math.cos(a1) * R).toFixed(1)},${(Math.sin(a1) * R).toFixed(1)} ${(Math.cos(a2) * R).toFixed(1)},${(Math.sin(a2) * R).toFixed(1)}`}
+          fill={mau}
+        />
+      );
+    })}
+  </g>
+);
+
+/** Vach toc do manga quanh nhan vat (tat dinh) */
+const VachTocDoPoster: React.FC<{ cx: number; cy: number; seed: number; mau: string }> = ({ cx, cy, seed, mau }) => (
+  <g>
+    {Array.from({ length: 46 }).map((_, i) => {
+      const r = bamTatDinh(seed * 7 + i * 13);
+      const goc = ((i + r * 0.5) / 46) * Math.PI * 2;
+      const rong = 0.008 + r * 0.012;
+      const rTrong = 300 + r * 120;
+      return (
+        <polygon
+          key={`vtp-${i}`}
+          points={`${(cx + Math.cos(goc - rong) * 1300).toFixed(1)},${(cy + Math.sin(goc - rong) * 1300).toFixed(1)} ${(cx + Math.cos(goc + rong) * 1300).toFixed(1)},${(cy + Math.sin(goc + rong) * 1300).toFixed(1)} ${(cx + Math.cos(goc) * rTrong).toFixed(1)},${(cy + Math.sin(goc) * rTrong).toFixed(1)}`}
+          fill={mau}
+          fillOpacity={0.35 + r * 0.4}
+        />
+      );
+    })}
+  </g>
+);
+
+/** Tieu de Poster Anime: chu cuc lon vien den day + bong cung (khong lam mo), doc ro o 320x180 */
+const TieuDePoster: React.FC<{
   text: string;
-  fontSize?: number;
+  chieuRongToiDa: number;
+  coGoc?: number;
   mauChu?: string;
-  mauNenBadge?: string;
-  mauVienBadge?: string;
+  mauDong2?: string;
   canLe?: 'left' | 'center' | 'right';
-  /** Chieu rong toi da cua badge (px) de tu ngat dong can bang & co chu vua khung (v3.6.1) */
-  chieuRongToiDa?: number;
-}> = ({
-  text,
-  fontSize = 86,
-  mauChu = '#FEF08A',
-  mauNenBadge = '#0F172A',
-  mauVienBadge = '#FACC15',
-  canLe = 'left',
-  chieuRongToiDa,
-}) => {
+  xoay?: number;
+}> = ({ text, chieuRongToiDa, coGoc = 128, mauChu = '#FFFFFF', mauDong2 = '#FACC15', canLe = 'left', xoay = -3 }) => {
   const cacDong = chiaDongTieuDeCanBang(text);
-  const coChu = chieuRongToiDa
-    ? tinhCoChuVuaKhung(cacDong, fontSize, chieuRongToiDa - 2 * 28 - 12)
-    : fontSize;
+  const coChu = tinhCoChuVuaKhung(cacDong, coGoc, chieuRongToiDa);
   return (
     <div
       style={{
-        display: 'inline-block',
-        backgroundColor: mauNenBadge,
-        border: `6px solid ${mauVienBadge}`,
-        borderRadius: 22,
-        padding: '14px 28px',
-        boxShadow: '0 10px 0 #020617',
+        transform: `rotate(${xoay}deg)`,
+        transformOrigin: 'left center',
         textAlign: canLe,
-        maxWidth: '100%',
-        boxSizing: 'border-box',
+        fontFamily: '"Segoe UI", Arial, sans-serif',
+        fontWeight: 900,
+        fontSize: coChu,
+        lineHeight: cacDong.length > 1 ? 1.12 : 1.02,
+        letterSpacing: -1.5,
+        whiteSpace: 'nowrap',
       }}
     >
-      <div
-        style={{
-          color: mauChu,
-          fontSize: coChu,
-          fontWeight: 900,
-          // 2 dong chu in hoa co dau chong (Ổ, Ấ, Ộ...) can gian dong rong hon de dau khong cham dong tren
-          lineHeight: cacDong.length > 1 ? 1.16 : 1.04,
-          letterSpacing: -1,
-          fontFamily: '"Segoe UI", Arial, sans-serif',
-          WebkitTextStroke: '3px #020617',
-          textShadow: '4px 5px 0 #020617',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {cacDong.map((dong, i) => (
-          <div key={`dong-td-${i}`}>{dong}</div>
-        ))}
-      </div>
+      {cacDong.map((dong, i) => (
+        <div
+          key={`td-${i}`}
+          style={{
+            color: i === cacDong.length - 1 && cacDong.length > 1 ? mauDong2 : mauChu,
+            WebkitTextStroke: '14px #07070C',
+            paintOrder: 'stroke fill',
+            textShadow: '8px 9px 0 #07070C',
+          }}
+        >
+          {dong}
+        </div>
+      ))}
     </div>
   );
 };
 
+/** Nhan phu dang the nghieng kieu poster anime */
+const NhanPhuPoster: React.FC<{ text: string; mauNen: string; mauChu?: string }> = ({ text, mauNen, mauChu = '#07070C' }) => (
+  <div
+    style={{
+      display: 'inline-block',
+      backgroundColor: mauNen,
+      color: mauChu,
+      fontSize: 30,
+      fontWeight: 900,
+      letterSpacing: 2,
+      padding: '6px 22px',
+      transform: 'skewX(-12deg)',
+      border: '4px solid #07070C',
+      boxShadow: '6px 6px 0 #07070C',
+      fontFamily: '"Segoe UI", Arial, sans-serif',
+    }}
+  >
+    {text}
+  </div>
+);
+
 /**
- * Composition Still 1280x720 tu xuat 3 bien the Thumbnail A/B cho YouTube Test & Compare:
- * - bien_the = 1: Kinh dien doi lap — Nhan vat lon ben trai, Chu lon + Bang KaTeX & DaoCu ben phai
- * - bien_the = 2: Chia doi cheo kich tinh — Chu lon & Cong thuc tren nen toi ben trai, Nhan vat & DaoCu ben phai
- * - bien_the = 3: Tam diem bang xanh — Cong thuc KaTeX khong lo tren bang xanh + Nhan vat can mat goc phai duoi
+ * Composition Still 1280x720 — 3 bien the Thumbnail A/B phong cach POSTER ANIME doi dau / dau tri:
+ * - bien_the = 1: Doi dau — nhan vat Anime ban than lon ben trai, tieu de cuc lon ben phai, anh sang tuong phan manh
+ * - bien_the = 2: Dau tri — chia cheo toi/sang, nhan vat ben phai + the cong thuc KaTeX nho ben trai
+ * - bien_the = 3: Eureka — vach toc do manga, nhan vat chinh dien gio ngon + cong thuc lon phia sau
+ * Phong nen uu tien anhBoiCanh AI (staticFile), fallback BoiCanhHoatHinh SVG. KHONG lam mo, KHONG ngau nhien.
  */
 export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
   const bienThe: BienTheThumbnail =
@@ -213,263 +215,105 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
   const boiCanh: LoaiBoiCanh = props.boiCanh ?? 'quang_truong_hy_lap';
   const nhanVat: ThongTinNhanVat = props.nhanVat ?? NHAN_VAT_DU_PHONG;
   const bieuCam: LoaiBieuCam =
-    props.bieuCam ?? (bienThe === 1 ? 'ngac_nhien' : bienThe === 2 ? 'hoang_mang' : 'tinh_quai');
-  const hanhDong: LoaiHanhDong =
-    props.hanhDong ??
-    (bienThe === 1
-      ? 'giat_minh_nhay_dung'
-      : bienThe === 2
-        ? 'ho_het_sung_suong'
-        : 'chi_tro_giai_thich');
-  const vatCamTay: LoaiVatCamTay = props.vatCamTay ?? 'cuon_giay';
+    props.bieuCam ?? (bienThe === 1 ? 'ngac_nhien' : bienThe === 2 ? 'tinh_quai' : 'vui_tuoi');
   const mauNhan = props.mauNhan ?? '#FACC15';
   const mauNen = props.mauNen ?? '#0F172A';
-  const anhBoiCanhAI = typeof props.anhBoiCanh === 'string' && props.anhBoiCanh.trim().length > 0
-    ? props.anhBoiCanh.trim()
-    : null;
+  const anhBoiCanhAI =
+    typeof props.anhBoiCanh === 'string' && props.anhBoiCanh.trim().length > 0
+      ? props.anhBoiCanh.trim()
+      : null;
 
-  /** Phong nen uu tien anh minh hoa AI cua tap (v3.5), fallback BoiCanhHoatHinh SVG (KHONG blur) */
+  /** Phong nen uu tien anh minh hoa AI cua tap, fallback BoiCanhHoatHinh SVG (KHONG lam mo) */
   const renderNenThumbnail = () => {
     if (anhBoiCanhAI) {
       return (
         <Img
           src={staticFile(anhBoiCanhAI)}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-          }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
         />
       );
     }
     return (
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: 1920,
-          height: 1080,
-          transform: 'scale(0.666667)',
-          transformOrigin: 'top left',
-        }}
-      >
+      <div style={{ position: 'absolute', top: 0, left: 0, width: 1920, height: 1080, transform: 'scale(0.666667)', transformOrigin: 'top left' }}>
         <BoiCanhHoatHinh loai={boiCanh} thoiTiet={props.thoiTiet ?? 'nang_dep'} />
       </div>
     );
   };
 
-  const taoTrangThaiNhanVat = (
-    x: number,
-    y: number,
-    huong: 'trai' | 'phai',
-    tiLe: number,
-  ): NhanVatTrongCanh => ({
-    id: nhanVat.id,
-    x,
-    y,
-    huong,
-    hanhDong,
-    bieuCam,
-    vatCamTay,
-    dangNoi: false,
-    tiLe,
-  });
+  const veNhanVat = (x: number, y: number, tiLe: number, huong: 'trai' | 'phai', chinhDien: boolean, gioNgon = false) => (
+    <NhanVatAnime
+      thongTin={nhanVat}
+      x={x}
+      y={y}
+      tiLe={tiLe}
+      huongMat={chinhDien ? 'chinh_dien' : 'nghieng_3_4'}
+      huong={huong}
+      khung="ban_than"
+      bieuCam={bieuCam}
+      khauHinhMieng={bieuCam === 'ngac_nhien' || bieuCam === 'vui_tuoi' ? 2 : 0}
+      frame={30}
+      tuTheTay={gioNgon ? 'gio_ngon' : chonTuTheTayAnime(props.hanhDong, null)}
+      maId={`thumb-${bienThe}`}
+      cuongDoGio={0}
+    />
+  );
 
   // =========================================================================
-  // BIEN THE 1: Nhan vat phong lon ben trai | Chu lon + Bang KaTeX ben phai
+  // BIEN THE 1: Doi dau — nhan vat Anime lon ben trai | tieu de cuc lon ben phai
   // =========================================================================
   if (bienThe === 1) {
-    const trangThaiNv = taoTrangThaiNhanVat(295, 755, 'phai', 2.75);
     return (
       <AbsoluteFill style={{ width: 1280, height: 720, overflow: 'hidden', backgroundColor: mauNen }}>
-        {/* Nen uu tien anh minh hoa AI cua tap (v3.5), fallback BoiCanhHoatHinh SVG */}
         {renderNenThumbnail()}
-
-        {/* Lop phu tuong phan & tia sunburst (khong blur) */}
         <svg width={1280} height={720} viewBox="0 0 1280 720" style={{ position: 'absolute', inset: 0 }}>
-          <rect x={0} y={0} width={1280} height={720} fill="#0F172A" fillOpacity={0.38} />
-          <TiaSunburst cx={310} cy={360} soTia={16} mau={mauNhan} doMo={0.22} />
-          {/* Vong tron hao quang sau nhan vat */}
-          <circle cx={305} cy={395} r={255} fill="#FFFBEB" fillOpacity={0.92} stroke={mauNhan} strokeWidth={12} />
-          <circle cx={305} cy={395} r={274} fill="none" stroke="#0F172A" strokeWidth={6} />
-          <HatNhanManhTatDinh seed={101} mau="#FEF08A" />
-
-          {/* Nhan vat phong lon voi bieu cam tuong phan cao, cat gon trong vong hao quang (khong lo chan ra ngoai vien) */}
-          <defs>
-            <clipPath id="thumb-v1-vong-hao-quang">
-              <circle cx={305} cy={395} r={252} />
-            </clipPath>
-          </defs>
-          <g clipPath="url(#thumb-v1-vong-hao-quang)">
-            <NguoiQueDong thongTin={nhanVat} trangThai={trangThaiNv} tiLe={1} thoiLuongCanh={90} />
-          </g>
-
-          {/* Dao cu Toan hoc goc phai duoi */}
-          <g transform="translate(1168, 596)">
-            <circle cx={0} cy={0} r={76} fill="#0F172A" stroke={mauNhan} strokeWidth={6} />
-            <DaoCu daoCu={{ loai: daoCuNoiBat, x: 0, y: 0, tiLe: 0.9, mau: mauNhan }} />
+          <rect x={0} y={0} width={1280} height={720} fill="#07070C" fillOpacity={0.5} />
+          {/* Mang sang nong phia nhan vat, mang toi lanh phia chu */}
+          <polygon points="0,0 640,0 500,720 0,720" fill="#B91C1C" fillOpacity={0.55} />
+          <TiaPoster cx={300} cy={330} soTia={18} mau={mauNhan} doMo={0.3} />
+          <polygon points="560,0 1280,0 1280,720 420,720" fill="#07070C" fillOpacity={0.78} />
+          <line x1={560} y1={0} x2={420} y2={720} stroke={mauNhan} strokeWidth={10} />
+          {veNhanVat(300, 300, 1.32, 'phai', false)}
+          <g transform="translate(1175, 610)">
+            <circle cx={0} cy={0} r={66} fill="#07070C" stroke={mauNhan} strokeWidth={6} />
+            <DaoCu daoCu={{ loai: daoCuNoiBat, x: 0, y: 0, tiLe: 0.78, mau: mauNhan }} />
           </g>
         </svg>
-
-        {/* Khoi chu lon + bang cong thuc KaTeX ben phai */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 44,
-            left: 590,
-            right: 42,
-            bottom: 44,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 18,
-          }}
-        >
-          {/* Nhan phu tuong phan cao */}
-          <div
-            style={{
-              backgroundColor: '#DC2626',
-              color: '#FFFFFF',
-              fontSize: 28,
-              fontWeight: 900,
-              letterSpacing: 1.5,
-              padding: '8px 22px',
-              borderRadius: 12,
-              border: '4px solid #FFFFFF',
-              boxShadow: '0 6px 0 #0F172A',
-              fontFamily: '"Segoe UI", Arial, sans-serif',
-            }}
-          >
-            {nhanPhu}
-          </div>
-
-          {/* Tieu de 2-4 tu sieu ro */}
-          <ChuLonNoiBat
-            text={tieuDeLon}
-            fontSize={92}
-            chieuRongToiDa={640}
-            mauChu="#FEF08A"
-            mauNenBadge="#0F172A"
-            mauVienBadge={mauNhan}
-          />
-
-          {/* The cong thuc KaTeX noi bat (chua khoang trong cho huy hieu dao cu goc phai duoi) */}
-          <div
-            style={{
-              width: '74%',
-              backgroundColor: '#114226',
-              border: '8px solid #B45309',
-              borderRadius: 22,
-              padding: '22px 24px',
-              boxShadow: '0 10px 0 #020617',
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              minHeight: 158,
-              boxSizing: 'border-box',
-            }}
-          >
-            <CongThucMath latex={congThucLatex} fontSize={58} mau="#FEF9C3" />
-          </div>
+        <div style={{ position: 'absolute', top: 54, left: 600, right: 40, display: 'flex', flexDirection: 'column', gap: 30, alignItems: 'flex-start' }}>
+          <NhanPhuPoster text={nhanPhu} mauNen={mauNhan} />
+          <TieuDePoster text={tieuDeLon} chieuRongToiDa={620} coGoc={132} />
         </div>
       </AbsoluteFill>
     );
   }
 
   // =========================================================================
-  // BIEN THE 2: Chia doi cheo kich tinh — Chu + KaTeX ben trai | Nhan vat phai
+  // BIEN THE 2: Dau tri — chia cheo, nhan vat phai, the cong thuc ben trai
   // =========================================================================
   if (bienThe === 2) {
-    const trangThaiNv = taoTrangThaiNhanVat(965, 760, 'trai', 2.8);
     return (
-      <AbsoluteFill style={{ width: 1280, height: 720, overflow: 'hidden', backgroundColor: '#0B1120' }}>
-        {/* Neu tap co anh nen AI (v3.5), hien thi phia sau lop chia cheo tuong phan cao */}
-        {anhBoiCanhAI && renderNenThumbnail()}
-
-        {/* Nen cheo chia 2 mang mau tuong phan manh */}
+      <AbsoluteFill style={{ width: 1280, height: 720, overflow: 'hidden', backgroundColor: '#07070C' }}>
+        {renderNenThumbnail()}
         <svg width={1280} height={720} viewBox="0 0 1280 720" style={{ position: 'absolute', inset: 0 }}>
-          <rect x={0} y={0} width={1280} height={720} fill="#0F172A" fillOpacity={anhBoiCanhAI ? 0.56 : 1} />
-          <polygon points="735,0 1280,0 1280,720 630,720" fill="#F59E0B" fillOpacity={anhBoiCanhAI ? 0.72 : 1} />
-          <TiaSunburst cx={980} cy={360} soTia={14} mau="#FEF08A" doMo={0.35} />
-          {/* Duong chia cheo sac net */}
-          <line x1={735} y1={0} x2={630} y2={720} stroke="#FFFFFF" strokeWidth={14} />
-          <line x1={735} y1={0} x2={630} y2={720} stroke="#0F172A" strokeWidth={5} />
-
-          {/* Vong tron nen trang sau nhan vat ben phai */}
-          <circle cx={965} cy={385} r={240} fill="#FFFDF7" stroke="#0F172A" strokeWidth={10} />
-          <HatNhanManhTatDinh seed={202} mau="#FFFFFF" />
-
-          {/* Nhan vat lon quay sang trai chi vao cong thuc */}
-          <NguoiQueDong thongTin={nhanVat} trangThai={trangThaiNv} tiLe={1} thoiLuongCanh={90} />
-
-          {/* Dao cu Toan hoc goc tren phai */}
-          <g transform="translate(1168, 118)">
-            <circle cx={0} cy={0} r={74} fill="#0F172A" stroke="#FEF08A" strokeWidth={5} />
-            <DaoCu daoCu={{ loai: daoCuNoiBat, x: 0, y: 0, tiLe: 0.85, mau: '#FEF08A' }} />
-          </g>
+          <rect x={0} y={0} width={1280} height={720} fill="#07070C" fillOpacity={anhBoiCanhAI ? 0.55 : 0.7} />
+          <polygon points="760,0 1280,0 1280,720 640,720" fill="#1D4ED8" fillOpacity={0.75} />
+          <TiaPoster cx={1000} cy={320} soTia={16} mau="#93C5FD" doMo={0.28} />
+          <line x1={760} y1={0} x2={640} y2={720} stroke="#FFFFFF" strokeWidth={12} />
+          <line x1={760} y1={0} x2={640} y2={720} stroke="#07070C" strokeWidth={4} />
+          {veNhanVat(1010, 300, 1.32, 'trai', false)}
         </svg>
-
-        {/* Khoi chu + KaTeX ben trai */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 48,
-            left: 44,
-            width: 625,
-            bottom: 48,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 18,
-          }}
-        >
+        <div style={{ position: 'absolute', top: 48, left: 44, width: 640, display: 'flex', flexDirection: 'column', gap: 26, alignItems: 'flex-start' }}>
+          <NhanPhuPoster text={nhanPhu} mauNen="#FFFFFF" />
+          <TieuDePoster text={tieuDeLon} chieuRongToiDa={600} coGoc={124} mauDong2={mauNhan} />
           <div
             style={{
-              backgroundColor: mauNhan,
-              color: '#0F172A',
-              fontSize: 27,
-              fontWeight: 900,
-              letterSpacing: 1.2,
-              padding: '8px 22px',
-              borderRadius: 999,
-              border: '4px solid #FFFFFF',
-              boxShadow: '0 6px 0 #020617',
-              fontFamily: '"Segoe UI", Arial, sans-serif',
+              backgroundColor: 'rgba(7,7,12,0.88)',
+              border: `5px solid ${mauNhan}`,
+              boxShadow: '8px 8px 0 #07070C',
+              padding: '14px 26px',
+              transform: 'rotate(-2deg)',
             }}
           >
-            {nhanPhu}
-          </div>
-
-          <ChuLonNoiBat
-            text={tieuDeLon}
-            fontSize={96}
-            chieuRongToiDa={600}
-            mauChu="#FFFFFF"
-            mauNenBadge="#DC2626"
-            mauVienBadge="#FEF08A"
-          />
-
-          <div
-            style={{
-              width: '100%',
-              backgroundColor: '#1E293B',
-              border: `6px solid ${mauNhan}`,
-              borderRadius: 20,
-              padding: '20px 24px',
-              boxShadow: '0 10px 0 #020617',
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              minHeight: 162,
-              boxSizing: 'border-box',
-            }}
-          >
-            <CongThucMath latex={congThucLatex} fontSize={56} mau="#FEF08A" />
+            <CongThucMath latex={congThucLatex} fontSize={50} mau="#FEF9C3" />
           </div>
         </div>
       </AbsoluteFill>
@@ -477,137 +321,35 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
   }
 
   // =========================================================================
-  // BIEN THE 3: Tam diem bang xanh khong lo + Nhan vat can mat goc duoi phai
+  // BIEN THE 3: Eureka — vach toc do manga + cong thuc lon + nhan vat chinh dien
   // =========================================================================
-  const trangThaiNv3 = taoTrangThaiNhanVat(1035, 800, 'trai', 3.0);
   return (
-    <AbsoluteFill style={{ width: 1280, height: 720, overflow: 'hidden', backgroundColor: '#114226' }}>
-      {/* Neu tap co anh nen AI (v3.5), hien thi phia sau lop bang xanh ban trong suot (khong blur) */}
+    <AbsoluteFill style={{ width: 1280, height: 720, overflow: 'hidden', backgroundColor: '#0B0B18' }}>
       {anhBoiCanhAI && renderNenThumbnail()}
-
-      {/* Khung bang xanh lop hoc vien go co dien + luoi ke o nhe */}
       <svg width={1280} height={720} viewBox="0 0 1280 720" style={{ position: 'absolute', inset: 0 }}>
-        <rect x={0} y={0} width={1280} height={720} fill="#114226" fillOpacity={anhBoiCanhAI ? 0.68 : 1} />
-        {/* Luoi o ly bang xanh nhe */}
-        {Array.from({ length: 16 }).map((_, i) => (
-          <line
-            key={`gx-${i}`}
-            x1={i * 80}
-            y1={0}
-            x2={i * 80}
-            y2={720}
-            stroke="#FFFFFF"
-            strokeOpacity={0.07}
-            strokeWidth={2}
-          />
-        ))}
-        {Array.from({ length: 9 }).map((_, i) => (
-          <line
-            key={`gy-${i}`}
-            x1={0}
-            y1={i * 80}
-            x2={1280}
-            y2={i * 80}
-            stroke="#FFFFFF"
-            strokeOpacity={0.07}
-            strokeWidth={2}
-          />
-        ))}
-        {/* Khung go bao quanh man hinh */}
-        <rect
-          x={14}
-          y={14}
-          width={1252}
-          height={692}
-          rx={24}
-          fill="none"
-          stroke="#B45309"
-          strokeWidth={24}
-        />
-        <rect
-          x={26}
-          y={26}
-          width={1228}
-          height={668}
-          rx={14}
-          fill="none"
-          stroke="#FDE68A"
-          strokeOpacity={0.35}
-          strokeWidth={4}
-        />
-
-        {/* Dao cu Toan hoc goc tren trai */}
-        <g transform="translate(128, 134)">
-          <circle cx={0} cy={0} r={76} fill="#092B19" stroke={mauNhan} strokeWidth={5} />
-          <DaoCu daoCu={{ loai: daoCuNoiBat, x: 0, y: 0, tiLe: 0.9, mau: '#FEF08A' }} />
-        </g>
-
-        {/* Vong tron noi bat phia sau nhan vat goc phai duoi */}
-        <circle cx={1040} cy={475} r={220} fill="#FEF3C7" stroke={mauNhan} strokeWidth={10} />
-        <HatNhanManhTatDinh seed={303} mau="#FEF08A" />
-
-        {/* Nhan vat can mat bieu cam manh */}
-        <NguoiQueDong thongTin={nhanVat} trangThai={trangThaiNv3} tiLe={1} thoiLuongCanh={90} />
+        <rect x={0} y={0} width={1280} height={720} fill="#0B0B18" fillOpacity={anhBoiCanhAI ? 0.72 : 1} />
+        <VachTocDoPoster cx={900} cy={330} seed={303} mau="#FDE68A" />
+        {veNhanVat(930, 310, 1.28, 'phai', true, true)}
       </svg>
-
-      {/* Nhan goc tren phai */}
       <div
         style={{
           position: 'absolute',
-          top: 44,
-          right: 52,
-          backgroundColor: '#FACC15',
-          color: '#0F172A',
-          fontSize: 26,
-          fontWeight: 900,
-          padding: '8px 22px',
-          borderRadius: 12,
-          border: '4px solid #0F172A',
-          boxShadow: '0 6px 0 #020617',
-          fontFamily: '"Segoe UI", Arial, sans-serif',
+          top: 40,
+          left: 40,
+          backgroundColor: 'rgba(7,7,12,0.9)',
+          border: '5px solid #FDE68A',
+          boxShadow: '8px 8px 0 #07070C',
+          padding: '12px 26px',
+          transform: 'rotate(-3deg)',
         }}
       >
-        {nhanPhu}
+        <CongThucMath latex={congThucLatex} fontSize={54} mau="#FEF9C3" />
       </div>
-
-      {/* Cong thuc KaTeX khong lo o phia tren trung tam-trai */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 92,
-          left: 236,
-          width: 600,
-          minHeight: 196,
-          backgroundColor: 'rgba(9, 43, 25, 0.9)',
-          border: '6px dashed #FEF08A',
-          borderRadius: 24,
-          padding: '24px 30px',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          boxSizing: 'border-box',
-        }}
-      >
-        <CongThucMath latex={congThucLatex} fontSize={64} mau="#FEF9C3" />
-      </div>
-
-      {/* Dong chu lon 2-4 tu noi bat goc duoi trai */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 56,
-          bottom: 58,
-          maxWidth: 740,
-        }}
-      >
-        <ChuLonNoiBat
-          text={tieuDeLon}
-          fontSize={104}
-          chieuRongToiDa={740}
-          mauChu="#0F172A"
-          mauNenBadge="#FACC15"
-          mauVienBadge="#FFFFFF"
-        />
+      <div style={{ position: 'absolute', left: 44, bottom: 50, width: 700 }}>
+        <div style={{ marginBottom: 18 }}>
+          <NhanPhuPoster text={nhanPhu} mauNen={mauNhan} />
+        </div>
+        <TieuDePoster text={tieuDeLon} chieuRongToiDa={680} coGoc={124} />
       </div>
     </AbsoluteFill>
   );
