@@ -2,6 +2,7 @@ import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import type {
   BangMau,
+  BoAnhNhanVatAi,
   Canh,
   GocMayAnime,
   KieuPhatNgon,
@@ -12,7 +13,9 @@ import { BoiCanhHoatHinh } from '../boicanh/BoiCanhHoatHinh';
 import { LopTienCanhParallax } from '../boicanh/LopTienCanhParallax';
 import { BOI_CANH_TRONG_NHA } from '../boicanh/moi_truong_logic';
 import { CameraParallaxContext } from '../vfx/MayQuayDong';
-import { NhanVatAnime } from '../nhanvat/NhanVatAnime';
+import { CanMatAnhAi, NhanVatAnime } from '../nhanvat/NhanVatAnime';
+import { anhXaCamXucSangAnhAi, chonAnhCanMatAi, timFrameTuKhiDoiAnh } from '../nhanvat/anh_ai_logic';
+import { tinhLipSyncChoFrame } from '../nhanvat/lip_sync';
 import {
   chonHuongMatTheoCuMay,
   chonMauRimTheoCuMay,
@@ -38,6 +41,7 @@ import {
 import {
   BongBongAnime,
   DaiCatCanMat,
+  LopPhuToiSauDaiCat,
   LopToiKichTinh,
   NenPopArtPastel,
   TheMocDiaDiem,
@@ -61,6 +65,10 @@ type Props = {
   tenHoi?: string;
   bangMau: BangMau;
   banDoNhanVat: Record<string, ThongTinNhanVat>;
+  /** v4.1 Hybrid: id nhan vat -> bo anh chan dung AI tach nen (thieu -> SVG) */
+  anhNhanVatAi?: Record<string, BoAnhNhanVatAi>;
+  /** v4.2: id nhan vat -> duong mat do tu anh AI (eye_cut_in can dung tam dai cat) */
+  tamMatNhanVatAi?: Record<string, number>;
 };
 
 /** Ti le phong nen theo co canh: can canh -> nen phong lon hon (cam giac ong kinh tele, khong lam mo) */
@@ -95,7 +103,7 @@ type VeNhanVat = {
  * - Nhan vat Anime Cel-Shaded ban than/toan than, 3 goc mat, khoa nhep mieng theo kieuPhatNgon.
  * - Bong bong chi xuat hien o chibi_reaction (canh nghiem tuc dung Phu de Phim Anime cua VideoDai).
  */
-export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi }) => {
+export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi, anhNhanVatAi, tamMatNhanVatAi }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const goc: GocMayAnime = canh.gocMayAnime ?? 'shot_reverse_shot';
@@ -128,6 +136,14 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
   const noiBenPhai = nvNoi ? layViTriTheoTruc180(truc, nvNoi.id).ben === 'phai' : true;
   const rim = chonMauRimTheoCuMay(goc);
 
+  const boAnh = (id: string): BoAnhNhanVatAi | null => anhNhanVatAi?.[id] ?? null;
+  const bienDoCua = (nv: NhanVatTrongCanh) =>
+    (luot && luot.nhanVatId === nv.id ? luot.bienDoAmThanh : undefined) ?? nv.bienDoAmThanh ?? canh.bienDoAmThanh;
+  /** RMS 30fps cua nguoi dang noi (0 neu khong phai doi_thoai / khong noi) -> nhip nhan anh AI */
+  const cuongDoGiong = (nv: NhanVatTrongCanh) =>
+    kieuPhatNgon === 'doi_thoai' && nv.id === idNoi
+      ? tinhLipSyncChoFrame(frame, bamChuoiTatDinh(nv.id), bienDoCua(nv)).cuongDo
+      : 0;
   const khauHinh = (nv: NhanVatTrongCanh) =>
     tinhKhauHinhMiengAnime({
       kieuPhatNgon,
@@ -139,10 +155,18 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
         nv.bienDoAmThanh ??
         canh.bienDoAmThanh,
     });
-  const bieuCam = (nv: NhanVatTrongCanh) =>
-    nv.id === idNoi && luot?.bieuCam
-      ? luot.bieuCam
-      : giaiBieuCamTheoMoc(nv.bieuCam, nv.bieuCamTheoMoc, frame, thoiLuong).bieuCam;
+  /** Bieu cam tai frame bat ky (tinh lai luot thoai tai frame do -> phat hien doi bieu cam giua cac luot) */
+  const bieuCamTai = (nv: NhanVatTrongCanh, f: number) => {
+    const luotF = timLuotThoaiTaiFrame(canh.luotThoai, f);
+    const idNoiF = luotF?.nhanVatId ?? idNoi;
+    return nv.id === idNoiF && luotF?.bieuCam
+      ? luotF.bieuCam
+      : giaiBieuCamTheoMoc(nv.bieuCam, nv.bieuCamTheoMoc, f, thoiLuong).bieuCam;
+  };
+  const bieuCam = (nv: NhanVatTrongCanh) => bieuCamTai(nv, frame);
+  /** So frame tu khi anh bieu cam AI doi (cu nhun spring 5 frame), chi tinh khi co anh AI */
+  const frameTuKhiDoiAnh = (nv: NhanVatTrongCanh) =>
+    boAnh(nv.id) ? timFrameTuKhiDoiAnh((f) => anhXaCamXucSangAnhAi(bieuCamTai(nv, f)), frame) : null;
 
   const veNv = (v: VeNhanVat) => (
     <NhanVatAnime
@@ -167,6 +191,13 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       maId={v.maId}
       mauRim={rim.mau}
       cuongDoRim={rim.cuongDo}
+      boAnhAi={boAnh(v.nv.id)}
+      kieuPhatNgon={kieuPhatNgon}
+      laNguoiDangNoi={v.nv.id === idNoi}
+      dangNghe={kieuPhatNgon === 'doi_thoai' && v.nv.id !== idNoi && Boolean(idNoi)}
+      cuongDoGiong={cuongDoGiong(v.nv)}
+      soFrameTuKhiDoiBieuCam={frameTuKhiDoiAnh(v.nv)}
+      fps={fps}
     />
   );
 
@@ -268,10 +299,17 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       }),
     );
     const S = 4.1;
+    // v4.1: anh AI suy_tu/bat_ngo -> phong can dung dai mat 22%-42% anh PNG; khong co -> can mat SVG
+    const canMatAi = chonAnhCanMatAi(boAnh(nvNoi.id), bieuCam(nvNoi));
     lopManHinh = (
       <>
+        {/* Nen toi phu sau dai cat: khong lo chom dau / co ao nhan vat nen tren-duoi dai */}
+        <LopPhuToiSauDaiCat mo={cam.moDaiCatMat} />
         <VachTocDoToaTam frame={frame} cuongDo={cam.cuongDoVachTocDo} banKinhTrong={460} />
         <DaiCatCanMat mo={cam.moDaiCatMat} frame={frame} maId={`${canh.id}-dai-mat`} mauNen="#20183A">
+          {canMatAi ? (
+            <CanMatAnhAi tep={canMatAi.tep} caoDai={430} tienDo={frame / thoiLuong} tamMat={tamMatNhanVatAi?.[nvNoi.id]} />
+          ) : (
           <NhanVatAnime
             thongTin={banDoNhanVat[nvNoi.id]}
             x={960}
@@ -288,6 +326,7 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
             maId={`${canh.id}-eye-can`}
             cuongDoGio={0.4}
           />
+          )}
           <TiaSangLapLanh x={760} y={430} r={46} frame={frame} />
           <TiaSangLapLanh x={1250} y={470} r={30} frame={frame + 7} />
         </DaiCatCanMat>
@@ -454,7 +493,8 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
             />
           )}
           {goc === 'dramatic_zoom_speedlines' && (
-            <VachTocDoToaTam frame={frame} cuongDo={cam.cuongDoVachTocDo} cx={960} cy={500} banKinhTrong={300} mau="#FDE68A" />
+            // v4.1: tia toc do NAM SAU nhan vat & bang KaTeX (khong dam xuyen mat)
+            <VachTocDoToaTam frame={frame} cuongDo={cam.cuongDoVachTocDo} cx={960} cy={500} banKinhTrong={300} mau="#FDE68A" lop="sau_nhan_vat" />
           )}
           <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
             {lopNhanVat}

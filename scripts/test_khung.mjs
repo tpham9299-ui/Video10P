@@ -224,6 +224,27 @@ export {
 export { DANH_SACH_GOC_MAY_ANIME } from './src/kieu_dai.ts';
 export { taoNoiDungTheDiaDiem, tinhPhuDeAnime } from './src/canh/phu_de_logic.ts';
 export { HE_SO_PARALLAX_TIEN_CANH, tinhLechParallax } from './src/boicanh/parallax_logic.ts';
+export {
+  DAI_MAT_ANH_AI,
+  DANH_SACH_ANH_NHAN_VAT_AI,
+  DO_SANG_NGUOI_NGHE,
+  KHUNG_ANH_AI,
+  SO_FRAME_NHUN_DOI_BIEU_CAM,
+  anhXaCamXucSangAnhAi,
+  chonAnhCanMatAi,
+  chonTepAnhAi,
+  chuanHoaBanDoAnhAi,
+  chuanHoaBoAnhAi,
+  chuanHoaBanDoTamMatAi,
+  chuanHoaTamMatAi,
+  TAM_MAT_AI_MAC_DINH,
+  taoFilterAnhAi,
+  taoFilterHoaSangAnhAi,
+  timFrameTuKhiDoiAnh,
+  tinhDienXuatAnhAi,
+  tinhKhungCanMatAi,
+  tinhLatAnhAi,
+} from './src/nhanvat/anh_ai_logic.ts';
 `;
 
   await esbuildBuild({
@@ -2946,6 +2967,228 @@ console.log(
 }
 console.log(
   '[OK] Anime v4.0 Phan 2B Manga-Webtoon: 3 lop cel multiply + screentone/hatching + rim light, mat 3 diem sang bat doi xung, quy tac 180 do, qua vai <= 25%, dutch 4-6 do phu kin, ChuyenCanh.tsx, parallax 3 tang, vignette/tia sang, phu de phim & Poster A/B pass 100%.',
+);
+
+// 5p. Kiem dinh ANIME v4.1 HYBRID (Phan B2): anh chan dung AI tach nen uu tien, fallback SVG, khoa 180 do,
+// dien xuat RMS / nhip tho / nhun 5 frame, speedlines sau nhan vat, eye_cut_in phu toi, Poster AI
+{
+  const A = MODULE_TEST;
+  const docSrc = (...p) => fs.readFileSync(path.join(gocDuAn, 'src', ...p), 'utf8');
+  const BO = {
+    binh_thuong: 'nhan_vat/tap/nv/binh_thuong.png',
+    vui_ve: 'nhan_vat/tap/nv/vui_ve.png',
+    suy_tu: 'nhan_vat/tap/nv/suy_tu.png',
+    bat_ngo: 'nhan_vat/tap/nv/bat_ngo.png',
+    bong_lung: 'nhan_vat/tap/nv/bong_lung.png',
+  };
+  if (A.DANH_SACH_ANH_NHAN_VAT_AI.join(',') !== 'binh_thuong,vui_ve,suy_tu,bat_ngo,bong_lung') {
+    baoLoi('v4.1: bo anh AI phai gom dung 5 tep binh_thuong, vui_ve, suy_tu, bat_ngo, bong_lung');
+  }
+  // Anh xa cam xuc -> 4 anh chuan
+  const kyVong = {
+    binh_thuong: 'binh_thuong',
+    vui_tuoi: 'vui_ve',
+    tinh_quai: 'vui_ve',
+    tu_man: 'vui_ve',
+    tram_tu: 'suy_tu',
+    suy_tu: 'suy_tu',
+    nghi_ngo: 'suy_tu',
+    met_moi: 'suy_tu',
+    hoang_mang: 'suy_tu',
+    ngac_nhien: 'bat_ngo',
+    bat_ngo: 'bat_ngo',
+    hoang_hot: 'bat_ngo',
+    khong_ro: 'binh_thuong',
+  };
+  for (const [cx, anh] of Object.entries(kyVong)) {
+    if (A.anhXaCamXucSangAnhAi(cx) !== anh) baoLoi(`v4.1: cam xuc '${cx}' phai map sang anh '${anh}'`);
+  }
+  // Uu tien PNG khi co anhNhanVatAi; bong_lung cho goc qua vai; fallback SVG (null) khi thieu
+  const t1 = A.chonTepAnhAi(BO, 'ngac_nhien', 'nghieng_3_4');
+  if (!t1 || t1.tep !== BO.bat_ngo) baoLoi('v4.1: co anhNhanVatAi phai uu tien PNG bat_ngo cho ngac_nhien');
+  const t2 = A.chonTepAnhAi(BO, 'binh_thuong', 'bong_lung_sau_vai');
+  if (!t2 || t2.loai !== 'bong_lung' || t2.tep !== BO.bong_lung) baoLoi('v4.1: bong_lung_sau_vai phai dung bong_lung.png');
+  if (A.chonTepAnhAi(null, 'vui_tuoi', 'chinh_dien') !== null || A.chonTepAnhAi({}, 'vui_tuoi', 'chinh_dien') !== null) {
+    baoLoi('v4.1: thieu anhNhanVatAi phai tra null -> fallback NhanVatAnime SVG');
+  }
+  if (A.chonTepAnhAi({ binh_thuong: BO.binh_thuong }, 'binh_thuong', 'bong_lung_sau_vai') !== null) {
+    baoLoi('v4.1: thieu bong_lung.png -> qua vai phai roi ve SVG bong lung');
+  }
+  const thieuVui = A.chonTepAnhAi({ binh_thuong: BO.binh_thuong }, 'vui_tuoi', 'chinh_dien');
+  if (!thieuVui || thieuVui.tep !== BO.binh_thuong) baoLoi('v4.1: thieu anh bieu cam -> dung binh_thuong');
+  // Lam sach JSON + loc theo file that co trong public/
+  if (A.chuanHoaBoAnhAi({ vui_ve: 'a.png' }) !== null || A.chuanHoaBoAnhAi('x') !== null || A.chuanHoaBoAnhAi({ binh_thuong: 'a.jpg' }) !== null) {
+    baoLoi('v4.1: chuanHoaBoAnhAi phai loai bo anh thieu binh_thuong / sai dinh dang');
+  }
+  const loc = A.chuanHoaBanDoAnhAi({ nv: BO, ma: { binh_thuong: 'nhan_vat/tap/ma/binh_thuong.png' } }, new Set([BO.binh_thuong, BO.vui_ve]));
+  if (Object.keys(loc).join(',') !== 'nv' || loc.nv.bat_ngo || loc.nv.vui_ve !== BO.vui_ve) {
+    baoLoi('v4.1: chuanHoaBanDoAnhAi phai loc anh khong ton tai trong public/ (fallback SVG an toan)');
+  }
+  // Khoa quy tac 180 do: anh goc nhin phai, 'trai' -> scaleX(-1)
+  if (A.tinhLatAnhAi('trai').transform !== 'scaleX(-1)' || A.tinhLatAnhAi('phai').transform !== 'none') {
+    baoLoi('v4.1: anh AI huong trai phai lat guong scaleX(-1), huong phai giu nguyen');
+  }
+  // Dien xuat: nhip tho 1.000-1.012 / +-2px; nhan nhip RMS 1.000-1.025 + nghieng +-1.2 do; nguoi nghe 0.86; tat dinh
+  let maxTho = 0;
+  let maxDy = 0;
+  let maxNhan = 0;
+  let maxXoay = 0;
+  for (let f = 0; f < 300; f++) {
+    const tho = A.tinhDienXuatAnhAi({ frame: f, seed: 77, kieuPhatNgon: 'dan_chuyen' });
+    if (tho.scaleY < 1 || tho.scaleY > 1.0121 || Math.abs(tho.translateY) > 2.001 || tho.scaleX !== 1 || tho.xoay !== 0) {
+      baoLoi(`v4.1: nhip tho vuot bien do tai frame ${f}: ${JSON.stringify(tho)}`);
+      break;
+    }
+    maxTho = Math.max(maxTho, tho.scaleY);
+    maxDy = Math.max(maxDy, Math.abs(tho.translateY));
+    const noi = A.tinhDienXuatAnhAi({ frame: f, seed: 77, kieuPhatNgon: 'doi_thoai', laNguoiDangNoi: true, cuongDoGiong: 0.9 });
+    maxNhan = Math.max(maxNhan, noi.scaleX);
+    maxXoay = Math.max(maxXoay, Math.abs(noi.xoay));
+    if (noi.scaleX > 1.0251 || Math.abs(noi.xoay) > 1.2 || noi.vienSang !== 1 || !noi.dangNhanNhip) {
+      baoLoi(`v4.1: nhan nhip RMS vuot bien do tai frame ${f}: ${JSON.stringify(noi)}`);
+      break;
+    }
+    const a = JSON.stringify(A.tinhDienXuatAnhAi({ frame: f, seed: 5, kieuPhatNgon: 'doi_thoai', laNguoiDangNoi: true, cuongDoGiong: 0.4 }));
+    const b = JSON.stringify(A.tinhDienXuatAnhAi({ frame: f, seed: 5, kieuPhatNgon: 'doi_thoai', laNguoiDangNoi: true, cuongDoGiong: 0.4 }));
+    if (a !== b) {
+      baoLoi('v4.1: dien xuat anh AI phai tat dinh 100%');
+      break;
+    }
+  }
+  if (maxTho < 1.01 || maxDy < 1.9 || maxNhan < 1.015 || maxXoay < 0.8) {
+    baoLoi(`v4.1: dien xuat anh AI qua yeu (tho ${maxTho}, dy ${maxDy}, nhan ${maxNhan}, xoay ${maxXoay})`);
+  }
+  const imLang = A.tinhDienXuatAnhAi({ frame: 40, seed: 1, kieuPhatNgon: 'doi_thoai', laNguoiDangNoi: true, cuongDoGiong: 0.02 });
+  if (imLang.dangNhanNhip || imLang.scaleX !== 1) baoLoi('v4.1: RMS duoi nguong khong duoc nhan nhip');
+  const noiTam = A.tinhDienXuatAnhAi({ frame: 40, seed: 1, kieuPhatNgon: 'noi_tam', laNguoiDangNoi: true, cuongDoGiong: 0.9 });
+  if (noiTam.dangNhanNhip || noiTam.vienSang !== 0 || noiTam.xoay !== 0) baoLoi('v4.1: noi_tam phai dung tinh diu, khong nhan nhip');
+  const nghe = A.tinhDienXuatAnhAi({ frame: 40, seed: 1, kieuPhatNgon: 'doi_thoai', dangNghe: true });
+  if (nghe.doSang !== A.DO_SANG_NGUOI_NGHE || A.DO_SANG_NGUOI_NGHE !== 0.86 || !A.taoFilterAnhAi(nghe.doSang, null).includes('brightness(0.86)')) {
+    baoLoi('v4.1: nguoi nghe phai ha sang brightness(0.86)');
+  }
+  // Nhun dan hoi 5 frame khi doi bieu cam
+  if (A.SO_FRAME_NHUN_DOI_BIEU_CAM !== 5) baoLoi('v4.1: cu nhun doi bieu cam phai dai 5 frame');
+  const nhun = A.tinhDienXuatAnhAi({ frame: 40, seed: 1, tienDoNhun: 0.5 });
+  if (!(nhun.scaleY < 0.99 && nhun.scaleX > 1.01)) baoLoi('v4.1: cu nhun phai squash-stretch ro rang');
+  const layAnh = (f) => A.anhXaCamXucSangAnhAi(f < 20 ? 'binh_thuong' : 'ngac_nhien');
+  if (A.timFrameTuKhiDoiAnh(layAnh, 22) !== 2 || A.timFrameTuKhiDoiAnh(layAnh, 30) !== null || A.timFrameTuKhiDoiAnh(layAnh, 10) !== null) {
+    baoLoi('v4.1: timFrameTuKhiDoiAnh phai phat hien dung lan doi anh trong 5 frame');
+  }
+  // Vien sang sac net: drop-shadow ban kinh 0, KHONG blur
+  const fl = A.taoFilterAnhAi(1, { mau: '#FFE38A', doDay: 3, bongCung: 10 });
+  if (!fl.includes('drop-shadow(3px 0 0 #FFE38A)') || /blur/i.test(fl) || A.taoFilterAnhAi(1, null) !== '') {
+    baoLoi(`v4.1: vien sang anh AI phai sac net (drop-shadow ban kinh 0, khong blur): ${fl}`);
+  }
+  // eye_cut_in: dai mat 22%-42% anh PNG lap day dai cat
+  if (A.DAI_MAT_ANH_AI.tu !== 0.22 || A.DAI_MAT_ANH_AI.den !== 0.42) baoLoi('v4.1: dai mat anh AI phai la 22%-42%');
+  const k = A.tinhKhungCanMatAi(430, 0);
+  const yTu = k.y + 0.22 * k.h;
+  const yDen = k.y + 0.42 * k.h;
+  if (Math.abs((yTu + yDen) / 2 - 540) > 1 || Math.abs(yDen - yTu - 430) > 1 || Math.abs(k.x + k.w / 2 - 960) > 1) {
+    baoLoi(`v4.1: tinhKhungCanMatAi phai dat dai mat 22-42% vao giua dai cat (${JSON.stringify(k)})`);
+  }
+  const cm = A.chonAnhCanMatAi(BO, 'vui_tuoi');
+  if (!cm || cm.loai !== 'bat_ngo' || A.chonAnhCanMatAi(BO, 'tram_tu').loai !== 'suy_tu' || A.chonAnhCanMatAi({ binh_thuong: 'x.png' }, 'tram_tu') !== null) {
+    baoLoi('v4.1: eye_cut_in chi phong can anh AI suy_tu/bat_ngo, thieu -> can mat SVG');
+  }
+  // Khung anh AI khop dau/vai SVG
+  if (A.KHUNG_ANH_AI.yTren !== -200 || A.KHUNG_ANH_AI.yDuoi !== 560 || Math.abs(A.KHUNG_ANH_AI.rong - 675.56) > 0.1) {
+    baoLoi('v4.1: KHUNG_ANH_AI phai phu -200..560 ti le 640x720');
+  }
+
+  // Ma nguon: NhanVatAnime Hybrid, CanhAnime, KhungAnime, VideoDai, Thumbnail
+  const srcNvB2 = docSrc('nhanvat', 'NhanVatAnime.tsx');
+  if (!['boAnhAi', 'staticFile', 'chonTepAnhAi', 'tinhLatAnhAi', 'spring(', 'foreignObject', 'CanMatAnhAi', 'cheDoChibi', 'NhanVatAnhAi'].every((x) => srcNvB2.includes(x))) {
+    baoLoi('v4.1: NhanVatAnime.tsx phai co che do Hybrid (boAnhAi + staticFile + lat 180 + spring nhun) va giu Chibi vector');
+  }
+  if (!srcNvB2.includes("const anhAi = !cheDoChibi && khung === 'ban_than' ? chonTepAnhAi")) {
+    baoLoi('v4.1: NhanVatAnime phai uu tien PNG khi co anh (ban than, khong Chibi) va roi ve SVG khi thieu');
+  }
+  if (!srcNvB2.includes('maiThaiDuong') || !srcNvB2.includes('-htv') || !/than-htv[^\n]*doMo=\{0\.1[0-4]?\}/.test(srcNvB2)) {
+    baoLoi('v4.1: SVG du phong phai co lon toc mai thai duong va screentone vai dong tong opacity 0.10-0.14');
+  }
+  const srcCa = docSrc('canh', 'CanhAnime.tsx');
+  if (!srcCa.includes('lop="sau_nhan_vat"') || !srcCa.includes('LopPhuToiSauDaiCat') || !srcCa.includes('boAnhAi={boAnh(') || !srcCa.includes('cuongDoGiong') || !srcCa.includes('CanMatAnhAi')) {
+    baoLoi('v4.1: CanhAnime phai dat speedlines sau nhan vat, phu toi eye_cut_in, truyen anh AI + RMS va can mat AI');
+  }
+  const viTriVach = srcCa.indexOf('lop="sau_nhan_vat"');
+  const viTriNv = srcCa.indexOf('{lopNhanVat}');
+  if (viTriVach < 0 || viTriNv < 0 || viTriVach > viTriNv) {
+    baoLoi('v4.1: dramatic_zoom_speedlines: tia toc do phai ve TRUOC (nam sau) lop nhan vat');
+  }
+  const srcKh = docSrc('vfx', 'KhungAnime.tsx');
+  if (!srcKh.includes("'rgba(8, 12, 24, 0.86)'") || !srcKh.includes("lop === 'sau_nhan_vat' ? undefined : 16")) {
+    baoLoi('v4.1: KhungAnime phai co lop phu toi rgba(8, 12, 24, 0.86) va speedlines bo zIndex khi sau_nhan_vat');
+  }
+  const viTriPhu = srcCa.indexOf('<LopPhuToiSauDaiCat');
+  const viTriDai = srcCa.indexOf('<DaiCatCanMat');
+  if (viTriPhu < 0 || viTriPhu > viTriDai) baoLoi('v4.1: lop phu toi phai nam sau (ve truoc) dai cat mat');
+  const srcVd = docSrc('VideoDai.tsx');
+  if (!srcVd.includes('anhNhanVatAi={banDoAnhAi}') || !srcVd.includes('chuanHoaBanDoAnhAi(anhNhanVatAi, tapFilePublic)')) {
+    baoLoi('v4.1: VideoDai phai loc anhNhanVatAi theo public/ va truyen vao CanhAnime');
+  }
+  const srcTh = docSrc('Thumbnail.tsx');
+  if (!srcTh.includes('chuanHoaBoAnhAi(props.anhNhanVatAi') || !srcTh.includes('vienSangAi') || !srcTh.includes('tinhKhungChanDungPoster')) {
+    baoLoi('v4.1: Thumbnail phai uu tien chan dung AI (vien sang sac net) va fallback SVG');
+  }
+  const kieu = docSrc('kieu_dai.ts');
+  if (!kieu.includes('anhNhanVatAi?: Record<string, BoAnhNhanVatAi>') || !kieu.includes('anhNhanVatAi?: BoAnhNhanVatAi | null')) {
+    baoLoi('v4.1: kieu_dai.ts phai khai bao anhNhanVatAi cho DuLieuVideoDai va PhuongAnThumbnail');
+  }
+  // Phu de mau giu chu so
+  const mau = JSON.parse(fs.readFileSync(path.join(gocDuAn, 'du_lieu', 'mau_v4_anime_qa.json'), 'utf8'));
+  const tatCaPhuDe = mau.chuong
+    .flatMap((c) => c.canh)
+    .flatMap((c) => [...(c.phuDe ?? []), ...(c.luotThoai ?? []).map((l) => l.noiDung)])
+    .join(' | ');
+  for (const so of ['18 tiếng', '2 năm', '1/26^3']) {
+    if (!tatCaPhuDe.includes(so)) baoLoi(`v4.1: phu de mau_v4_anime_qa.json phai giu chu so "${so}"`);
+  }
+  if (/mười tám tiếng|hai năm|hai mươi sáu mũ ba/.test(tatCaPhuDe)) baoLoi('v4.1: phu de mau khong duoc doc so bang chu');
+}
+// ---------------------------------------------------------------------------
+// v4.2: het vien trang sticker quanh PNG + eye_cut_in mat dung tam dai, vach toc do khong cat mat
+// ---------------------------------------------------------------------------
+{
+  const A = MODULE_TEST;
+  const docSrc = (...p) => fs.readFileSync(path.join(gocDuAn, 'src', ...p), 'utf8');
+  const flNoi = A.taoFilterHoaSangAnhAi(1, true);
+  const flNghe = A.taoFilterHoaSangAnhAi(A.DO_SANG_NGUOI_NGHE, false);
+  if (/drop-shadow|blur/i.test(flNoi + flNghe) || !flNoi.includes('brightness(1.04)') || !flNghe.includes('brightness(0.86)')) {
+    baoLoi(`v4.2: filter anh AI trong video phai hoa sang tu nhien, KHONG drop-shadow/vien (noi="${flNoi}", nghe="${flNghe}")`);
+  }
+  if (A.taoFilterHoaSangAnhAi(1, false) !== '') baoLoi('v4.2: nguoi trung tinh khong can filter');
+  const srcNv42 = docSrc('nhanvat', 'NhanVatAnime.tsx');
+  if (!srcNv42.includes('vienSangAi ? taoFilterAnhAi(doSang, vienSangAi) : taoFilterHoaSangAnhAi(') || srcNv42.includes('doDay: 2.2')) {
+    baoLoi('v4.2: NhanVatAnhAi khong duoc them vien drop-shadow cho nguoi noi trong video (chi Poster ep buoc)');
+  }
+  // eye_cut_in: duong mat do tu anh -> dung tam doc 540 cua dai cat
+  for (const tm of [0.2, 0.26, 0.32, 0.4]) {
+    const kk = A.tinhKhungCanMatAi(430, 0, 1920, 1080, tm);
+    if (Math.abs(kk.y + tm * kk.h - 540) > 1) baoLoi(`v4.2: tinhKhungCanMatAi phai dat duong mat ${tm} vao tam 540 (${JSON.stringify(kk)})`);
+  }
+  if (A.chuanHoaTamMatAi(0.9) !== A.TAM_MAT_AI_MAC_DINH || A.chuanHoaTamMatAi('x') !== A.TAM_MAT_AI_MAC_DINH || A.chuanHoaTamMatAi(0.27) !== 0.27) {
+    baoLoi('v4.2: chuanHoaTamMatAi phai kep [0.14, 0.48] va roi ve mac dinh');
+  }
+  const bdTm = A.chuanHoaBanDoTamMatAi({ a: 0.25, b: 'x', c: 2 });
+  if (bdTm.a !== 0.25 || 'b' in bdTm || bdTm.c !== A.TAM_MAT_AI_MAC_DINH) baoLoi('v4.2: chuanHoaBanDoTamMatAi sai');
+  const srcCa42 = docSrc('canh', 'CanhAnime.tsx');
+  const srcVd42 = docSrc('VideoDai.tsx');
+  if (!srcCa42.includes('tamMat={tamMatNhanVatAi?.[nvNoi.id]}') || !srcVd42.includes('tamMatNhanVatAi={banDoTamMatAi}')) {
+    baoLoi('v4.2: tamMatNhanVatAi phai duoc truyen VideoDai -> CanhAnime -> CanMatAnhAi');
+  }
+  // Vet toc do ngang trong dai cat: ve TRUOC children (nam sau mat) va chi o 2 le ngoai
+  const srcKh42 = docSrc('vfx', 'KhungAnime.tsx');
+  const thanDai = srcKh42.slice(srcKh42.indexOf('export const DaiCatCanMat'), srcKh42.indexOf('export const TiaSangLapLanh'));
+  const viTriVet = thanDai.indexOf('key={`vet-${i}`}');
+  const viTriCon = thanDai.indexOf('{children}');
+  if (viTriVet < 0 || viTriCon < 0 || viTriVet > viTriCon || !thanDai.includes('LE_VET_TOC_DO_DAI_MAT')) {
+    baoLoi('v4.2: vet toc do ngang trong dai cat mat phai nam SAU noi dung phong can va chi o 2 le ngoai');
+  }
+}
+console.log('[OK] v4.2: anh AI khong vien sticker (nguoi noi noi nhe bang anh sang), eye_cut_in mat dung tam dai cat, vet toc do chi o 2 le sau mat.');
+console.log(
+  '[OK] Anime v4.1 Hybrid (B2): uu tien PNG AI / fallback SVG, map cam xuc -> 4 anh, bong_lung qua vai, khoa 180 do scaleX(-1), nhip tho + nhan RMS + nhun 5f, nguoi nghe 0.86, speedlines sau nhan vat, eye_cut_in phu toi + dai mat 22-42%, Poster AI pass 100%.',
 );
 
 // 6. Quet quy tac cam blur va Math.random() trong src/

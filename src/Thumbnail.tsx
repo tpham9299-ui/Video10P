@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Img, staticFile } from 'remotion';
+import { AbsoluteFill, Img, getStaticFiles, staticFile } from 'remotion';
 import type {
   BienTheThumbnail,
   DuLieuThumbnail,
@@ -11,6 +11,7 @@ import type {
 import { BoiCanhHoatHinh } from './boicanh/BoiCanhHoatHinh';
 import { NhanVatAnime } from './nhanvat/NhanVatAnime';
 import { chonTuTheTayAnime } from './nhanvat/anime_logic';
+import { KHUNG_ANH_AI, chuanHoaBoAnhAi } from './nhanvat/anh_ai_logic';
 import { CongThucMath } from './daocu/CongThucMath';
 import { DaoCu } from './daocu/DaoCu';
 import { bamTatDinh } from './vfx/tat_dinh';
@@ -89,6 +90,30 @@ export function tinhCoChuVuaKhung(
 ): number {
   const dai = cacDong.reduce((m, d) => Math.max(m, d.length), 1);
   return Math.max(44, Math.min(coGoc, Math.floor(chieuRongNoiDung / (dai * 0.66))));
+}
+
+/** Tap file public/ co san (loc anh AI thieu -> fallback SVG, khong crash) */
+function layTapFilePublic(): Set<string> | null {
+  try {
+    return new Set(getStaticFiles().map((f) => f.name.replace(/^\/+/, '')));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * v4.1: khung dat chan dung AI tren Poster 1280x720: be ngang anh = `tiLeRong` (50-58%) khung,
+ * dinh toc cach mep tren `leTren` px. Tra ve tam dau (x, y) + tiLe cho NhanVatAnime (he toa do KHUNG_ANH_AI).
+ */
+export function tinhKhungChanDungPoster(
+  xTam: number,
+  tiLeRong = 0.55,
+  leTren = 16,
+  rongKhung = 1280,
+): { x: number; y: number; tiLe: number; rongPx: number } {
+  const rongPx = rongKhung * Math.max(0.5, Math.min(0.58, tiLeRong));
+  const tiLe = rongPx / KHUNG_ANH_AI.rong;
+  return { x: xTam, y: leTren - KHUNG_ANH_AI.yTren * tiLe, tiLe: Number(tiLe.toFixed(4)), rongPx };
 }
 
 /** Tia sang poster toa tu tam (tat dinh, khong lam mo) */
@@ -227,6 +252,8 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
     props.bieuCam ?? (bienThe === 1 ? 'ngac_nhien' : bienThe === 2 ? 'tinh_quai' : 'vui_tuoi');
   const mauNhan = props.mauNhan ?? '#FACC15';
   const mauNen = props.mauNen ?? '#0F172A';
+  // v4.1: bo anh chan dung AI nhan vat chinh (uu tien), thieu -> NhanVatAnime SVG
+  const boAnhAi = chuanHoaBoAnhAi(props.anhNhanVatAi, layTapFilePublic());
   const anhBoiCanhAI =
     typeof props.anhBoiCanh === 'string' && props.anhBoiCanh.trim().length > 0
       ? props.anhBoiCanh.trim()
@@ -260,8 +287,29 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
     cuongDoRim = 1,
     bieuCamRieng?: LoaiBieuCam,
     thaTay = false,
+    bieuCamAi?: LoaiBieuCam,
   ) => {
     const bc = bieuCamRieng ?? bieuCam;
+    if (boAnhAi) {
+      // Chan dung Anime AI co lon chiem 50-58% be ngang poster + vien sang sac net + bong cung (KHONG lam mo)
+      const k = tinhKhungChanDungPoster(x, 0.55, 14);
+      return (
+        <NhanVatAnime
+          thongTin={nhanVat}
+          x={k.x}
+          y={k.y}
+          tiLe={k.tiLe}
+          huongMat="nghieng_3_4"
+          huong={huong}
+          khung="ban_than"
+          bieuCam={bieuCamAi ?? bc}
+          frame={0}
+          maId={`thumb-ai-${bienThe}`}
+          boAnhAi={boAnhAi}
+          vienSangAi={{ mau: mauRim, doDay: 5, bongCung: 12 }}
+        />
+      );
+    }
     return (
       <NhanVatAnime
         thongTin={nhanVat}
@@ -315,7 +363,7 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
           <text x={1150} y={300} textAnchor="middle" fontSize={420} fontWeight={900} fontFamily='"Segoe UI", Arial, sans-serif' fill={mauNhan} fillOpacity={0.16} stroke="#05030A" strokeOpacity={0.4} strokeWidth={10}>
             ?
           </text>
-          {veNhanVat(900, 300, 1.78, 'trai', false, false, '#FF6B4A', 1, undefined, true)}
+          {veNhanVat(900, 300, 1.78, 'trai', false, false, '#FF6B4A', 1, undefined, true, 'ngac_nhien')}
           <rect x={0} y={0} width={760} height={720} fill="url(#thumbA-trai)" />
           <rect x={0} y={0} width={1280} height={720} fill="url(#thumbA-vgn)" />
           <TiaSangLapLanhPoster x={1012} y={258} r={30} />
@@ -354,7 +402,7 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
               return r > 0.6 ? <circle key={`htB-${hang}-${cot}`} cx={x} cy={y} r={Math.min(12, r)} fill="#FFFFFF" fillOpacity={0.6} /> : null;
             }),
           )}
-          {veNhanVat(400, 300, 1.72, 'phai', true, false, '#FFFFFF', 0.7, 'ngac_nhien', true)}
+          {veNhanVat(400, 300, 1.72, 'phai', true, false, '#FFFFFF', 0.7, 'ngac_nhien', true, boAnhAi?.vui_ve ? 'vui_tuoi' : 'tram_tu')}
           <VfxHaiAnime loai="giot_mo_hoi" x={620} y={170} frame={12} tiLe={1.3} />
           <VfxHaiAnime loai="tia_set" x={140} y={150} frame={9} tiLe={1.2} />
           <g transform="translate(640, 120) rotate(12)">
@@ -398,7 +446,7 @@ export const ThumbnailToanHoc: React.FC<DuLieuThumbnail> = (props) => {
       <svg width={1280} height={720} viewBox="0 0 1280 720" style={{ position: 'absolute', inset: 0 }}>
         <rect x={0} y={0} width={1280} height={720} fill="#0B0B18" fillOpacity={anhBoiCanhAI ? 0.72 : 1} />
         <VachTocDoPoster cx={900} cy={330} seed={303} mau="#FDE68A" />
-        {veNhanVat(930, 310, 1.28, 'phai', true, true)}
+        {veNhanVat(930, 310, 1.28, 'phai', true, true, '#FFE38A', 1, undefined, false, 'ngac_nhien')}
       </svg>
       <div
         style={{

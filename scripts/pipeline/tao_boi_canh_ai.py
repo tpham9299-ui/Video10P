@@ -39,24 +39,27 @@ from scripts.pipeline.gemini_client import (
 # dong nhat cho toan bo boi canh: bau troi may khoi ruc ro, tia nang xuyen cua so, kien truc co & thien nhien giau chi tiet,
 # chieu sau tien canh-hau canh ro net, khoang sang can doi phia duoi cho nhan vat ban than, tuyet doi khong nguoi & khong chu.
 STYLE_BIBLE_BOI_CANH = (
-    "Modern Anime Background Cinema illustration (Makoto Shinkai x Studio Ghibli x Dr. Stone aesthetic): "
-    "hand-painted anime background art with crisp clean linework and luminous cel-painted color. "
-    "Vivid towering cumulus clouds in a saturated gradient sky, volumetric god rays and sunbeams streaming "
-    "through windows, soft bloom and lens glow, richly detailed historical architecture and lush living nature "
-    "(swaying grass, leaves, flowers, birds-eye depth). Cinematic lighting with warm golden key light against "
-    "cool blue shadows (warm/cool split). Strong layered depth: detailed framing foreground elements at the "
-    "left and right edges, a readable midground set and an atmospheric distant background with aerial "
-    "perspective, parallax-ready layers. Composition keeps a calm, evenly lit open area in the lower-center "
-    "of the frame (clear flat ground in the lower 30%, breathing space) so half-body anime characters can "
-    "stand out clearly in front. COMPLETELY EMPTY scene with ZERO people, ZERO human figures, ZERO faces, "
-    "ZERO silhouettes of people, ZERO characters, ZERO text, ZERO letters, ZERO numbers, ZERO signage, "
-    "ZERO logos, ZERO watermarks, 16:9 widescreen."
+    "High-budget Shonen Anime Hand-Painted Scenery (One Piece modern arcs Wano / Egghead x Makoto Shinkai "
+    "dramatic lighting), a Modern Anime Background Cinema key background: lavish hand-painted anime "
+    "background art with crisp confident linework and rich cel-painted color, vivid saturated palette with "
+    "deep atmospheric perspective and colored haze. Dramatic towering cumulus clouds with sharp sunlit rims in "
+    "a saturated gradient sky, powerful volumetric god rays and sunbeams streaming through windows and tree "
+    "canopies, glowing light shafts and dust motes, richly detailed hand-drawn historical architecture "
+    "(ornate carvings, worn stone, timber, brass, tiles) and lush living nature. Cinematic warm golden key "
+    "light against cool blue-violet shadows (warm/cool split) with high-contrast shonen drama. Strong layered "
+    "depth: detailed dark framing foreground elements at the left and right edges, a readable midground set "
+    "and an atmospheric distant background, parallax-ready layers. Composition keeps a calm, evenly lit open "
+    "area in the lower-center of the frame (clear flat ground in the lower 30%, breathing space) so "
+    "half-body anime characters can stand out clearly in front. COMPLETELY EMPTY scene with ZERO people, "
+    "ZERO human figures, ZERO faces, ZERO silhouettes of people, ZERO characters, ZERO text, ZERO letters, "
+    "ZERO numbers, ZERO signage, ZERO logos, ZERO watermarks, 16:9 widescreen."
 )
 
 # Khoa phong cach cho khung hinh can canh dac ta vat the (ban do co, so tay cong thuc, qua dia cau, tau buom...)
 STYLE_BIBLE_CAN_CANH_VAT_THE = (
-    "Modern Anime Background Cinema close-up insert (Makoto Shinkai x Studio Ghibli x Dr. Stone aesthetic): "
-    "hand-painted anime still-life with crisp clean linework, luminous cel-painted color, richly detailed "
+    "High-budget Shonen Anime Modern Anime Background Cinema close-up insert (One Piece modern arcs x "
+    "Makoto Shinkai dramatic lighting): hand-painted anime still-life with crisp confident linework, vivid "
+    "saturated cel-painted color with deep atmospheric haze, richly detailed "
     "historical centerpiece object (antique parchment map, candlelit leather notebook, brass celestial globe, "
     "or wooden sailing ship at sea), volumetric light rays and soft bloom, warm key light against cool "
     "shadows (warm/cool split), shallow layered depth with soft foreground framing, tight cinematic "

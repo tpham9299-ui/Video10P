@@ -20,7 +20,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 GOC_DU_AN = Path(__file__).resolve().parents[2]
 if str(GOC_DU_AN) not in sys.path:
@@ -39,13 +39,24 @@ from scripts.pipeline.tao_boi_canh_ai import (  # noqa: E402
 # ---------------------------------------------------------------------------
 
 STYLE_BIBLE_NHAN_VAT_ANIME = (
-    "Modern Japanese Anime Cel-Shading character sheet (Dr. Stone x historical drama anime aesthetic): "
-    "crisp thin clean lineart, two-tone cel shading with a soft warm key light and cool shadow, "
-    "expressive anime eyes with layered iris depth and bright specular catchlights, refined facial "
-    "structure, harmonious painterly colors that match a luminous Makoto Shinkai style anime background. "
+    "High-budget Japanese Shonen Anime Key Visual / Cel-Shaded Production Art (inspired by Naruto Shippuden "
+    "& modern One Piece anime aesthetics, Wano / Egghead era quality). "
+    "LINEART: crisp dynamic black ink lineart with varied line weight, thick-to-thin tapered strokes like a "
+    "Japanese key animator drawing by hand, darker contour on the outer silhouette; absolutely NOT flat "
+    "vector art, NOT western cartoon, NOT 3D render, NOT chibi. "
+    "FACE & PRESENCE: sharp expressive shonen anime facial structure with a defined jawline and cheekbones, "
+    "detailed stylized anime eyes with layered iris and intense bright catchlights, bold eyebrows, "
+    "dynamic layered spiky / flowing hair silhouette with separated locks. "
+    "SHADING: dramatic 2-tone hard cel-shading shadows (no soft airbrush, no gradient smear) plus crisp "
+    "warm/cool rim highlights painted INSIDE the hair and clothes edges. "
+    "COSTUME: historically accurate outfit for the character's own era (ancient Greece, Renaissance, "
+    "18th-20th century...) stylized the anime way, with bold dramatic fabric folds, deep saturated vivid "
+    "colors and clear material contrast. "
     "STRICT LAYOUT: exactly four equal panels arranged in a 2x2 grid that together fill the whole square "
     "image, NO frames, NO borders, NO dividing lines, NO gutters, NO text, NO labels, NO captions, "
-    "NO numbers, NO watermark, NO drop shadow and NO cast shadow on the background. "
+    "NO numbers, NO watermark, NO drop shadow and NO cast shadow on the background, "
+    "NO white sticker outline, NO white halo, NO glow and NO light border around the character: "
+    "the black ink contour touches the flat background directly. "
     "Every panel shows the SAME single character, half-body bust framed from the waist up, the head "
     "fully inside the panel with clear empty space above the hair, body turned in a three-quarter view "
     "facing to the RIGHT of the image, identical hairstyle, identical outfit and identical colors in all "
@@ -69,14 +80,26 @@ NGUONG_KHOANG_CACH_NEN = 96.0  # khoang cach RGB toi mau phong -> chac chan la n
 NGUONG_KHOANG_CACH_MEM = 170.0  # vung chuyen tiep alpha mem o lop bien
 NGUONG_LECH_CHROMA_TOI_DA = 150.0  # mau mau goc o lech qua xa mau phong ky vong -> anh hong
 SO_LOP_KHU_AM_MAU = 4  # khu am mau 4px quanh vien (toc, vai)
+# v4.2: boc vien sticker trang / quang sang AI hay ve quanh nguoi (chi khi bam sat net muc toi)
+SO_PX_VIEN_STICKER_TOI_DA = 6
+NGUONG_SANG_STICKER = 190  # min(r,g,b) sau khu am mau
+NGUONG_BAO_HOA_STICKER = 48  # max - min: gan trang / xam sang
+NGUONG_TOI_NET_MUC = 96  # do sang < 96 coi la net muc
+HE_SO_TOI_MEP: tuple[float, float] = (0.72, 0.88)  # ep toi lop bien 1-2px nhu net muc, chong vien sang
 
 MAU_PHONG_XANH_LA: tuple[int, int, int] = (0, 255, 0)
 MAU_PHONG_HONG: tuple[int, int, int] = (255, 0, 255)
 MAU_BONG_LUNG: tuple[int, int, int] = (0x14, 0x19, 0x2B)
-MAU_RIM_BONG_LUNG: tuple[int, int, int] = (0xFF, 0xD9, 0x8A)
+MAU_RIM_BONG_LUNG: tuple[int, int, int] = (0xE0, 0xA8, 0x5C)  # ho phach am, khong trang
 DO_DAY_RIM_BONG_LUNG = 3
 
 SO_NHAN_VAT_TOI_DA_MAC_DINH = 3
+
+# v4.2: duong mat (ti le chieu cao khung 640x720) cho eye_cut_in - dong bo DAI_MAT_ANH_AI ben Remotion
+TAM_MAT_MAC_DINH = 0.32
+TAM_MAT_MIN = 0.14
+TAM_MAT_MAX = 0.48
+KHOA_TAM_MAT_DU_LIEU = "tamMatNhanVatAi"
 
 TU_KHOA_TONG_XANH_LA: tuple[str, ...] = (
     "xanh_la", "xanh la", "xanh lá", "xanh_luc", "xanh luc", "xanh lục", "luc_bao", "lục bảo",
@@ -230,7 +253,7 @@ def tao_prompt_luoi_2x2(
 
 
 def bam_prompt_nhan_vat(prompt: str) -> str:
-    return hashlib.sha256(f"nhan_vat_2x2|v4.1|{prompt}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"nhan_vat_2x2|v4.2|{prompt}".encode("utf-8")).hexdigest()[:24]
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +368,9 @@ def tach_nen_mot_o(
                 la_nen[j] = 1
                 hang_doi.append(j)
 
+    # 1b. v4.2: boc vien sticker trang / quang sang AI hay ve quanh nguoi (nam giua nen va net muc)
+    so_px_sticker = _boc_vien_sticker_sang(du_lieu, la_nen, w, h, la_magenta)
+
     # 2. Khoang cach toi nen (theo so buoc 4-lan can) cho cac lop bien 1..SO_LOP_KHU_AM_MAU
     lop = bytearray(n)  # 0 = nen hoac sau ben trong; k = lop bien thu k
     hien_tai: list[int] = []
@@ -388,6 +414,9 @@ def tach_nen_mot_o(
                 d = _khoang_cach((du_lieu[i][0], du_lieu[i][1], du_lieu[i][2]), mau_phong)
                 f = max(0.0, min(1.0, (d - nguong_nen) / khoang_mem))
                 a = int(round(255 * (0.35 + 0.65 * f))) if k == 1 else int(round(255 * (0.8 + 0.2 * f)))
+                # v4.2: ep toi mep ngoai nhu net muc -> khong bao gio co vet sang / rang cua sang tren nen toi
+                he_so = HE_SO_TOI_MEP[k - 1]
+                r, g, b = int(r * he_so), int(g * he_so), int(b * he_so)
         ket_qua.append((r, g, b, a))
         if a >= 128:
             so_duc += 1
@@ -402,8 +431,66 @@ def tach_nen_mot_o(
         "tiLeDuc": round(so_duc / float(n), 4) if n else 0.0,
         "tiLeDucNuaTren": round(so_duc_nua_tren / float(so_duc), 4) if so_duc else 0.0,
         "soPixelNen": int(sum(la_nen)),
+        "soPixelVienSticker": int(so_px_sticker),
     }
     return anh, thong_tin
+
+
+def _la_diem_sang_sticker(r: int, g: int, b: int, la_magenta: bool) -> bool:
+    """Diem gan trang / xam sang it bao hoa (sau khu am mau) - dac trung vien sticker & quang sang."""
+    r, g, b = _khu_am_mau_pixel(r, g, b, la_magenta)
+    thap = min(r, g, b)
+    return thap >= NGUONG_SANG_STICKER and max(r, g, b) - thap <= NGUONG_BAO_HOA_STICKER
+
+
+def _boc_vien_sticker_sang(
+    du_lieu: list[Any],
+    la_nen: bytearray,
+    w: int,
+    h: int,
+    la_magenta: bool,
+    do_day_toi_da: int = SO_PX_VIEN_STICKER_TOI_DA,
+) -> int:
+    """
+    Loang tiep tu nen vao cac pixel sang it bao hoa (vien sticker trang AI hay ve) TOI DA `do_day_toi_da` px,
+    CHI khi gan do co net muc toi (ban kinh do_day+2) -> vien trang bam sat net muc bi boc sach, con ao trang /
+    da sang co net vien ben ngoai khong bao gio bi an. Cap nhat `la_nen` tai cho, tra ve so pixel da boc.
+    """
+    n = w * h
+    if n == 0:
+        return 0
+    toi = Image.new("L", (w, h))
+    toi.putdata([255 if (0.299 * r + 0.587 * g + 0.114 * b) < NGUONG_TOI_NET_MUC else 0 for r, g, b in du_lieu])
+    kich = 2 * (do_day_toi_da + 2) + 1
+    gan_muc = _lay_du_lieu_pixel(toi.filter(ImageFilter.MaxFilter(kich)))
+
+    bien_hien_tai: list[int] = []
+    for i in range(n):
+        if la_nen[i]:
+            continue
+        x = i % w
+        if (x > 0 and la_nen[i - 1]) or (x < w - 1 and la_nen[i + 1]) or (i >= w and la_nen[i - w]) or (i < n - w and la_nen[i + w]):
+            bien_hien_tai.append(i)
+
+    da_boc = 0
+    for _ in range(max(0, int(do_day_toi_da))):
+        ke_tiep: list[int] = []
+        for i in bien_hien_tai:
+            if la_nen[i] or not gan_muc[i]:
+                continue
+            r, g, b = du_lieu[i]
+            if not _la_diem_sang_sticker(r, g, b, la_magenta):
+                continue
+            la_nen[i] = 1
+            da_boc += 1
+            x = i % w
+            for j, hop_le in ((i - 1, x > 0), (i + 1, x < w - 1), (i - w, i >= w), (i + w, i < n - w)):
+                if hop_le and not la_nen[j]:
+                    ke_tiep.append(j)
+        if not ke_tiep:
+            break
+        bien_hien_tai = ke_tiep
+    return da_boc
 
 
 def kiem_dinh_chat_luong_o(
@@ -583,19 +670,89 @@ def tao_bong_lung_tu_alpha(
     rgba = anh.convert("RGBA")
     alpha = rgba.getchannel("A")
     w, h = rgba.size
-    dx = -int(huong_anh_sang[0]) * int(do_day_rim)
-    dy = -int(huong_anh_sang[1]) * int(do_day_rim)
-    # Mat na dich NGUOC huong sang: phan alpha khong bi che = mep phia anh sang
-    dich = Image.new("L", (w, h), 0)
-    dich.paste(alpha, (dx, dy))
-    mat_na_rim = ImageChops.subtract(alpha, dich)
-    bong = Image.new("RGBA", (w, h), mau_bong + (0,))
-    bong.putalpha(alpha)
+    bong = Image.new("RGBA", (w, h), mau_bong + (255,))
+    # v4.2: rim nhat dan vao trong (1px dam -> mo dan), mau ho phach am thay vi trang -> khong lo vien sticker
+    # va khong rang cua sang tren nen toi. Mat na dich NGUOC huong sang: phan alpha khong bi che = mep phia sang.
+    so_lop = max(1, int(do_day_rim))
+    mat_na_rim = Image.new("L", (w, h), 0)
+    truoc = alpha
+    for lop in range(1, so_lop + 1):
+        dich = Image.new("L", (w, h), 0)
+        dich.paste(alpha, (-int(huong_anh_sang[0]) * lop, -int(huong_anh_sang[1]) * lop))
+        dai = ImageChops.subtract(truoc, ImageChops.multiply(truoc, dich))  # phan con lai chua bi che o lop nay
+        cuong_do = int(round(255 * (1.0 - (lop - 1) / float(so_lop + 1))))
+        mat_na_rim = ImageChops.lighter(mat_na_rim, dai.point(lambda v, c=cuong_do: v * c // 255))
+        truoc = ImageChops.multiply(truoc, dich)
     lop_rim = Image.new("RGBA", (w, h), mau_rim + (255,))
-    lop_rim.putalpha(ImageChops.multiply(mat_na_rim, alpha))
+    lop_rim.putalpha(mat_na_rim)
     bong.alpha_composite(lop_rim)
     bong.putalpha(alpha)  # giu nguyen vung trong suot khop mat na goc
     return bong
+
+
+def uoc_luong_tam_mat(anh: Image.Image) -> float:
+    """
+    Uoc luong do cao duong mat (ti le 0..1 tinh tu dinh khung) tu mat na alpha cua anh ban than da chuan khung:
+    tim CO (hang hep nhat trong 18%-65% than tren) -> mat ~ 60% quang dinh toc -> co. Dung cho eye_cut_in de
+    dat doi mat dung TAM doc dai cat. Ket qua kep trong [TAM_MAT_MIN, TAM_MAT_MAX]; thieu du lieu -> mac dinh.
+    """
+    rgba = anh.convert("RGBA")
+    w, h = rgba.size
+    alpha = rgba.getchannel("A")
+    hop = alpha.point(lambda v: 255 if v >= 128 else 0).getbbox()
+    if not hop or h <= 0:
+        return TAM_MAT_MAC_DINH
+    y0, y1 = hop[1], hop[3]
+    cao = max(1, y1 - y0)
+
+    # 1. Uu tien vung DA MAT: hang da dau tien (duoi toc mai) -> cam (be rong da tut < 60% mat rong nhat)
+    pr = rgba.load()
+    dem_da: list[int] = []
+    gioi_han = y0 + int(cao * 0.6)
+    for y in range(y0, gioi_han):
+        dem = 0
+        for x in range(hop[0], hop[2]):
+            r, g, b, a = pr[x, y]
+            if a >= 128 and r > 95 and g > 40 and b > 20 and r > g and r > b and r - min(g, b) > 15:
+                dem += 1
+        dem_da.append(dem)
+    nguong_da = max(4, int(w * 0.03))
+    lien_tuc = 8  # da mat phai lien tuc >= 8 hang (bo qua dom sang le tren toc)
+    dau = next(
+        (i for i in range(len(dem_da) - lien_tuc) if all(d >= nguong_da for d in dem_da[i : i + lien_tuc])),
+        -1,
+    )
+    if dau >= 0:
+        dinh = 0
+        cam = -1
+        for i, d in enumerate(dem_da[dau:]):
+            dinh = max(dinh, d)
+            if i >= 10 and d < 0.6 * dinh:
+                cam = i
+                break
+        if cam > 0 and dinh >= nguong_da * 2:
+            tam = (y0 + dau + 0.35 * cam) / float(h)
+            return round(max(TAM_MAT_MIN, min(TAM_MAT_MAX, tam)), 4)
+
+    # 2. Du phong: CO = hang alpha hep nhat
+    px = alpha.load()
+    tu = y0 + int(cao * 0.18)
+    den = y0 + int(cao * 0.65)
+    y_co = -1
+    rong_min = w + 1
+    for y in range(tu, max(tu + 1, den)):
+        dem = 0
+        for x in range(hop[0], hop[2]):
+            if px[x, y] >= 128:
+                dem += 1
+        # giu hang hep nhat; hoa -> hang thap hon (gan vai) de khong bat nham khe toc
+        if 0 < dem <= rong_min:
+            rong_min = dem
+            y_co = y
+    if y_co < 0:
+        return TAM_MAT_MAC_DINH
+    tam = (y0 + 0.6 * (y_co - y0)) / float(h)
+    return round(max(TAM_MAT_MIN, min(TAM_MAT_MAX, tam)), 4)
 
 
 # ---------------------------------------------------------------------------
@@ -678,6 +835,28 @@ def _du_bo_anh(thu_muc: Path) -> bool:
     return all((thu_muc / f"{ten}.png").is_file() and (thu_muc / f"{ten}.png").stat().st_size > 0 for ten in CAC_TEP_BAT_BUOC)
 
 
+def tinh_tam_mat_bo_anh(bieu_cam: dict[str, Image.Image]) -> float:
+    """Tam mat trung binh cua 2 anh eye_cut_in dung (bat_ngo, suy_tu); thieu -> binh_thuong -> mac dinh."""
+    ds = [uoc_luong_tam_mat(bieu_cam[t]) for t in ("bat_ngo", "suy_tu") if t in bieu_cam]
+    if not ds and "binh_thuong" in bieu_cam:
+        ds = [uoc_luong_tam_mat(bieu_cam["binh_thuong"])]
+    return round(sum(ds) / len(ds), 4) if ds else TAM_MAT_MAC_DINH
+
+
+def _doc_tam_mat_checkpoint(meta: dict[str, Any], thu_muc: Path) -> float:
+    gia_tri = meta.get("tamMat") if isinstance(meta, dict) else None
+    if isinstance(gia_tri, (int, float)) and TAM_MAT_MIN <= float(gia_tri) <= TAM_MAT_MAX:
+        return round(float(gia_tri), 4)
+    bo: dict[str, Image.Image] = {}
+    try:
+        for t in ("bat_ngo", "suy_tu"):
+            with Image.open(thu_muc / f"{t}.png") as im:
+                bo[t] = im.convert("RGBA")
+    except OSError:
+        return TAM_MAT_MAC_DINH
+    return tinh_tam_mat_bo_anh(bo)
+
+
 def luu_bo_anh_nhan_vat(bieu_cam: dict[str, Image.Image], thu_muc: Path) -> None:
     thu_muc.mkdir(parents=True, exist_ok=True)
     tat_ca = dict(bieu_cam)
@@ -717,6 +896,7 @@ def sinh_nhan_vat_cho_tap(
 
     trinh = trinh_tao
     anh_xa: dict[str, dict[str, str]] = {}
+    tam_mat: dict[str, float] = {}
     chi_tiet: list[dict[str, Any]] = []
     so_moi = so_checkpoint = so_that_bai = 0
 
@@ -738,6 +918,7 @@ def sinh_nhan_vat_cho_tap(
                 meta_cu = {}
             if not meta_cu or meta_cu.get("hashPrompt") == hash_prompt:
                 anh_xa[nv_id_goc] = _duong_dan_tuong_doi(slug, nv_id)
+                tam_mat[nv_id_goc] = _doc_tam_mat_checkpoint(meta_cu, thu_muc)
                 so_checkpoint += 1
                 ban_ghi.update({"nguon": "checkpoint", "thanhCong": True})
                 chi_tiet.append(ban_ghi)
@@ -773,12 +954,14 @@ def sinh_nhan_vat_cho_tap(
 
         try:
             luu_bo_anh_nhan_vat(kq["bieuCam"], thu_muc)
+            gia_tri_tam_mat = tinh_tam_mat_bo_anh(kq["bieuCam"])
             meta = {
                 "id": nv_id_goc,
                 "hashPrompt": hash_prompt,
                 "model": model_ok,
                 "mauPhong": phong["hex"],
                 "kichThuoc": list(KICH_THUOC_KHUNG),
+                "tamMat": gia_tri_tam_mat,
                 "qa": {ten: {k: v for k, v in tt.items() if k != "loi"} for ten, tt in kq["qa"].items()},
             }
             file_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -789,6 +972,7 @@ def sinh_nhan_vat_cho_tap(
             continue
 
         anh_xa[nv_id_goc] = _duong_dan_tuong_doi(slug, nv_id)
+        tam_mat[nv_id_goc] = gia_tri_tam_mat
         so_moi += 1
         ban_ghi.update({"nguon": "ai", "thanhCong": True, "model": model_ok})
         chi_tiet.append(ban_ghi)
@@ -796,8 +980,10 @@ def sinh_nhan_vat_cho_tap(
 
     if anh_xa:
         ket_qua_du_lieu["anhNhanVatAi"] = anh_xa
+        ket_qua_du_lieu[KHOA_TAM_MAT_DU_LIEU] = {k: v for k, v in tam_mat.items() if k in anh_xa}
     else:
         ket_qua_du_lieu.pop("anhNhanVatAi", None)
+        ket_qua_du_lieu.pop(KHOA_TAM_MAT_DU_LIEU, None)
 
     thong_ke = {
         "tongNhanVatChon": len(ds_chon),
@@ -815,22 +1001,198 @@ def sinh_nhan_vat_cho_tap(
 
 
 # ---------------------------------------------------------------------------
+# Chay thu nhanh bang API that: 1 nhan vat mau + 1 boi canh mau -> out/qa_anime_real/
+# ---------------------------------------------------------------------------
+
+THU_MUC_THU_MAU = GOC_DU_AN / "out" / "qa_anime_real"
+NHAN_VAT_THU_MAU_MAC_DINH: dict[str, Any] = {
+    # Nhan vat CHUNG chung (khong gan voi tap nao) - chi de nghiem thu chat luong phong cach & tach nen
+    "id": "nhan_vat_thu_mau",
+    "gioiTinh": "nam",
+    "doTuoi": "truong_thanh",
+    "trangPhuc": "ao_choang_hoc_gia",
+    "kieuToc": "xoan_co_dien",
+    "mauAo": "#7A2E2E",
+    "moTaNgoaiHinh": "a passionate young scholar-mathematician with determined sharp eyes and windswept dark hair",
+}
+THOI_DAI_THU_MAU_MAC_DINH = "Renaissance Europe, 16th century"
+MAU_NEN_KIEM_VIEN: tuple[int, int, int] = (0x0B, 0x0F, 0x1E)  # nen toi de soi vien trang / rang cua sang
+
+
+def _ghep_tam_kiem_vien(bieu_cam: dict[str, Image.Image], tam_mat: float) -> Image.Image:
+    """Ghep 4 bieu cam + bong_lung tren nen toi #0B0F1E (soi vien sang) + vach do danh dau duong mat."""
+    thu_tu = list(BIEU_CAM_LUOI_2X2) + [TEN_TEP_BONG_LUNG]
+    W, H = KICH_THUOC_KHUNG
+    tam = Image.new("RGB", (W * len(thu_tu), H), MAU_NEN_KIEM_VIEN)
+    ve = ImageDraw.Draw(tam)
+    y = int(round(tam_mat * H))
+    for idx, ten in enumerate(thu_tu):
+        anh = bieu_cam.get(ten)
+        if anh is None:
+            continue
+        tam.paste(anh, (idx * W, 0), anh)
+        ve.line((idx * W + 8, y, idx * W + 40, y), fill=(255, 64, 64), width=3)
+        ve.line(((idx + 1) * W - 40, y, (idx + 1) * W - 8, y), fill=(255, 64, 64), width=3)
+    return tam
+
+
+def _ghep_xem_truoc_canh(nen: Image.Image | None, bieu_cam: dict[str, Image.Image]) -> Image.Image:
+    """Mo phong 1 khung hai nguoi 1920x1080: nguoi noi (trai, nhin phai) + nguoi nghe lat guong, ha sang 0.86."""
+    bo_loc = _lay_bo_loc_resize()
+    if nen is not None:
+        khung = nen.convert("RGB").resize((1920, 1080), bo_loc)
+    else:
+        khung = Image.new("RGB", (1920, 1080), (0x1B, 0x22, 0x3A))
+    cao = 860
+    for ten, x_tam, lat, do_sang in (("binh_thuong", 560, False, 1.0), ("bat_ngo", 1360, True, 0.86)):
+        anh = bieu_cam.get(ten)
+        if anh is None:
+            continue
+        rong = int(round(anh.size[0] * cao / anh.size[1]))
+        moi = anh.resize((rong, cao), bo_loc)
+        if lat:
+            moi = moi.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if do_sang < 1.0:
+            r, g, b, a = moi.split()
+            r, g, b = (kenh.point(lambda v, k=do_sang: int(v * k)) for kenh in (r, g, b))
+            moi = Image.merge("RGBA", (r, g, b, a))
+        khung.paste(moi, (x_tam - rong // 2, 1080 - cao), moi)
+    return khung
+
+
+def chay_thu_mau(
+    thu_muc_ra: Path | None = None,
+    nhan_vat: dict[str, Any] | None = None,
+    thoi_dai: str = THOI_DAI_THU_MAU_MAC_DINH,
+    boi_canh: str = "thu_vien_co_dien",
+    thoi_tiet: str = "nang_dep",
+    duong_dan_env: Path | str | None = None,
+    env_override: dict[str, str] | None = None,
+    http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> int:
+    """
+    Goi API THAT dung 1 luot nhan vat (luoi 2x2) + 1 luot boi canh, luu vao out/qa_anime_real/:
+    luoi_2x2_goc.png, nhan_vat/*.png, boi_canh.jpg, tam_kiem_vien_nen_toi.png, xem_truoc_canh.png, bao_cao.json.
+    Tra 0 = ca 2 dat, 1 = co hang muc that bai, 2 = khong co API key (khong goi mang).
+    """
+    from scripts.pipeline.tao_boi_canh_ai import luu_va_nen_anh_boi_canh, tao_prompt_boi_canh
+
+    ra = Path(thu_muc_ra) if thu_muc_ra else THU_MUC_THU_MAU
+    env = duong_dan_env if duong_dan_env is not None else (GOC_DU_AN / ".env")
+    nv = dict(nhan_vat or NHAN_VAT_THU_MAU_MAC_DINH)
+    chung: dict[str, Any] = {"duong_dan_env": env, "env_override": env_override, "http_caller": http_caller, "sleep_fn": sleep_fn}
+    trinh_nv = TrinhTaoNhanVatAI(**chung)
+    if not trinh_nv.api_keys:
+        print(
+            "[ThuMau][SKIP] Chua co GEMINI_API_KEYS / GEMINI_API_KEY trong .env -> khong goi API. "
+            "Them key vao .env roi chay lai: python -X utf8 scripts/pipeline/tao_nhan_vat_ai.py --thu-mau"
+        )
+        return 2
+    ra.mkdir(parents=True, exist_ok=True)
+    bao_cao: dict[str, Any] = {"nhanVat": {}, "boiCanh": {}}
+
+    # 1. Nhan vat (1 luot goi luoi 2x2)
+    phong = chon_mau_phong_chroma(nv)
+    prompt_nv = tao_prompt_luoi_2x2(nv, phong, boi_canh_lich_su=thoi_dai)
+    print(f"[ThuMau] Goi API nhan vat (phong {phong['hex']}, models: {', '.join(trinh_nv.image_models[:4])}...)")
+    raw, model_nv, loi_nv = trinh_nv.goi_tao_anh_tho(prompt_nv)
+    bieu_cam: dict[str, Image.Image] = {}
+    bao_cao["nhanVat"] = {"prompt": prompt_nv, "model": model_nv, "mauPhong": phong["hex"]}
+    if raw:
+        try:
+            with Image.open(io.BytesIO(raw)) as goc:
+                goc.convert("RGB").save(ra / "luoi_2x2_goc.png")
+        except Exception:
+            pass
+        kq = tach_nen_va_cat_luoi_2x2(raw, mau_phong=phong["rgb"])
+        bao_cao["nhanVat"]["qa"] = kq["qa"]
+        if kq["thanhCong"]:
+            bieu_cam = dict(kq["bieuCam"])
+            luu_bo_anh_nhan_vat(bieu_cam, ra / "nhan_vat")
+            bieu_cam[TEN_TEP_BONG_LUNG] = tao_bong_lung_tu_alpha(bieu_cam["binh_thuong"])
+            tam_mat = tinh_tam_mat_bo_anh(bieu_cam)
+            bao_cao["nhanVat"].update({"thanhCong": True, "tamMat": tam_mat})
+            _ghep_tam_kiem_vien(bieu_cam, tam_mat).save(ra / "tam_kiem_vien_nen_toi.png")
+            print(f"[ThuMau][OK] Nhan vat: 5 PNG + tam kiem vien nen toi (tamMat={tam_mat}, model {model_nv}).")
+        else:
+            bao_cao["nhanVat"].update({"thanhCong": False, "loi": kq["loi"]})
+            print(f"[ThuMau][QA FAIL] Nhan vat: {'; '.join(kq['loi'])} (xem anh goc {ra / 'luoi_2x2_goc.png'})")
+    else:
+        bao_cao["nhanVat"].update({"thanhCong": False, "loi": loi_nv})
+        print(f"[ThuMau][LOI] Nhan vat: {loi_nv}")
+
+    # 2. Boi canh (1 luot goi 16:9)
+    trinh_bc = TrinhTaoBoiCanhAI(**chung)
+    prompt_bc = tao_prompt_boi_canh(boi_canh=boi_canh, thoi_tiet=thoi_tiet, boi_canh_lich_su=thoi_dai)
+    print("[ThuMau] Goi API boi canh 16:9...")
+    raw_bc, model_bc, loi_bc = trinh_bc.goi_tao_anh_tho(prompt_bc)
+    nen: Image.Image | None = None
+    bao_cao["boiCanh"] = {"prompt": prompt_bc, "model": model_bc, "boiCanh": boi_canh}
+    if raw_bc:
+        try:
+            tt_bc = luu_va_nen_anh_boi_canh(raw_bc, ra / "boi_canh.jpg", kich_thuoc=(1920, 1080))
+            with Image.open(ra / "boi_canh.jpg") as im_bc:
+                nen = im_bc.convert("RGB")
+            bao_cao["boiCanh"].update({"thanhCong": True, "thongTin": tt_bc})
+            print(f"[ThuMau][OK] Boi canh: {ra / 'boi_canh.jpg'} (model {model_bc}).")
+        except Exception as err:
+            bao_cao["boiCanh"].update({"thanhCong": False, "loi": f"luu_anh: {err}"})
+            print(f"[ThuMau][LOI] Boi canh luu anh: {err}")
+    else:
+        bao_cao["boiCanh"].update({"thanhCong": False, "loi": loi_bc})
+        print(f"[ThuMau][LOI] Boi canh: {loi_bc}")
+
+    # 3. Anh ghep xem truoc (nen AI + nguoi noi / nguoi nghe)
+    if bieu_cam or nen is not None:
+        _ghep_xem_truoc_canh(nen, bieu_cam).save(ra / "xem_truoc_canh.png")
+        print(f"[ThuMau] Anh ghep xem truoc: {ra / 'xem_truoc_canh.png'}")
+    (ra / "bao_cao.json").write_text(
+        json.dumps(bao_cao, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    dat = bool(bao_cao["nhanVat"].get("thanhCong")) and bool(bao_cao["boiCanh"].get("thanhCong"))
+    print(f"[ThuMau] {'DAT' if dat else 'CHUA DAT'} -> {ra}")
+    return 0 if dat else 1
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 def tao_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Sinh luoi chan dung Anime 2x2 & tach nen Pillow cho nhan vat chinh.")
-    parser.add_argument("--slug", required=True, help="Slug tap trong du_lieu/<slug>/ (doc du_lieu_render.json).")
+    parser.add_argument("--slug", default="", help="Slug tap trong du_lieu/<slug>/ (doc du_lieu_render.json).")
     parser.add_argument("--so-toi-da", type=int, default=SO_NHAN_VAT_TOI_DA_MAC_DINH, help="So nhan vat toi da (mac dinh 3).")
     parser.add_argument("--bo-cache", action="store_true", help="Bo qua Checkpoint, sinh lai toan bo.")
     parser.add_argument("--tach-tu-file", default="", help="Chi tach nen 1 anh luoi 2x2 co san (khong goi API).")
-    parser.add_argument("--thu-muc-ra", default="", help="Thu muc ra cho --tach-tu-file.")
+    parser.add_argument("--thu-muc-ra", default="", help="Thu muc ra cho --tach-tu-file / --thu-mau.")
+    parser.add_argument(
+        "--thu-mau",
+        action="store_true",
+        help="Chay thu API THAT: 1 nhan vat mau + 1 boi canh mau -> out/qa_anime_real/ (can key trong .env).",
+    )
+    parser.add_argument("--thu-mau-nhan-vat", default="", help="File JSON 1 nhan vat (thay nhan vat mau chung).")
+    parser.add_argument("--thu-mau-thoi-dai", default=THOI_DAI_THU_MAU_MAC_DINH, help="Thoi dai lich su cho prompt.")
+    parser.add_argument("--thu-mau-boi-canh", default="thu_vien_co_dien", help="Ma boi canh (vd thu_vien_co_dien).")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = tao_parser().parse_args(argv)
+    parser = tao_parser()
+    args = parser.parse_args(argv)
     slug = args.slug.strip()
+    if args.thu_mau:
+        nv_tuy_chon = None
+        if args.thu_mau_nhan_vat:
+            nv_tuy_chon = json.loads(Path(args.thu_mau_nhan_vat).read_text(encoding="utf-8"))
+        return chay_thu_mau(
+            thu_muc_ra=Path(args.thu_muc_ra) if args.thu_muc_ra else None,
+            nhan_vat=nv_tuy_chon,
+            thoi_dai=args.thu_mau_thoi_dai,
+            boi_canh=args.thu_mau_boi_canh,
+        )
+    if not slug:
+        parser.error("can --slug (hoac dung --thu-mau / --tach-tu-file)")
     if args.tach_tu_file:
         nguon = Path(args.tach_tu_file)
         kq = tach_nen_va_cat_luoi_2x2(nguon.read_bytes())
@@ -839,7 +1201,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         thu_muc_ra = Path(args.thu_muc_ra) if args.thu_muc_ra else (GOC_DU_AN / "out" / "nhan_vat" / slug)
         luu_bo_anh_nhan_vat(kq["bieuCam"], thu_muc_ra)
-        print(f"[NhanVatAI][OK] Da luu 5 PNG vao {thu_muc_ra}")
+        meta_tach = {"tamMat": tinh_tam_mat_bo_anh(kq["bieuCam"]), "kichThuoc": list(KICH_THUOC_KHUNG)}
+        (thu_muc_ra / TEN_TEP_META).write_text(json.dumps(meta_tach, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"[NhanVatAI][OK] Da luu 5 PNG vao {thu_muc_ra} (tamMat={meta_tach['tamMat']})")
         return 0
 
     file_render = GOC_DU_AN / "du_lieu" / slug / "du_lieu_render.json"

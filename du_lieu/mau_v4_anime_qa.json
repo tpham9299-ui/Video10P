@@ -94,11 +94,12 @@
           "luotThoai": [
             {
               "nhanVatId": "joan",
-              "noiDung": "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có mười tám tiếng.",
+              "noiDung": "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có 18 tiếng.",
               "bieuCam": "tram_tu",
               "dongTac": "chi_tro_giai_thich",
               "batDauFrame": 0,
-              "ketThucFrame": 45
+              "ketThucFrame": 45,
+              "loiDocTts": "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có mười tám tiếng."
             }
           ],
           "nhanVat": [
@@ -118,6 +119,9 @@
               "hanhDong": "chi_tro_giai_thich",
               "bieuCam": "tram_tu"
             }
+          ],
+          "phuDe": [
+            "Mỗi nửa đêm, Enigma lại đổi khóa. Ta chỉ có 18 tiếng."
           ]
         },
         {
@@ -253,6 +257,9 @@
               "bieuCam": "vui_tuoi",
               "dangNoi": true
             }
+          ],
+          "phuDe": [
+            "Xác suất trùng khớp chỉ là 1/26^3!"
           ]
         },
         {
@@ -278,6 +285,9 @@
               "bieuCam": "tram_tu",
               "dangNoi": true
             }
+          ],
+          "phuDe": [
+            "Nếu anh ấy đúng, chiến tranh có thể ngắn đi 2 năm..."
           ]
         },
         {

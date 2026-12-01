@@ -32,6 +32,7 @@ import { CanhAnime } from './canh/CanhAnime';
 import { PhuDeAnime } from './canh/PhuDeAnime';
 import { TheTenHoi } from './canh/TheTenHoi';
 import { layHoSoMascotKenh } from './nhanvat/mascot_kenh';
+import { chuanHoaBanDoAnhAi, chuanHoaBanDoTamMatAi } from './nhanvat/anh_ai_logic';
 import { BoiCanhHienTaiContext, TreTheTenNhanVatContext } from './nhanvat/ngu_canh_boi_canh';
 import {
   THOI_LUONG_THE_TEN_HOI_GIAY,
@@ -290,6 +291,8 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
   danhSachNhanVat,
   mascotKenh,
   chuong,
+  anhNhanVatAi,
+  tamMatNhanVatAi,
 }) => {
   const { durationInFrames, fps } = useVideoConfig();
   const soFrameTheHoi = Math.round(THOI_LUONG_THE_TEN_HOI_GIAY * Math.max(1, fps));
@@ -304,6 +307,10 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
       return null;
     }
   }, []);
+
+  // v4.1 Hybrid: chi giu anh AI co that trong public/ (thieu file -> nhan vat do roi em ve SVG, khong crash)
+  const banDoAnhAi = useMemo(() => chuanHoaBanDoAnhAi(anhNhanVatAi, tapFilePublic), [anhNhanVatAi, tapFilePublic]);
+  const banDoTamMatAi = useMemo(() => chuanHoaBanDoTamMatAi(tamMatNhanVatAi), [tamMatNhanVatAi]);
 
   const banDoNhanVat = useMemo(() => {
     const map: Record<string, ThongTinNhanVat> = {};
@@ -414,6 +421,8 @@ export const VideoDai: React.FC<DuLieuVideoDai> = ({
           canh={canh}
           bangMau={bangMau}
           banDoNhanVat={banDoNhanVat}
+          anhNhanVatAi={banDoAnhAi}
+          tamMatNhanVatAi={banDoTamMatAi}
           tenHoi={laCanhDauHoi && laMoDauHoiBangEstablishing(canh) ? tenChuong : undefined}
         />
       );

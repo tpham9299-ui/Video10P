@@ -94,11 +94,21 @@ export const VachTocDoToaTam: React.FC<{
   mau?: string;
   banKinhTrong?: number;
   soVach?: number;
-}> = ({ frame, cuongDo, cx = W / 2, cy = H / 2, mau = '#FFFFFF', banKinhTrong = 360, soVach = 72 }) => {
+  /**
+   * v4.1: lop xep chong. Mac dinh 16 (phu tren khung). 'sau_nhan_vat' -> khong dat zIndex, ve theo thu tu DOM
+   * NAM SAU lop nhan vat & bang KaTeX (dramatic_zoom_speedlines: tia khong bao gio dam xuyen mat nhan vat).
+   */
+  lop?: 'phu_tren' | 'sau_nhan_vat';
+}> = ({ frame, cuongDo, cx = W / 2, cy = H / 2, mau = '#FFFFFF', banKinhTrong = 360, soVach = 72, lop = 'phu_tren' }) => {
   if (cuongDo <= 0.01) return null;
   const pha = Math.floor(frame / 2); // nhay vach on twos
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 16 }}>
+    <svg
+      width={W}
+      height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: lop === 'sau_nhan_vat' ? undefined : 16 }}
+    >
       {Array.from({ length: soVach }).map((_, i) => {
         const r0 = bamTatDinh(i * 17 + pha * 31);
         const r1 = bamTatDinh(i * 29 + pha * 13 + 7);
@@ -131,6 +141,22 @@ export const LopToiKichTinh: React.FC<{ doToi: number; mau?: string }> = ({ doTo
     <div style={{ position: 'absolute', inset: 0, backgroundColor: mau, opacity: Math.min(0.85, doToi), pointerEvents: 'none' }} />
   ) : null;
 
+/** Mau lop phu toi sau dai cat mat (eye_cut_in) */
+export const MAU_PHU_TOI_DAI_CAT = 'rgba(8, 12, 24, 0.86)';
+
+/**
+ * v4.1: lop nen toi phu toan khung NAM SAU dai cat mat (eye_cut_in) -> khong con lo chom dau / co ao
+ * cua nhan vat nen ra tren/duoi dai cat. Mo dan theo do mo dai cat.
+ */
+export const LopPhuToiSauDaiCat: React.FC<{ mo: number; mau?: string }> = ({ mo, mau = MAU_PHU_TOI_DAI_CAT }) => {
+  const m = Math.max(0, Math.min(1, mo * 1.6));
+  if (m <= 0.01) return null;
+  return <div style={{ position: 'absolute', inset: 0, backgroundColor: mau, opacity: m, pointerEvents: 'none', zIndex: 15 }} />;
+};
+
+/** v4.2: be rong le ngoai (moi ben) duy nhat duoc phep co vet toc do ngang trong dai cat mat */
+export const LE_VET_TOC_DO_DAI_MAT = 520;
+
 /** Dai cat ngang xeo giua man hinh: noi dung (doi mat phong can) chi hien trong dai */
 export const DaiCatCanMat: React.FC<{
   mo: number;
@@ -157,15 +183,19 @@ export const DaiCatCanMat: React.FC<{
         </defs>
         <g clipPath={`url(#${maId})`}>
           <rect x={0} y={0} width={W} height={H} fill={mauNen} />
-          {children}
-          {/* Vet toc do ngang trong dai */}
+          {/*
+            v4.2: vet toc do ngang ve TRUOC (nam SAU) noi dung phong can va CHI o 2 le ngoai
+            [0, LE_VET_TOC_DO_DAI_MAT] + [W - LE_VET_TOC_DO_DAI_MAT, W] -> khong bao gio cat ngang trong mat.
+          */}
           {Array.from({ length: 22 }).map((_, i) => {
             const r = bamTatDinh(i * 23 + pha * 11);
             const y = yTren - xeo + r * (cao + xeo * 2);
-            const x = ((bamTatDinh(i * 7 + pha * 5) * 2400) % 2400) - 240;
-            const dai = 180 + r * 420;
+            const dai = 120 + r * (LE_VET_TOC_DO_DAI_MAT - 160);
+            const lech = bamTatDinh(i * 7 + pha * 5) * (LE_VET_TOC_DO_DAI_MAT - dai);
+            const x = i % 2 === 0 ? lech : W - lech - dai;
             return <rect key={`vet-${i}`} x={x} y={y} width={dai} height={2 + (i % 3)} fill="#FFFFFF" fillOpacity={0.16} />;
           })}
+          {children}
         </g>
         <polygon points={diem} fill="none" stroke="#0A0A0A" strokeWidth={16} />
         <polygon points={diem} fill="none" stroke="#FFFFFF" strokeWidth={7} />

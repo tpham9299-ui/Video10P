@@ -2336,6 +2336,7 @@ def chuan_bi_audio_va_du_lieu_render(
                     )
             except Exception as err:  # khong bao gio lam vo pipeline: Remotion tu roi ve SVG
                 du_lieu_render.pop("anhNhanVatAi", None)
+                du_lieu_render.pop("tamMatNhanVatAi", None)
                 thong_ke_nv = {"trangThai": "loi", "lyDo": str(err), "nhanVatCoAnhAi": []}
                 print(f"[NhanVatAI][LOI] {err} -> fallback 100% SVG nhan vat.")
             thong_ke["nhanVatAi"] = thong_ke_nv

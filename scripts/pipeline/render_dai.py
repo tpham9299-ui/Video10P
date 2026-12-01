@@ -1376,6 +1376,11 @@ def chuan_bi_phuong_an_thumbnail(du_lieu: dict[str, Any]) -> list[dict[str, Any]
     """
     tieu_de_video = str(du_lieu.get("tieuDe") or "Câu Chuyện Toán Học").strip()
     ds_nv = [nv for nv in (du_lieu.get("danhSachNhanVat") or []) if isinstance(nv, dict)]
+    ban_do_anh_nv = du_lieu.get("anhNhanVatAi") if isinstance(du_lieu.get("anhNhanVatAi"), dict) else {}
+    # v4.1: uu tien nhan vat co chan dung AI lam nhan vat mac dinh cua Poster (khi goi y khong chi dinh)
+    ds_nv_co_anh = [nv for nv in ds_nv if str(nv.get("id") or "").strip() in ban_do_anh_nv]
+    if ds_nv_co_anh:
+        ds_nv = ds_nv_co_anh + [nv for nv in ds_nv if nv not in ds_nv_co_anh]
     nv_mac_dinh = ds_nv[0] if ds_nv else {
         "id": "nha_toan_hoc",
         "ten": "Nhà Toán Học",
@@ -1491,6 +1496,10 @@ def chuan_bi_phuong_an_thumbnail(du_lieu: dict[str, Any]) -> list[dict[str, Any]
             muc_thumb["anhBoiCanh"] = anh_ai_chon
         if asmt_chon:
             muc_thumb["anhSangMoiTruong"] = asmt_chon
+        # v4.1 Hybrid: chan dung AI tach nen cua nhan vat chinh -> Poster dung anh AI (Remotion tu fallback SVG)
+        bo_anh_nv = ban_do_anh_nv.get(str((nv_chon or {}).get("id") or "").strip())
+        if isinstance(bo_anh_nv, dict) and str(bo_anh_nv.get("binh_thuong") or "").strip():
+            muc_thumb["anhNhanVatAi"] = {k: str(v) for k, v in bo_anh_nv.items() if isinstance(v, str) and v.strip()}
         ket_qua.append(muc_thumb)
     return ket_qua
 

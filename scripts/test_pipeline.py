@@ -4819,7 +4819,8 @@ class TestTaoBoiCanhAIV30Offline(unittest.TestCase):
         # 1. STYLE_BIBLE_BOI_CANH phai chua du cac chi dan khoa phong cach dong nhat
         for yeu_cau in (
             "Modern Anime Background Cinema",
-            "Makoto Shinkai x Studio Ghibli x Dr. Stone",
+            "High-budget Shonen Anime Hand-Painted Scenery",
+            "One Piece modern arcs",
             "cumulus clouds",
             "god rays",
             "warm/cool split",
@@ -7416,8 +7417,12 @@ class TestAnimeV40Offline(unittest.TestCase):
         for kw in (
             "Modern Anime Background Cinema",
             "Makoto Shinkai",
-            "Ghibli",
-            "Dr. Stone",
+            "Shonen Anime",
+            "One Piece",
+            "dramatic lighting",
+            "atmospheric",
+            "tree canopies",
+            "ZERO people",
             "cumulus clouds",
             "god rays",
             "through windows",
@@ -7821,11 +7826,78 @@ class TestAnimeV41NhanVatAIOffline(unittest.TestCase):
         self.assertEqual(bong.getpixel(giua)[:3], MAU_BONG_LUNG)
         so_rim = sum(1 for p in self._px(bong) if p[3] > 0 and p[:3] == MAU_RIM_BONG_LUNG)
         self.assertGreater(so_rim, 100)
-        # Rim nam o mep trai (huong anh sang), mep phai giu mau cham toi
+        # v4.2: rim ho phach am (khong trang) nam o mep trai (huong sang), NHAT DAN vao trong; mep phai cham toi
+        self.assertLess(min(MAU_RIM_BONG_LUNG), 200)
         hang = [bong.getpixel((x, 700)) for x in range(640)]
         duc = [x for x, p in enumerate(hang) if p[3] > 0]
-        self.assertEqual(hang[duc[0] + 1][:3], MAU_RIM_BONG_LUNG)
+        self.assertEqual(hang[duc[0]][:3], MAU_RIM_BONG_LUNG)
+        do_sang = [sum(hang[duc[0] + i][:3]) for i in range(4)]
+        self.assertTrue(do_sang[0] > do_sang[1] > do_sang[2] > do_sang[3], do_sang)
+        self.assertEqual(hang[duc[0] + 4][:3], MAU_BONG_LUNG)
         self.assertEqual(hang[duc[-1] - 1][:3], MAU_BONG_LUNG)
+
+    def test_e_boc_vien_sticker_trang_va_ep_toi_mep(self) -> None:
+        """v4.2: vien sticker trang AI ve quanh net muc bi boc sach; ao trang co net muc ben ngoai duoc giu."""
+        from PIL import Image as _Img, ImageDraw as _Draw
+
+        from scripts.pipeline.tao_nhan_vat_ai import tach_nen_mot_o
+
+        o = _Img.new("RGB", (400, 400), (0, 255, 0))
+        ve = _Draw.Draw(o)
+        ve.rectangle((90, 90, 310, 399), fill=(250, 250, 250))  # vien sticker trang 5px
+        ve.rectangle((95, 95, 305, 399), fill=(15, 15, 20))  # net muc
+        ve.rectangle((99, 99, 301, 399), fill=(60, 80, 140))  # ao
+        ve.rectangle((160, 99, 240, 399), fill=(245, 245, 245))  # ao so mi trang KIN ben trong
+        anh, tt = tach_nen_mot_o(o, mau_phong_ky_vong=(0, 255, 0))
+        a = anh.getchannel("A")
+        for x in (90, 92, 94):
+            self.assertEqual(a.getpixel((x, 200)), 0, x)  # vien trang bi boc
+        self.assertGreater(tt["soPixelVienSticker"], 1000)
+        self.assertEqual(a.getpixel((200, 200)), 255)  # ao trang ben trong nguyen ven
+        self.assertEqual(anh.getpixel((200, 200))[:3], (245, 245, 245))
+        # Khong con pixel sang nao o lop mep ngoai cung
+        hang = [anh.getpixel((x, 250)) for x in range(400)]
+        duc = [p for p in hang if p[3] > 0]
+        self.assertLess(max(duc[0][:3]), 60)
+        self.assertLess(max(duc[-1][:3]), 60)
+
+    def test_f_uoc_luong_tam_mat_eye_cut_in(self) -> None:
+        from PIL import Image as _Img, ImageDraw as _Draw
+
+        from scripts.pipeline.tao_nhan_vat_ai import (
+            TAM_MAT_MAC_DINH,
+            TAM_MAT_MAX,
+            TAM_MAT_MIN,
+            tinh_tam_mat_bo_anh,
+            uoc_luong_tam_mat,
+        )
+
+        anh = _Img.new("RGBA", (640, 720), (0, 0, 0, 0))
+        ve = _Draw.Draw(anh)
+        ve.ellipse((200, 40, 440, 300), fill=(30, 25, 30, 255))  # toc
+        ve.ellipse((230, 110, 410, 330), fill=(240, 196, 160, 255))  # mat (da)
+        ve.rectangle((290, 320, 350, 380), fill=(236, 190, 155, 255))  # co
+        ve.rectangle((140, 370, 500, 719), fill=(50, 60, 110, 255))  # than ao
+        tam = uoc_luong_tam_mat(anh)
+        self.assertTrue(0.2 <= tam <= 0.32, tam)  # duong mat nam trong mat, tren cam
+        self.assertEqual(uoc_luong_tam_mat(_Img.new("RGBA", (640, 720), (0, 0, 0, 0))), TAM_MAT_MAC_DINH)
+        self.assertTrue(TAM_MAT_MIN <= tinh_tam_mat_bo_anh({"bat_ngo": anh, "suy_tu": anh}) <= TAM_MAT_MAX)
+
+    def test_g_thu_mau_khong_key_khong_goi_mang(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import chay_thu_mau, tao_parser
+
+        def _cam_goi(*_a: Any, **_k: Any) -> tuple[int, str]:
+            raise AssertionError("khong duoc goi mang khi thieu key")
+
+        with tempfile.TemporaryDirectory() as td, redirect_stdout(io.StringIO()):
+            ma = chay_thu_mau(
+                thu_muc_ra=Path(td) / "ra",
+                duong_dan_env=Path(td) / "khong_co.env",
+                env_override={"GEMINI_API_KEYS": "", "GEMINI_API_KEY": ""},
+                http_caller=_cam_goi,
+            )
+        self.assertEqual(ma, 2)
+        self.assertTrue(tao_parser().parse_args(["--thu-mau"]).thu_mau)
 
     def test_d_qa_gate_bat_anh_hong_khong_crash(self) -> None:
         from PIL import Image as _Img, ImageDraw as _Draw
@@ -7997,6 +8069,38 @@ class TestAnimeV41NhanVatAIOffline(unittest.TestCase):
         nguon = (GOC_DU_AN / "scripts" / "pipeline" / "tao_nhan_vat_ai.py").read_text(encoding="utf-8")
         for cam in ("import numpy", "import cv2", "rembg", "scipy", "AIza"):
             self.assertNotIn(cam, nguon)
+
+    def test_b2_thumbnail_poster_dung_chan_dung_ai_va_fallback(self) -> None:
+        """v4.1 B2: Poster Thumbnail nhan anhNhanVatAi cua nhan vat chinh; tap khong co anh AI giu nguyen props cu."""
+        du = json.loads((GOC_DU_AN / "du_lieu" / "mau_v4_anime_qa.json").read_text(encoding="utf-8"))
+        # Khong co anh AI -> tuong thich nguoc: khong co truong anhNhanVatAi, nhan vat mac dinh giu thu tu cu
+        pa_cu = chuan_bi_phuong_an_thumbnail(du)
+        self.assertEqual([p["bien_the"] for p in pa_cu], [1, 2, 3])
+        self.assertTrue(all("anhNhanVatAi" not in p for p in pa_cu))
+        self.assertEqual(pa_cu[0]["nhanVat"]["id"], "alan")
+
+        # Chi joan co anh AI -> joan duoc uu tien lam nhan vat Poster va mang theo bo anh
+        bo = {t: f"nhan_vat/mau_v4_anime_qa/joan/{t}.png" for t in ("binh_thuong", "vui_ve", "suy_tu", "bat_ngo", "bong_lung")}
+        du_ai = dict(du, anhNhanVatAi={"joan": bo, "rac": "khong_phai_dict"})
+        pa_ai = chuan_bi_phuong_an_thumbnail(du_ai)
+        self.assertEqual(pa_ai[0]["nhanVat"]["id"], "joan")
+        self.assertEqual(pa_ai[0]["anhNhanVatAi"], bo)
+        # Bien the dung nhan vat khong co anh -> khong gan anhNhanVatAi (Remotion ve SVG)
+        for p in pa_ai:
+            if p["nhanVat"]["id"] != "joan":
+                self.assertNotIn("anhNhanVatAi", p)
+
+        # Bo anh thieu binh_thuong -> bo qua (fallback SVG)
+        du_thieu = dict(du, anhNhanVatAi={"alan": {"vui_ve": "nhan_vat/x/alan/vui_ve.png"}})
+        self.assertTrue(all("anhNhanVatAi" not in p for p in chuan_bi_phuong_an_thumbnail(du_thieu)))
+
+        # Phu de mau QA giu chu so, loi doc TTS tach rieng
+        canh = {c["id"]: c for ch in du["chuong"] for c in ch["canh"]}
+        self.assertIn("18 tiếng", canh["qa_02_ots"]["luotThoai"][0]["noiDung"])
+        self.assertIn("mười tám tiếng", canh["qa_02_ots"]["luotThoai"][0]["loiDocTts"])
+        self.assertIn("1/26^3", canh["qa_05_eureka"]["phuDe"][0])
+        self.assertIn("2 năm", canh["qa_06_noitam"]["phuDe"][0])
+
 
 def main() -> int:
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

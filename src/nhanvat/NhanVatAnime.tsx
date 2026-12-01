@@ -1,5 +1,8 @@
 import React from 'react';
+import { Img, spring, staticFile } from 'remotion';
 import type {
+  BoAnhNhanVatAi,
+  KieuPhatNgon,
   LoaiBieuCam,
   LoaiCoRau,
   LoaiKieuToc,
@@ -26,6 +29,16 @@ import {
   type TuTheTayAnime,
 } from './anime_logic';
 import { bamChuoiTatDinh } from '../vfx/tat_dinh';
+import {
+  KHUNG_ANH_AI,
+  SO_FRAME_NHUN_DOI_BIEU_CAM,
+  chonTepAnhAi,
+  taoFilterAnhAi,
+  taoFilterHoaSangAnhAi,
+  tinhDienXuatAnhAi,
+  tinhKhungCanMatAi,
+  tinhLatAnhAi,
+} from './anh_ai_logic';
 
 /**
  * NHAN VAT ANIME CINEMATIC MANGA-WEBTOON v4.0 (Phan 2B — Naruto / One Piece x Dr. Stone):
@@ -74,6 +87,99 @@ export type NhanVatAnimeProps = {
   mauRim?: string;
   /** Cuong do rim light 0..1 */
   cuongDoRim?: number;
+  // ---------------- v4.1 HYBRID (anh chan dung AI tach nen) ----------------
+  /** Bo anh AI { binh_thuong, vui_ve, suy_tu, bat_ngo, bong_lung } (staticFile). Thieu/rong -> SVG */
+  boAnhAi?: BoAnhNhanVatAi | null;
+  /** Kieu phat ngon hien tai cua canh/luot (khoa nhan nhip khi noi_tam / dan_chuyen) */
+  kieuPhatNgon?: KieuPhatNgon;
+  /** Nhan vat la nguoi dang noi */
+  laNguoiDangNoi?: boolean;
+  /** Nhan vat dang nghe nguoi khac noi -> ha sang brightness(0.86) */
+  dangNghe?: boolean;
+  /** Bien do RMS 30fps tai frame hien tai (0..1) */
+  cuongDoGiong?: number;
+  /** So frame ke tu lan doi anh bieu cam gan nhat (null = khong doi) -> cu nhun spring 5 frame */
+  soFrameTuKhiDoiBieuCam?: number | null;
+  /** Vien sang poster ep buoc (Thumbnail): mau + do day px, sac net khong lam mo */
+  vienSangAi?: { mau: string; doDay: number; bongCung?: number } | null;
+  fps?: number;
+};
+
+/**
+ * v4.1 HYBRID: nhan vat ve bang anh chan dung AI tach nen (PNG) dat dung khung dau/vai cua nhan vat SVG.
+ * Lat guong scaleX(-1) theo quy tac 180 do, nhip tho + nhan nhip RMS + nhun spring 5 frame, vien sang nguoi noi,
+ * brightness(0.86) nguoi nghe. KHONG lam mo, KHONG ngau nhien.
+ */
+const NhanVatAnhAi: React.FC<{
+  tep: string;
+  x: number;
+  y: number;
+  tiLe: number;
+  huong: 'trai' | 'phai';
+  frame: number;
+  seed: number;
+  fps: number;
+  kieuPhatNgon?: KieuPhatNgon;
+  laNguoiDangNoi?: boolean;
+  dangNghe?: boolean;
+  cuongDoGiong?: number;
+  soFrameTuKhiDoiBieuCam?: number | null;
+  vienSangAi?: { mau: string; doDay: number; bongCung?: number } | null;
+  doToi: number;
+}> = ({ tep, x, y, tiLe, huong, frame, seed, fps, kieuPhatNgon, laNguoiDangNoi, dangNghe, cuongDoGiong, soFrameTuKhiDoiBieuCam, vienSangAi, doToi }) => {
+  const K = KHUNG_ANH_AI;
+  const lat = tinhLatAnhAi(huong);
+  const tienDoNhun =
+    typeof soFrameTuKhiDoiBieuCam === 'number' && soFrameTuKhiDoiBieuCam >= 0 && soFrameTuKhiDoiBieuCam <= SO_FRAME_NHUN_DOI_BIEU_CAM
+      ? spring({ frame: soFrameTuKhiDoiBieuCam, fps, durationInFrames: SO_FRAME_NHUN_DOI_BIEU_CAM, config: { damping: 9, stiffness: 260, mass: 0.6 } })
+      : null;
+  const dx = tinhDienXuatAnhAi({ frame, seed, kieuPhatNgon, laNguoiDangNoi, dangNghe, cuongDoGiong, tienDoNhun });
+  const doSang = dx.doSang * (1 - Math.max(0, Math.min(0.75, doToi)) * 0.35);
+  // v4.2: VIDEO khong vien drop-shadow quanh PNG (het vien trang kieu sticker): nguoi noi noi nhe bang anh sang,
+  // nguoi nghe toi 0.86. Chi Poster Thumbnail (vienSangAi ep buoc) moi giu vien rim sac net.
+  const filter = vienSangAi ? taoFilterAnhAi(doSang, vienSangAi) : taoFilterHoaSangAnhAi(doSang, dx.vienSang > 0);
+  const neo = K.yDuoi;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${tiLe}, ${tiLe})`}>
+      <g transform={`translate(0, ${dx.translateY + neo}) rotate(${dx.xoay}) scale(${dx.scaleX}, ${dx.scaleY}) translate(0, ${-neo})`}>
+        <foreignObject x={-K.rong / 2} y={K.yTren} width={K.rong} height={K.cao} style={{ overflow: 'visible' }}>
+          <Img
+            src={staticFile(tep)}
+            style={{
+              display: 'block',
+              width: '100%',
+              height: '100%',
+              objectFit: 'fill',
+              // Khoa quy tac 180 do: anh AI goc nhin PHAI -> 'trai' lat guong scaleX(-1)
+              transform: lat.transform,
+              filter: filter || undefined,
+            }}
+          />
+        </foreignObject>
+      </g>
+    </g>
+  );
+};
+
+/**
+ * eye_cut_in v4.1: phong can dung DAI MAT (22%-42% chieu cao anh AI) dat trong dai cat xeo (toa do man hinh).
+ */
+export const CanMatAnhAi: React.FC<{ tep: string; caoDai: number; tienDo: number; huong?: 'trai' | 'phai'; tamMat?: number | null }> = ({
+  tep,
+  caoDai,
+  tienDo,
+  huong = 'phai',
+  tamMat,
+}) => {
+  const k = tinhKhungCanMatAi(caoDai, tienDo, 1920, 1080, tamMat);
+  return (
+    <foreignObject x={k.x} y={k.y} width={k.w} height={k.h}>
+      <Img
+        src={staticFile(tep)}
+        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill', transform: tinhLatAnhAi(huong).transform }}
+      />
+    </foreignObject>
+  );
 };
 
 type BangMauAnime = {
@@ -253,6 +359,13 @@ const DinhNghiaHoaTiet: React.FC<{ nc: NguCanhVe }> = ({ nc }) => {
       {/* Hatching: vach cheo manh */}
       <pattern id={`${id}-hc`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
         <rect x={0} y={0} width={7} height={1.3} fill={m.hoaTiet} fillOpacity={0.6} />
+      </pattern>
+      {/* v4.1: screentone/hatching DONG TONG ao (mau vien ao toi) cho vai/than -> khong con vet va loang */}
+      <pattern id={`${id}-htv`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <circle cx={3.5} cy={3.5} r={1.45} fill={m.vienAo} />
+      </pattern>
+      <pattern id={`${id}-hcv`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(-38)">
+        <rect x={0} y={0} width={7} height={1.3} fill={m.vienAo} />
       </pattern>
       {/* Gradient mau goc: sang tren (anh sang dinh) -> goc -> tram duoi */}
       <linearGradient id={`${id}-ao`} x1="0" y1="0" x2="0.25" y2="1">
@@ -572,6 +685,8 @@ const TocTruoc: React.FC<{
   const daiMai = kieu === 'toc_bac_dai' || kieu === 'nu_dai' ? 120 : laNu ? 98 : 56;
   const coMu = kieu === 'mu_rong_vanh' || kieu === 'mu_noi';
   const maiPhai = `M ${xPhai - 4} -50 Q ${xPhai + 6} ${daiMai * 0.35} ${xPhai - 6 + bay * 0.8} ${daiMai} L ${xPhai - 14 + bay * 0.5} ${daiMai * 0.62} L ${xPhai - 20 + bay * 0.6} ${daiMai * 0.82} Q ${xPhai - 24} ${daiMai * 0.3} ${xPhai - 28} -30 Z`;
+  // Lon toc mai thai duong phia gan (nghieng 3/4): tu chan toc mai xuong truoc vanh tai, 3 mui nhon
+  const maiThaiDuong = `M -116 -74 C -122 -38 -114 -4 ${-100 + bay * 0.4} 22 L -94 10 L ${-88 + bay * 0.5} 32 L -82 14 C -72 -6 -64 -28 -54 -54 Z`;
   const maiTrai = `M ${xTrai + 4} -50 Q ${xTrai - 6} ${daiMai * 0.35} ${xTrai + 6 + bay * 0.8} ${daiMai} L ${xTrai + 14 + bay * 0.5} ${daiMai * 0.62} L ${xTrai + 20 + bay * 0.6} ${daiMai * 0.82} Q ${xTrai + 24} ${daiMai * 0.3} ${xTrai + 28} -30 Z`;
   return (
     <g>
@@ -580,6 +695,13 @@ const TocTruoc: React.FC<{
       <LopLiem id={`${nc.id}-maip-b`} d={maiPhai} dx={-10} dy={-6} fill={m.nhanBongToc} doMo={0.8} blend="multiply" />
       {!laNghieng && (
         <path d={maiTrai} fill={`url(#${nc.id}-toc)`} stroke={m.vienToc} strokeWidth={2.6} strokeLinejoin="round" />
+      )}
+      {/* v4.1: Lon toc mai thai duong (nghieng 3/4) che mang da thai duong bi "hoi" giua mai toc va tai */}
+      {laNghieng && !coMu && (
+        <g>
+          <path d={maiThaiDuong} fill={`url(#${nc.id}-toc)`} stroke={m.vienToc} strokeWidth={2.6} strokeLinejoin="round" />
+          <LopLiem id={`${nc.id}-maitd-b`} d={maiThaiDuong} dx={8} dy={-10} fill={m.nhanBongToc} doMo={0.7} blend="multiply" />
+        </g>
       )}
       {/* Lop lon sau xen ke */}
       <path d={duongMai2} fill={m.tocBong} stroke={m.vienToc} strokeWidth={2.6} strokeLinejoin="round" />
@@ -825,9 +947,10 @@ const ThanTren: React.FC<{
         </g>
       )}
       {/* 3 lop cel toan than ao: bong multiply + screentone hatching -> net day phia bong -> rim light vat qua bo vai */}
-      <BaLopCel nc={nc} ma="than" d={than} nhanBong={m.nhanBongAo} vien={m.vienAo} bongDx={-70} bongDy={-16} doBong={0.8} rimDx={-5} rimDy={3} rimHeSo={1} ht />
-      {/* Loi bong sau nhat: hatching cheo o nep nach phia bong */}
-      {nc.hoaTiet && <LopLiem id={`${nc.id}-than-hc`} d={than} dx={-26} dy={-6} fill={`url(#${nc.id}-hc)`} doMo={0.8} />}
+      <BaLopCel nc={nc} ma="than" d={than} nhanBong={m.nhanBongAo} vien={m.vienAo} bongDx={-70} bongDy={-16} doBong={0.8} rimDx={-5} rimDy={3} rimHeSo={0.7} hatch={false} />
+      {/* v4.1: screentone + hatching vai/than DONG TONG toi, opacity 0.10-0.14 (xoa vet va tuong phan tren vai) */}
+      {nc.hoaTiet && <LopLiem id={`${nc.id}-than-htv`} d={than} dx={-70} dy={-16} fill={`url(#${nc.id}-htv)`} doMo={0.12} />}
+      {nc.hoaTiet && <LopLiem id={`${nc.id}-than-hc`} d={than} dx={-26} dy={-6} fill={`url(#${nc.id}-hcv)`} doMo={0.1} />}
     </g>
   );
 };
@@ -947,9 +1070,10 @@ const ThanDuoi: React.FC<{ nc: NguCanhVe; vatAo: number; laNghieng: boolean }> =
 // ---------------------------------------------------------------------------
 const DUONG_MAT_CHINH_DIEN =
   'M -94 -24 C -94 -100 -50 -124 0 -124 C 50 -124 94 -100 94 -24 C 94 14 90 40 82 62 L 34 116 Q 0 138 -34 116 L -82 62 C -90 40 -94 14 -94 -24 Z';
+// v4.1: mat Chibi ma tron day (banh bao) thay cam nhon
 const DUONG_MAT_CHIBI =
-  'M -96 -20 C -96 -100 -50 -124 0 -124 C 50 -124 96 -100 96 -20 C 96 40 70 104 0 116 C -70 104 -96 40 -96 -20 Z';
-const BONG_MAT_CHIBI = 'M 84 20 C 86 60 62 100 10 114 Q 56 90 70 50 C 76 38 80 28 84 20 Z';
+  'M -96 -20 C -96 -100 -50 -124 0 -124 C 50 -124 96 -100 96 -20 C 99 30 90 70 62 96 C 40 115 18 121 0 121 C -18 121 -40 115 -62 96 C -90 70 -99 30 -96 -20 Z';
+const BONG_MAT_CHIBI = 'M 88 22 C 89 62 70 94 34 114 Q 66 88 76 56 C 82 42 86 32 88 22 Z';
 const DUONG_MAT_NGHIENG =
   'M -92 -18 C -94 -92 -40 -124 16 -122 C 72 -120 100 -84 98 -28 C 97 -2 98 18 94 34 C 97 46 98 58 92 72 L 52 118 Q 36 134 18 128 C -16 118 -48 98 -70 70 C -84 48 -92 18 -92 -18 Z';
 // Bong ma xa: duoi go ma -> ham -> cam (mang khoi)
@@ -986,8 +1110,39 @@ export const NhanVatAnime: React.FC<NhanVatAnimeProps> = ({
   cuongDoGio = 1,
   mauRim = '#FFD9A0',
   cuongDoRim = 0.85,
+  boAnhAi,
+  kieuPhatNgon,
+  laNguoiDangNoi,
+  dangNghe,
+  cuongDoGiong,
+  soFrameTuKhiDoiBieuCam,
+  vienSangAi,
+  fps = 30,
 }) => {
   const seed = bamChuoiTatDinh(thongTin.id || 'nv');
+  // v4.1 HYBRID: uu tien anh chan dung AI (ban than, khong Chibi). Thieu anh -> roi em ve SVG ben duoi.
+  const anhAi = !cheDoChibi && khung === 'ban_than' ? chonTepAnhAi(boAnhAi, bieuCam, huongMat) : null;
+  if (anhAi) {
+    return (
+      <NhanVatAnhAi
+        tep={anhAi.tep}
+        x={x}
+        y={y}
+        tiLe={tiLe}
+        huong={huong}
+        frame={frame}
+        seed={seed}
+        fps={fps}
+        kieuPhatNgon={kieuPhatNgon}
+        laNguoiDangNoi={laNguoiDangNoi}
+        dangNghe={dangNghe}
+        cuongDoGiong={cuongDoGiong}
+        soFrameTuKhiDoiBieuCam={soFrameTuKhiDoiBieuCam}
+        vienSangAi={vienSangAi}
+        doToi={anhAi.loai === 'bong_lung' ? 0 : doToi}
+      />
+    );
+  }
   const laGia = thongTin.doTuoi === 'gia';
   const laNu = thongTin.gioiTinh === 'nu';
   const trangPhuc: LoaiTrangPhuc = trangPhucProp ?? thongTin.trangPhuc ?? (thongTin.phuKien === 'vong_nguyet_que' ? 'ao_choang_hy_lap' : thongTin.phuKien === 'ao_choang' ? 'ao_choang_hoc_gia' : 'ao_vest_co_dien');
@@ -1120,6 +1275,13 @@ export const NhanVatAnime: React.FC<NhanVatAnimeProps> = ({
       <path d={cheDoChibi ? 'M -60 80 Q -40 100 -16 108' : laNghieng ? 'M -66 66 Q -40 100 -6 116' : 'M -80 58 Q -64 84 -40 104'} fill="none" stroke={m.vienDa} strokeWidth={1.8} strokeOpacity={0.4} strokeLinecap="round" />
       {/* Highlight go ma phia sang */}
       <ellipse cx={laNghieng ? -30 : -56} cy={30} rx={laNghieng ? 14 : 12} ry={5} fill="#FFFFFF" fillOpacity={0.14} />
+      {/* v4.1: ma ung tron Chibi (luon hien nhe) */}
+      {cheDoChibi && (
+        <g>
+          <ellipse cx={-54} cy={60} rx={20} ry={12} fill={m.maUng} fillOpacity={0.55} />
+          <ellipse cx={54} cy={60} rx={20} ry={12} fill={m.maUng} fillOpacity={0.55} />
+        </g>
+      )}
       {/* Ma ung + vach ma ung */}
       {tham.maUng > 0.05 && (
         <g opacity={Math.min(1, 0.35 + tham.maUng * 0.6)}>
@@ -1199,6 +1361,16 @@ export const NhanVatAnime: React.FC<NhanVatAnimeProps> = ({
         <g transform="translate(0, 150)">
           <path d={thanChibi} fill={`url(#${id}-ao)`} stroke={m.vienAo} strokeWidth={3.6} strokeLinejoin="round" />
           <BaLopCel nc={nc} ma="chibi" d={thanChibi} nhanBong={m.nhanBongAo} vien={m.vienAo} bongDx={-40} bongDy={-10} hatch={false} />
+          {/* v4.1: co ao Chibi 2 ve tron + nep ao + nep tay ao gon gang */}
+          <path d="M -46 28 Q -30 64 -2 50 L -4 30 Q -24 36 -38 22 Z" fill={m.trang} stroke={m.vienAo} strokeWidth={3} strokeLinejoin="round" />
+          <path d="M 46 28 Q 30 64 2 50 L 4 30 Q 24 36 38 22 Z" fill={m.trang} stroke={m.vienAo} strokeWidth={3} strokeLinejoin="round" />
+          <path d="M 8 32 Q 30 40 40 26 L 44 30 Q 32 56 4 50 Z" fill={m.nhanBongAo} fillOpacity={0.45} style={{ mixBlendMode: 'multiply' }} />
+          <path d="M 0 52 L 0 190" stroke={m.vienAo} strokeWidth={2.4} strokeOpacity={0.6} strokeLinecap="round" />
+          {[86, 124, 160].map((cy) => (
+            <circle key={`nut-chibi-${cy}`} cx={-1} cy={cy} r={5} fill={m.nhan} stroke={m.vienAo} strokeWidth={2} />
+          ))}
+          <path d="M -58 92 Q -44 126 -52 164" fill="none" stroke={m.vienAo} strokeWidth={2.2} strokeOpacity={0.45} strokeLinecap="round" />
+          <path d="M 56 96 Q 46 128 54 166" fill="none" stroke={m.vienAo} strokeWidth={2.2} strokeOpacity={0.45} strokeLinecap="round" />
           <path d="M -34 196 L -38 222 Q -38 234 -24 234 L -8 234 L -6 196 Z" fill={m.quan} stroke={m.vienAo} strokeWidth={3} strokeLinejoin="round" />
           <path d="M 34 196 L 38 222 Q 38 234 24 234 L 8 234 L 6 196 Z" fill={m.quan} stroke={m.vienAo} strokeWidth={3} strokeLinejoin="round" />
           <path d="M -50 234 Q -52 218 -28 220 L -4 222 Q 2 236 -12 240 L -40 240 Q -52 240 -50 234 Z" fill="#2A211C" stroke="#120E0B" strokeWidth={2.6} />

@@ -389,6 +389,12 @@ export type LoaiCoRau = 'khong' | 'ria_mep' | 'rau_quai_non' | 'rau_bac_dai';
 /** 3 tam khung hinh nhan vat (v3.0) */
 export type TamKhungNhanVat = 'toan_canh' | 'ban_than' | 'can_mat';
 
+/** v4.1 Hybrid: 5 anh chan dung AI tach nen (4 bieu cam 2x2 + bong_lung qua vai) */
+export type LoaiAnhNhanVatAi = 'binh_thuong' | 'vui_ve' | 'suy_tu' | 'bat_ngo' | 'bong_lung';
+
+/** Bo anh chan dung AI cua 1 nhan vat: duong dan tuong doi trong public/ (staticFile), vd nhan_vat/<slug>/<id>/vui_ve.png */
+export type BoAnhNhanVatAi = Partial<Record<LoaiAnhNhanVatAi, string>>;
+
 export type ThongTinNhanVat = {
   id: string;
   ten: string;
@@ -695,6 +701,8 @@ export type PhuongAnThumbnail = {
   anhBoiCanh?: string | null;
   /** Thong so anh sang moi truong dong bo voi anhBoiCanh */
   anhSangMoiTruong?: AnhSangMoiTruong;
+  /** v4.1: bo anh chan dung AI cua nhan vat chinh (uu tien hon SVG, thieu -> fallback NhanVatAnime SVG) */
+  anhNhanVatAi?: BoAnhNhanVatAi | null;
 };
 
 export type DuLieuThumbnail = PhuongAnThumbnail & {
@@ -815,6 +823,10 @@ export type DuLieuVideoDai = {
   chuong: Chuong[];
   /** 3 phuong an goi y Thumbnail A/B (tuy chon, tuong thich nguoc 100%) */
   goiYThumbnail?: PhuongAnThumbnail[];
+  /** v4.1 Hybrid: ban do id nhan vat -> bo anh chan dung AI tach nen (thieu/rong -> NhanVatAnime SVG) */
+  anhNhanVatAi?: Record<string, BoAnhNhanVatAi>;
+  /** v4.2: id nhan vat -> duong mat do tu anh AI (ti le 0..1 chieu cao PNG) de eye_cut_in can dung tam dai cat */
+  tamMatNhanVatAi?: Record<string, number>;
 };
 
 export const DANH_SACH_LOAI_BO_CUC: readonly LoaiBoCuc[] = [
