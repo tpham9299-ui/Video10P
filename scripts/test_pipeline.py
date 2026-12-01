@@ -7676,6 +7676,328 @@ class TestAnimeV40Offline(unittest.TestCase):
             self.assertTrue((GOC_DU_AN / "public" / "ambient" / ten).exists(), ten)
 
 
+
+def _tao_luoi_2x2_gia(
+    mau_nen: tuple[int, int, int],
+    mau_ao: tuple[int, int, int],
+    mau_chi_tiet: tuple[int, int, int],
+    mau_vien: tuple[int, int, int] | None = None,
+    canh: int = 1024,
+) -> Any:
+    """Luoi 2x2 gia lap: moi o 1 nhan vat ban than (dau + than tu eo) + chi tiet nam KIN trong ao + vien am mau."""
+    from PIL import Image as _Img, ImageDraw as _Draw
+
+    anh = _Img.new("RGB", (canh, canh), mau_nen)
+    ve = _Draw.Draw(anh)
+    o = canh // 2
+    k = o / 512.0
+    for hang in range(2):
+        for cot in range(2):
+            x0, y0 = cot * o, hang * o
+
+            def _r(a: float, b: float, c: float, d: float) -> tuple[int, int, int, int]:
+                return (int(x0 + a * k), int(y0 + b * k), int(x0 + c * k), int(y0 + d * k))
+
+            if mau_vien is not None:
+                ve.rectangle(_r(147, 297, 363, 512), fill=mau_vien)
+                ve.ellipse(_r(187, 87, 323, 303), fill=mau_vien)
+            ve.rectangle(_r(150, 300, 360, 512), fill=mau_ao)
+            ve.ellipse(_r(190, 90, 320, 300), fill=(246, 215, 191))
+            ve.rectangle(_r(230, 380, 280, 430), fill=mau_chi_tiet)
+    return anh
+
+
+def _png_b64_tu_anh(anh: Any) -> str:
+    import base64 as _b64
+
+    buf = io.BytesIO()
+    anh.save(buf, format="PNG")
+    return _b64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class TestAnimeV41NhanVatAIOffline(unittest.TestCase):
+    """Anime v4.1 Phan B1: luoi chan dung 2x2, tach phong BFS thuan Pillow, QA Gate, bong lung & tich hop."""
+
+    def _px(self, anh: Any) -> list[Any]:
+        ham = getattr(anh, "get_flattened_data", None)
+        return list(ham() if callable(ham) else anh.getdata())
+
+    def test_chon_phong_chroma_thong_minh(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import chon_mau_phong_chroma
+
+        self.assertEqual(chon_mau_phong_chroma({"phuKien": "vong_nguyet_que"})["hex"], "#FF00FF")
+        self.assertEqual(chon_mau_phong_chroma({"mauAo": "#2E7D32"})["hex"], "#FF00FF")
+        self.assertEqual(chon_mau_phong_chroma({"moTaNgoaiHinh": "mặc áo xanh lục"})["hex"], "#FF00FF")
+        self.assertEqual(chon_mau_phong_chroma({"mauAo": "#4B5A70", "mauChuDao": "#C2410C"})["hex"], "#00FF00")
+        self.assertEqual(chon_mau_phong_chroma({})["hex"], "#00FF00")
+
+    def test_prompt_luoi_2x2_va_khung_vuong(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import (
+            STYLE_BIBLE_NHAN_VAT_ANIME,
+            TrinhTaoNhanVatAI,
+            tao_prompt_luoi_2x2,
+        )
+
+        nv = {"id": "x1", "ten": "Nhan Vat Thu", "gioiTinh": "nu", "trangPhuc": "ao_choang_hy_lap", "phuKien": "vong_nguyet_que"}
+        prompt = tao_prompt_luoi_2x2(nv)
+        self.assertTrue(prompt.startswith(STYLE_BIBLE_NHAN_VAT_ANIME))
+        for tu in ("2x2", "TOP-LEFT", "BOTTOM-RIGHT", "waist up", "RIGHT", "NO text", "#FF00FF", "woman"):
+            self.assertIn(tu, prompt)
+        _, payload = TrinhTaoNhanVatAI._dung_yeu_cau("gemini-2.5-flash-image", prompt)
+        self.assertEqual(payload["generationConfig"]["imageConfig"]["aspectRatio"], "1:1")
+        _, payload_imagen = TrinhTaoNhanVatAI._dung_yeu_cau("imagen-4.0-generate-001", prompt)
+        self.assertEqual(payload_imagen["parameters"]["aspectRatio"], "1:1")
+        self.assertTrue(issubclass(TrinhTaoNhanVatAI, TrinhTaoBoiCanhAI))
+
+    def test_a_bfs_khong_duc_thung_chi_tiet_ben_trong(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import tach_nen_mot_o
+
+        # Phong xanh la #00FF00, chi tiet XANH LA nam kin trong ao toi
+        luoi = _tao_luoi_2x2_gia((0, 255, 0), (40, 60, 120), (0, 255, 0))
+        anh, tt = tach_nen_mot_o(luoi.crop((0, 0, 512, 512)), mau_phong_ky_vong=(0, 255, 0))
+        a = anh.getchannel("A")
+        for goc in ((0, 0), (511, 0), (5, 200), (100, 500), (500, 500)):
+            self.assertEqual(a.getpixel(goc), 0, goc)  # nen ngoai bi xoa sach
+        self.assertEqual(a.getpixel((255, 405)), 255)  # chi tiet xanh BEN TRONG ao duoc giu nguyen
+        self.assertEqual(anh.getpixel((255, 405))[:3], (0, 255, 0))
+        self.assertEqual(a.getpixel((255, 200)), 255)  # mat nhan vat
+        self.assertEqual(tt["mauPhongMau"], "#00FF00")
+
+        # Phong hong #FF00FF cho nhan vat mac ao xanh la (+ chi tiet hong kin ben trong)
+        luoi_h = _tao_luoi_2x2_gia((255, 0, 255), (30, 160, 60), (255, 0, 255))
+        anh_h, _ = tach_nen_mot_o(luoi_h.crop((512, 512, 1024, 1024)), mau_phong_ky_vong=(255, 0, 255))
+        self.assertEqual(anh_h.getchannel("A").getpixel((0, 0)), 0)
+        self.assertEqual(anh_h.getchannel("A").getpixel((255, 405)), 255)
+        self.assertEqual(anh_h.getchannel("A").getpixel((180, 470)), 255)  # ao xanh la nguyen ven
+        self.assertEqual(anh_h.getpixel((180, 470))[:3], (30, 160, 60))
+
+    def test_b_khu_am_mau_vien_va_chuan_khung_640x720(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import BIEU_CAM_LUOI_2X2, tach_nen_va_cat_luoi_2x2
+
+        for nen, ao, vien, la_magenta in (
+            ((0, 255, 0), (40, 60, 120), (60, 190, 90), False),
+            ((255, 0, 255), (30, 160, 60), (190, 70, 180), True),
+        ):
+            kq = tach_nen_va_cat_luoi_2x2(_tao_luoi_2x2_gia(nen, ao, nen, mau_vien=vien), mau_phong=nen)
+            self.assertTrue(kq["thanhCong"], kq["loi"])
+            self.assertEqual(list(kq["bieuCam"].keys()), list(BIEU_CAM_LUOI_2X2))
+            tam_than: list[float] = []
+            for ten, anh in kq["bieuCam"].items():
+                self.assertEqual(anh.size, (640, 720), ten)
+                self.assertEqual(anh.mode, "RGBA")
+                a = anh.getchannel("A")
+                self.assertEqual(a.getpixel((0, 0)), 0)
+                hop = a.getbbox()
+                self.assertIsNotNone(hop)
+                self.assertEqual(hop[3], 720)  # can day: than cham day khung
+                hang_day = [x for x in range(640) if a.getpixel((x, 719)) >= 128]
+                tam_than.append(sum(hang_day) / len(hang_day))
+                so_mem = 0
+                for r, g, b, al in self._px(anh):
+                    if 0 < al < 255:  # lop bien mem: KHONG con am xanh / hong gat
+                        so_mem += 1
+                        if la_magenta:
+                            self.assertLessEqual(min(r, b) - g, 6, ten)
+                        else:
+                            self.assertLessEqual(g - max(r, b), 6, ten)
+                self.assertGreater(so_mem, 0)  # co lop alpha mem o bien
+            self.assertLess(max(tam_than) - min(tam_than), 3.0)  # 4 bieu cam dung vung, khong giat
+
+    def test_c_bong_lung_khop_mat_na_goc(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import (
+            MAU_BONG_LUNG,
+            MAU_RIM_BONG_LUNG,
+            tach_nen_va_cat_luoi_2x2,
+            tao_bong_lung_tu_alpha,
+        )
+
+        kq = tach_nen_va_cat_luoi_2x2(_tao_luoi_2x2_gia((0, 255, 0), (40, 60, 120), (0, 255, 0)), mau_phong=(0, 255, 0))
+        goc = kq["bieuCam"]["binh_thuong"]
+        bong = tao_bong_lung_tu_alpha(goc)
+        self.assertEqual(bong.size, (640, 720))
+        self.assertEqual(self._px(bong.getchannel("A")), self._px(goc.getchannel("A")))
+        hop = goc.getchannel("A").getbbox()
+        giua = ((hop[0] + hop[2]) // 2, (hop[1] + hop[3]) // 2 + 40)
+        self.assertEqual(bong.getpixel(giua)[:3], MAU_BONG_LUNG)
+        so_rim = sum(1 for p in self._px(bong) if p[3] > 0 and p[:3] == MAU_RIM_BONG_LUNG)
+        self.assertGreater(so_rim, 100)
+        # Rim nam o mep trai (huong anh sang), mep phai giu mau cham toi
+        hang = [bong.getpixel((x, 700)) for x in range(640)]
+        duc = [x for x, p in enumerate(hang) if p[3] > 0]
+        self.assertEqual(hang[duc[0] + 1][:3], MAU_RIM_BONG_LUNG)
+        self.assertEqual(hang[duc[-1] - 1][:3], MAU_BONG_LUNG)
+
+    def test_d_qa_gate_bat_anh_hong_khong_crash(self) -> None:
+        from PIL import Image as _Img, ImageDraw as _Draw
+
+        from scripts.pipeline.tao_nhan_vat_ai import tach_nen_va_cat_luoi_2x2
+
+        trang = tach_nen_va_cat_luoi_2x2(_Img.new("RGB", (800, 800), (255, 255, 255)), mau_phong=(0, 255, 0))
+        self.assertFalse(trang["thanhCong"])
+        self.assertEqual(trang["bieuCam"], {})
+        xanh = tach_nen_va_cat_luoi_2x2(_Img.new("RGB", (800, 800), (0, 255, 0)), mau_phong=(0, 255, 0))
+        self.assertFalse(xanh["thanhCong"])
+        self.assertTrue(any("ti_le_duc_qua_thap" in l for l in xanh["loi"]))
+        self.assertFalse(tach_nen_va_cat_luoi_2x2(b"khong-phai-anh", mau_phong=(0, 255, 0))["thanhCong"])
+        self.assertFalse(tach_nen_va_cat_luoi_2x2(b"", mau_phong=(0, 255, 0))["thanhCong"])
+        # Nhan vat mat nua tren (chi con mang than thap o day o)
+        cut = _Img.new("RGB", (1024, 1024), (0, 255, 0))
+        ve = _Draw.Draw(cut)
+        for x0, y0 in ((0, 0), (512, 0), (0, 512), (512, 512)):
+            ve.rectangle((x0 + 60, y0 + 330, x0 + 450, y0 + 512), fill=(40, 60, 120))
+        kq_cut = tach_nen_va_cat_luoi_2x2(cut, mau_phong=(0, 255, 0))
+        self.assertFalse(kq_cut["thanhCong"])
+        self.assertTrue(any("mat_nua_tren" in l for l in kq_cut["loi"]))
+        # 1 o hong (o vui_ve trong tron) -> ca nhan vat that bai
+        luoi = _tao_luoi_2x2_gia((0, 255, 0), (40, 60, 120), (0, 255, 0))
+        _Draw.Draw(luoi).rectangle((512, 0, 1024, 512), fill=(0, 255, 0))
+        kq_1 = tach_nen_va_cat_luoi_2x2(luoi, mau_phong=(0, 255, 0))
+        self.assertFalse(kq_1["thanhCong"])
+        self.assertTrue(any(l.startswith("vui_ve") for l in kq_1["loi"]))
+
+    def test_chon_toi_da_3_nhan_vat_noi_nhieu_nhat(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import chon_nhan_vat_chinh, dem_loi_thoai_nhan_vat
+
+        du = {
+            "danhSachNhanVat": [{"id": i} for i in ("a", "b", "c", "d", "mascot_pi")],
+            "chuong": [
+                {
+                    "canh": [
+                        {"luotThoai": [{"nhanVatId": "d"}, {"nhanVatId": "b"}, {"nhanVatId": "d"}, {"nhanVatId": "mascot_pi"}]},
+                        {"vaiNoi": "nhan_vat", "nguoiNoi": "c"},
+                        {"kieuPhatNgon": "noi_tam", "nhanVat": [{"id": "a"}, {"id": "b", "dangNoi": True}]},
+                        {"vaiNoi": "nguoi_dan", "nhanVat": [{"id": "a"}]},
+                        {"luotThoai": [{"nhanVatId": "mascot_pi"}] * 5},
+                    ]
+                }
+            ],
+        }
+        dem = dem_loi_thoai_nhan_vat(du)
+        self.assertEqual(dem.get("d"), 2)
+        self.assertEqual(dem.get("b"), 2)
+        self.assertNotIn("a", dem)
+        self.assertEqual([nv["id"] for nv in chon_nhan_vat_chinh(du)], ["b", "d", "c"])  # hoa -> thu tu khai bao
+        self.assertEqual(len(chon_nhan_vat_chinh(du, so_toi_da=1)), 1)
+
+    def test_sinh_nhan_vat_cho_tap_checkpoint_va_fallback(self) -> None:
+        from PIL import Image as _Img
+
+        from scripts.pipeline.tao_nhan_vat_ai import sinh_nhan_vat_cho_tap
+
+        anh_tot = _png_b64_tu_anh(_tao_luoi_2x2_gia((0, 255, 0), (40, 60, 120), (0, 255, 0), canh=640))
+        anh_hong = _png_b64_tu_anh(_Img.new("RGB", (640, 640), (255, 255, 255)))
+        dem_goi = {"n": 0}
+
+        def fake_http(url: str, payload: dict[str, Any], key: str, timeout: int) -> tuple[int, str]:
+            dem_goi["n"] += 1
+            self.assertEqual(payload["generationConfig"]["imageConfig"]["aspectRatio"], "1:1")
+            van_ban = payload["contents"][0]["parts"][0]["text"]
+            du_lieu_anh = anh_hong if "Nhan Vat Hong" in van_ban else anh_tot
+            return 200, json.dumps(
+                {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": du_lieu_anh}}]}}]}
+            )
+
+        du = {
+            "danhSachNhanVat": [
+                {"id": "nv_mot", "ten": "Nhan Vat Mot", "mauAo": "#4B5A70"},
+                {"id": "nv_hai", "ten": "Nhan Vat Hong"},
+                {"id": "nv_ba", "ten": "Nhan Vat Ba"},
+            ],
+            "chuong": [{"canh": [{"luotThoai": [{"nhanVatId": "nv_mot"}, {"nhanVatId": "nv_mot"}, {"nhanVatId": "nv_hai"}]}]}],
+        }
+        env = {"GEMINI_API_KEYS": "k_nv", "GEMINI_IMAGE_MODELS": "gemini-2.5-flash-image"}
+        with tempfile.TemporaryDirectory() as tmp:
+            pub = Path(tmp) / "public"
+            with redirect_stdout(io.StringIO()):
+                du_moi, tk = sinh_nhan_vat_cho_tap(
+                    slug="tap_nv", du_lieu=du, thu_muc_public=pub, env_override=env, http_caller=fake_http
+                )
+            self.assertEqual(dem_goi["n"], 2)  # nv_ba khong co loi thoai -> khong sinh
+            self.assertEqual(set(du_moi["anhNhanVatAi"].keys()), {"nv_mot"})  # nv_hai QA fail -> SVG
+            self.assertEqual(tk["soSinhMoi"], 1)
+            self.assertEqual(tk["soFallbackSvg"], 1)
+            self.assertNotIn("anhNhanVatAi", du)  # khong sua du lieu goc
+            duong = du_moi["anhNhanVatAi"]["nv_mot"]
+            self.assertEqual(set(duong), {"binh_thuong", "vui_ve", "suy_tu", "bat_ngo", "bong_lung"})
+            for ten, rel in duong.items():
+                self.assertEqual(rel, f"nhan_vat/tap_nv/nv_mot/{ten}.png")
+                with _Img.open(pub / rel) as im:
+                    self.assertEqual((im.size, im.mode), ((640, 720), "RGBA"))
+            self.assertTrue((pub / "nhan_vat" / "tap_nv" / "nv_mot" / "meta.json").exists())
+
+            # Lan 2: nv_mot dung Checkpoint (0 goi API), chi nv_hai goi lai
+            with redirect_stdout(io.StringIO()):
+                du_moi2, tk2 = sinh_nhan_vat_cho_tap(
+                    slug="tap_nv", du_lieu=du, thu_muc_public=pub, env_override=env, http_caller=fake_http
+                )
+            self.assertEqual(dem_goi["n"], 3)
+            self.assertEqual(tk2["soDungCheckpoint"], 1)
+            self.assertEqual(du_moi2["anhNhanVatAi"], du_moi["anhNhanVatAi"])
+
+            # Offline -> khong crash, khong co anhNhanVatAi
+            with redirect_stdout(io.StringIO()):
+                du_off, tk_off = sinh_nhan_vat_cho_tap(
+                    slug="tap_off", du_lieu=du, thu_muc_public=pub, env_override=env, che_do_offline=True
+                )
+            self.assertNotIn("anhNhanVatAi", du_off)
+            self.assertEqual(tk_off["soFallbackSvg"], 2)
+
+    def test_tich_hop_chuanbi_workflow_va_co_bo_qua(self) -> None:
+        import scripts.pipeline.chuanbi_dai as cb
+        import scripts.pipeline.san_xuat_lien_tuc as sx
+
+        self.assertTrue(cb.tao_parser().parse_args(["--slug", "x", "--bo-qua-anh-ai"]).tat_anh_ai)
+        self.assertTrue(sx.tao_parser().parse_args(["--bo-qua-anh-ai"]).tat_anh_ai)
+        self.assertEqual(cb.tao_parser().parse_args(["--slug", "x"]).so_nhan_vat_ai_toi_da, 3)
+
+        goi_nv: list[str] = []
+
+        def fake_bg(**kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+            return kw["du_lieu"], {"tiLeAnhAi": 0.0}
+
+        def fake_nv(**kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+            goi_nv.append(kw["slug"])
+            du = dict(kw["du_lieu"])
+            du["anhNhanVatAi"] = {"nv": {"binh_thuong": f"nhan_vat/{kw['slug']}/nv/binh_thuong.png"}}
+            return du, {"nhanVatCoAnhAi": ["nv"]}
+
+        kb = _tao_kich_ban_gia_6_hoi(so_canh_moi_hoi=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "du_lieu" / "nv_demo").mkdir(parents=True)
+            (root / "du_lieu" / "nv_demo" / "nhap_kich_ban.json").write_text(json.dumps(kb, ensure_ascii=False), encoding="utf-8")
+            chung: dict[str, Any] = dict(
+                slug="nv_demo",
+                thu_muc_du_lieu=root / "du_lieu",
+                thu_muc_public=root / "public",
+                thu_muc_out=root / "out",
+                tts_generator=lambda cid, txt, p: p.write_bytes(b"FAKE_MP3"),
+                duration_prober=lambda _: 4.0,
+                rms_extractor=lambda p, f: [0.4] * 120,
+            )
+            with redirect_stdout(io.StringIO()):
+                f_render, tk = cb.chuan_bi_audio_va_du_lieu_render(
+                    tat_anh_ai=False, bg_generator=fake_bg, nv_generator=fake_nv, **chung
+                )
+            self.assertEqual(goi_nv, ["nv_demo"])
+            self.assertEqual(tk["nhanVatAi"]["nhanVatCoAnhAi"], ["nv"])
+            render = json.loads(f_render.read_text(encoding="utf-8"))
+            self.assertEqual(render["anhNhanVatAi"]["nv"]["binh_thuong"], "nhan_vat/nv_demo/nv/binh_thuong.png")
+
+            with redirect_stdout(io.StringIO()):
+                f2, tk2 = cb.chuan_bi_audio_va_du_lieu_render(tat_anh_ai=True, nv_generator=fake_nv, **chung)
+            self.assertEqual(goi_nv, ["nv_demo"])  # --bo-qua-anh-ai -> khong sinh nhan vat
+            self.assertEqual(tk2["nhanVatAi"]["trangThai"], "da_tat")
+            self.assertNotIn("anhNhanVatAi", json.loads(f2.read_text(encoding="utf-8")))
+
+        wf = (GOC_DU_AN / ".github" / "workflows" / "tu-dong-video10p.yml").read_text(encoding="utf-8")
+        self.assertIn("public/nhan_vat/${{ steps.xuat_output.outputs.slug }}/", wf)
+        self.assertEqual(wf.count("            public/nhan_vat/\n"), 2)  # restore + save Checkpoint
+        self.assertIn("public/nhan_vat/", (GOC_DU_AN / ".gitignore").read_text(encoding="utf-8"))
+        nguon = (GOC_DU_AN / "scripts" / "pipeline" / "tao_nhan_vat_ai.py").read_text(encoding="utf-8")
+        for cam in ("import numpy", "import cv2", "rembg", "scipy", "AIza"):
+            self.assertNotIn(cam, nguon)
+
 def main() -> int:
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     runner = unittest.TextTestRunner(verbosity=2)

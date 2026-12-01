@@ -383,6 +383,8 @@ def san_xuat_mot_tap(
         tk_bg = thong_ke_tts.get("boiCanhAi") if isinstance(thong_ke_tts.get("boiCanhAi"), dict) else {}
         ti_le_anh_ai = float(tk_bg.get("tiLeAnhAi") or 0.0)
         ket_qua["tiLeAnhAi"] = ti_le_anh_ai
+        tk_nv = thong_ke_tts.get("nhanVatAi") if isinstance(thong_ke_tts.get("nhanVatAi"), dict) else {}
+        ket_qua["nhanVatAi"] = list(tk_nv.get("nhanVatCoAnhAi") or [])
         ket_qua["fileRender"] = str(file_render)
         print(f"[Thoi gian] 3. Tao TTS + tinh RMS: {t_tts_rms:.2f}s")
 
@@ -653,7 +655,13 @@ def tao_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--fps", type=int, default=MAC_DINH_FPS, help="So khung hinh/giay (mac dinh 30).")
     parser.add_argument("--bo-cache", action="store_true", help="Bo qua cache o cac buoc duoc chay.")
-    parser.add_argument("--tat-anh-ai", action="store_true", help="Tat sinh anh boi canh minh hoa AI (dung nen SVG).")
+    parser.add_argument(
+        "--tat-anh-ai",
+        "--bo-qua-anh-ai",
+        dest="tat_anh_ai",
+        action="store_true",
+        help="Tat sinh anh AI (boi canh + chan dung nhan vat 2x2), dung nen & nhan vat SVG.",
+    )
     parser.add_argument("--bo-nho", default="", help="Duong dan tuy chinh toi bo_nho_hoc_hoi.json.")
     return parser
 

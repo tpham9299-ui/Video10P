@@ -18,6 +18,7 @@ out/
 public/audio/**/*.mp3
 public/audio/*.mp3
 public/boi_canh/
+public/nhan_vat/
 
 # Cache noi bo pipeline Python
 __pycache__/

@@ -18,17 +18,19 @@ Remotion `16:9` (`1920×1080`, `30fps` + `<Still>` Thumbnail `1280×720`), TypeS
 │   └── <slug>/                            # Dữ liệu từng tập (tu_lieu_nghien_cuu.json, nhap_kich_ban.json, doc_duyet_kich_ban.md, du_lieu_render.json)
 ├── public/
 │   ├── audio/<slug>/                      # Audio TTS theo từng <slug>/ (loại trừ bởi .gitignore)
+│   ├── nhan_vat/<slug>/<id>/              # Chân dung AI v4.1 (binh_thuong, vui_ve, suy_tu, bat_ngo, bong_lung .png + meta.json) — trường anhNhanVatAi (loại trừ bởi .gitignore)
 │   ├── boi_canh/<slug>/                   # Ảnh nền minh họa AI JPEG 16:9 <250KB theo <slug>/ (loại trừ bởi .gitignore)
 │   ├── sfx/                               # 6 SFX hoạt hình (pop, ding, boing, crickets, whoosh, dramatic)
 │   └── bgm/                               # 5 nhạc nền loop mượt: nhac_nen_nhe.mp3 + 4 sắc thái cảm xúc (vui_tuoi, bi_an, kich_tinh, tram_lang)
 ├── scripts/
 │   ├── chup_qa_anime.mjs                  # Bundle 1 lần, chụp 8 ảnh nghiệm thu out/qa_anime/*.png (+ --video render clip 10s)
 │   ├── test_khung.mjs                     # Kiểm định TS/Remotion v4.0 Anime Phần 2B (3 lớp cel + screentone/rim, 3 catchlight bất đối xứng, quy tắc 180°, qua vai <=25%, ChuyenCanh.tsx, parallax 3 tầng, vignette, phụ đề phim, Poster A/B) + (8 cú máy, 3 góc mặt, khóa miệng noi_tam, Chibi, phụ đề Anime, 3 chuyển cảnh, tương thích ngược mẫu cũ) + v3.6: khóa nhép miệng, 4 cỡ cảnh + punch-in 6f + shot_reverse_shot, safe padding >=14%, phong_giam_co, báo cổ, lọc đạo cụ, End-Screen & luật cấm
-│   ├── test_pipeline.py                   # 97 unit test offline toàn chuỗi Python (v3.6 + Anime v4.0 phần 1) (khóa giọng/prosody, đọc năm 4 chữ số, chống lặp giữa các hồi, >=600s, log ảnh AI, nhạc 4 cảm xúc, dang_youtube.py)
+│   ├── test_pipeline.py                   # 106 unit test offline toàn chuỗi Python (v3.6 + Anime v4.0 phần 1) (khóa giọng/prosody, đọc năm 4 chữ số, chống lặp giữa các hồi, >=600s, log ảnh AI, nhạc 4 cảm xúc, dang_youtube.py)
 │   └── pipeline/
 │       ├── tao_am_thanh_mau.py            # Tổng hợp offline 6 SFX + 5 nhạc nền loop mượt (nhac_nen_nhe + 4 sắc thái cảm xúc) bằng stdlib + ffmpeg
 │       ├── gemini_client.py               # Gemini REST text & Vision, xoay vòng key, fallback model & Google Search Grounding
 │       ├── tao_boi_canh_ai.py             # Sinh 14-20 bối cảnh + 4-6 cận cảnh vật thể AI (gồm phong_giam_co), nén JPEG <250KB, cache hash, phân tích Pillow & log chi tiết mã HTTP/model/tỉ lệ thành công
+│       ├── tao_nhan_vat_ai.py             # v4.1 B1: lưới chân dung Anime 2×2 (4 biểu cảm) cho <=3 nhân vật nói nhiều nhất, phông chroma #00FF00/#FF00FF thông minh, tách nền BFS Flood-Fill thuần Pillow + khử ám màu viền + QA Gate, chuẩn khung 640×720 PNG, tự sinh bong_lung.png, Checkpoint public/nhan_vat/<slug>/
 │       ├── bo_nho_hoc_hoi.py              # Bộ nhớ tự học, chống trùng, xóa khỏi hàng đợi sau khi xong, giữ metadata YouTube & nạp số liệu YouTube
 │       ├── dong_bo_youtube.py             # Cầu nối tùy chọn kéo thống kê YouTube Data API v3 bằng stdlib (tự tra youtubeVideoId từ bộ nhớ)
 │       ├── dang_youtube.py                # Tự động đăng YouTube bằng Python stdlib (Resumable Upload 8MB, hẹn giờ publishAt +07:00, thumbnail, phụ đề .srt, thoát 0 khi thiếu secret)
@@ -64,7 +66,7 @@ Remotion `16:9` (`1920×1080`, `30fps` + `<Still>` Thumbnail `1280×720`), TypeS
 - Phong cách xuyên suốt: hoạt hình kể chuyện lịch sử Toán học thiên nhiên + hài hước dí dỏm, **KHÔNG đánh đấm**.
 
 ## Lệnh kiểm tra & chạy nhanh
-- Kiểm tra toàn bộ (TypeScript + khung Remotion v4.0 Anime + 97 unit test Python): `npm run kiem-tra:all`
+- Kiểm tra toàn bộ (TypeScript + khung Remotion v4.0 Anime + 106 unit test Python): `npm run kiem-tra:all`
 - Kiểm tra riêng Remotion/TS/v4.0 Anime: `npm run kiem-tra`
 - Kiểm tra riêng pipeline Python (offline): `python -X utf8 scripts/test_pipeline.py`
 - Mở Remotion Studio: `npm run dev`
@@ -75,4 +77,4 @@ Remotion `16:9` (`1920×1080`, `30fps` + `<Still>` Thumbnail `1280×720`), TypeS
 - Render thử Thumbnail A/B (`1280×720`): `npx remotion still src/index.ts ThumbnailToanHoc out/mau_thumbnail_check.png`
 - Render clip QA Anime 10s: `npx remotion render src/index.ts VideoDaiNguoiQue out/qa_anime/xem_thu_anime_10s.mp4 --props=du_lieu/mau_v4_anime_qa.json`
 - Chụp 8 ảnh nghiệm thu Anime (+ clip 10s): `node scripts/chup_qa_anime.mjs --video` (chỉ vài ảnh: `--chi=02,03`)
-- Trạng thái kiểm thử gần nhất (Phần 2B): `npm run kiem-tra:all` — TypeScript sạch, toàn bộ kiểm định khung Remotion (gồm khối Phần 2B) xanh, 97/97 unit test Python PASS, 0 hỏng.
+- Trạng thái kiểm thử gần nhất (Phần 2B): `npm run kiem-tra:all` — TypeScript sạch, toàn bộ kiểm định khung Remotion (gồm khối Phần 2B) xanh, 97/106 unit test Python PASS, 0 hỏng.

@@ -151,6 +151,7 @@ jobs:
           path: |
             du_lieu/*/checkpoint_hoi_*.json
             du_lieu/*/cache_chuong/
+            public/nhan_vat/
           key: checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-
@@ -206,6 +207,7 @@ jobs:
           path: |
             du_lieu/*/checkpoint_hoi_*.json
             du_lieu/*/cache_chuong/
+            public/nhan_vat/
           key: checkpoint-video10p-${{ steps.khoa_checkpoint.outputs.khoa }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Xuat danh sach chunk matrix cho job render song song
@@ -254,6 +256,7 @@ jobs:
             du_lieu/${{ steps.xuat_output.outputs.slug }}/doc_duyet_kich_ban.md
             public/audio/${{ steps.xuat_output.outputs.slug }}/*.mp3
             public/boi_canh/${{ steps.xuat_output.outputs.slug }}/
+            public/nhan_vat/${{ steps.xuat_output.outputs.slug }}/
 
   render-song-song:
     name: 2. Render song song Chunk ${{ matrix.chunk }}

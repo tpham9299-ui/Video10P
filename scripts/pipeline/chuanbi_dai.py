@@ -31,6 +31,10 @@ from scripts.pipeline.tao_boi_canh_ai import (
     SO_LUONG_BOI_CANH_TOI_DA_MAC_DINH,
     sinh_boi_canh_cho_tap,
 )
+from scripts.pipeline.tao_nhan_vat_ai import (
+    SO_NHAN_VAT_TOI_DA_MAC_DINH,
+    sinh_nhan_vat_cho_tap,
+)
 from scripts.pipeline.tao_kich_ban_10p import (
     ap_dung_cong_thuc_giu_chan,
     kiem_tra_dau_tieng_viet,
@@ -1822,6 +1826,8 @@ def chuan_bi_audio_va_du_lieu_render(
     image_http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
     gemini_client: Any = None,
     tu_sua_dau_tieng_viet: bool | None = None,
+    nv_generator: Callable[..., tuple[dict[str, Any], dict[str, Any]]] | None = None,
+    so_nhan_vat_ai_toi_da: int = SO_NHAN_VAT_TOI_DA_MAC_DINH,
 ) -> tuple[Path, dict[str, Any]]:
     """
     Chay toan bo quy trinh:
@@ -2306,7 +2312,37 @@ def chuan_bi_audio_va_du_lieu_render(
                 http_caller=image_http_caller,
             )
         thong_ke["boiCanhAi"] = thong_ke_bg
+
+        # Anime v4.1 B1: chan dung AI 2x2 (4 bieu cam + bong lung) cho toi da 3 nhan vat noi nhieu nhat.
+        # Test truyen bg_generator gia ma khong truyen nv_generator -> bo qua (khong cham mang that).
+        if nv_generator is not None or bg_generator is None:
+            try:
+                if nv_generator is not None:
+                    du_lieu_render, thong_ke_nv = nv_generator(
+                        slug=slug,
+                        du_lieu=du_lieu_render,
+                        thu_muc_public=thu_muc_public,
+                        bo_cache=bo_cache,
+                    )
+                else:
+                    du_lieu_render, thong_ke_nv = sinh_nhan_vat_cho_tap(
+                        slug=slug,
+                        du_lieu=du_lieu_render,
+                        thu_muc_public=thu_muc_public,
+                        env_override=env_override,
+                        bo_cache=bo_cache,
+                        so_toi_da=so_nhan_vat_ai_toi_da,
+                        http_caller=image_http_caller,
+                    )
+            except Exception as err:  # khong bao gio lam vo pipeline: Remotion tu roi ve SVG
+                du_lieu_render.pop("anhNhanVatAi", None)
+                thong_ke_nv = {"trangThai": "loi", "lyDo": str(err), "nhanVatCoAnhAi": []}
+                print(f"[NhanVatAI][LOI] {err} -> fallback 100% SVG nhan vat.")
+            thong_ke["nhanVatAi"] = thong_ke_nv
+        else:
+            thong_ke["nhanVatAi"] = {"trangThai": "bo_qua", "lyDo": "bg_generator gia (test)", "nhanVatCoAnhAi": []}
     else:
+        thong_ke["nhanVatAi"] = {"trangThai": "da_tat", "lyDo": "tat anh AI", "nhanVatCoAnhAi": []}
         ly_do_tat = (
             "Co --tat-anh-ai duoc bat."
             if tat_anh_ai is True
@@ -2377,8 +2413,16 @@ def tao_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bo-cache", action="store_true", help="Bo qua cache va sinh lai toan bo MP3.")
     parser.add_argument(
         "--tat-anh-ai",
+        "--bo-qua-anh-ai",
+        dest="tat_anh_ai",
         action="store_true",
-        help="Tat sinh anh boi canh minh hoa AI (dung cho test offline/nhanh, Remotion se tu dung nen SVG).",
+        help="Tat sinh anh AI (boi canh + chan dung nhan vat 2x2); Remotion tu dung nen & nhan vat SVG.",
+    )
+    parser.add_argument(
+        "--so-nhan-vat-ai-toi-da",
+        type=int,
+        default=SO_NHAN_VAT_TOI_DA_MAC_DINH,
+        help="So nhan vat chinh toi da duoc sinh chan dung AI 2x2 (mac dinh 3).",
     )
     parser.add_argument(
         "--so-boi-canh-toi-da",
@@ -2401,6 +2445,7 @@ def main(argv: list[str] | None = None) -> int:
         bo_cache=args.bo_cache,
         tat_anh_ai=args.tat_anh_ai,
         so_luong_boi_canh_toi_da=args.so_boi_canh_toi_da,
+        so_nhan_vat_ai_toi_da=args.so_nhan_vat_ai_toi_da,
     )
     return 0
 
