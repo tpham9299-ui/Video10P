@@ -8102,6 +8102,345 @@ class TestAnimeV41NhanVatAIOffline(unittest.TestCase):
         self.assertIn("2 năm", canh["qa_06_noitam"]["phuDe"][0])
 
 
+def _tu_lieu_mau_v42() -> dict[str, Any]:
+    """Tu lieu nghien cuu mau (du lieu test, khong phai fallback san xuat)."""
+    return {
+        "slug": "tap_thu_v42",
+        "timeline_su_kien": [
+            {"nam": "1887", "suKien": "Srinivasa Ramanujan chào đời tại Erode, Ấn Độ."},
+            {"nam": "1913", "suKien": "Ramanujan gửi bức thư 9 trang chứa hơn 100 công thức tới Hardy ở Cambridge."},
+            {"nam": "1918", "suKien": "Ramanujan được bầu làm hội viên Hội Hoàng gia Anh."},
+        ],
+        "nhanVatThat": [
+            {
+                "ten": "Srinivasa Ramanujan",
+                "nienDai": "1887-1920",
+                "vaiTro": "Nhà toán học Ấn Độ",
+                "hoSoNgoaiHinhLichSu": {
+                    "tenChinhXac": {"quocTe": "Srinivasa Ramanujan", "tiengViet": "Xri-ni-va-xa Ra-ma-nu-gian"},
+                    "quocTichSacToc": "Ấn Độ đầu thế kỷ 20 (Tamil)",
+                    "doTuoiTrongTap": "26-30 tuổi",
+                    "dacDiemGuongMatThat": "South Indian Tamil man, round full face, short neatly combed black hair, clean-shaven, no glasses",
+                    "trangPhucChuanThoiDai": "1910s English three-piece wool suit with white wing collar shirt and tie",
+                    "dieuCamSaiThoiDai": ["generic spiky anime hair", "hoodies"],
+                },
+            },
+            {"ten": "G. H. Hardy", "nienDai": "1877-1947", "vaiTro": "Giáo sư Cambridge"},
+        ],
+        "kienThucToanCotLoi": [
+            {"tenKienThuc": "Số taxi", "congThucLatex": "1729 = 12^3 + 1^3 = 10^3 + 9^3"},
+        ],
+        "boiCanhThoiDai": {
+            "theKy": "Đầu thế kỷ 20 (1913-1919)",
+            "quocGia": "Anh (Cambridge) và Ấn Độ (Madras)",
+            "kienTrucDacTrung": "Gothic Trinity College stone courts, wood-panelled studies",
+            "anhSangThoiDai": "gas lamps and oil lamps, grey English daylight",
+            "vatCamHienDai": ["fluorescent tube lights", "plastic boards"],
+        },
+        "danhSachSuKienXacMinh": [
+            {
+                "nam": "1913",
+                "diaDiem": "Cambridge",
+                "suKien": "Hardy nhận thư của Ramanujan",
+                "nhanVat": "G. H. Hardy",
+                "nguon": "https://en.wikipedia.org/wiki/Srinivasa_Ramanujan",
+            }
+        ],
+    }
+
+
+def _kich_ban_cai_sai_v42() -> dict[str, Any]:
+    """Kich ban mau CO TINH cai sai nam lich su, cong thuc Toan va moc dia diem."""
+    return {
+        "tieuDe": "Bức thư từ Madras",
+        "danhSachNhanVat": [
+            {"id": "ramanujan", "ten": "Ramanujan", "gioiTinh": "nam", "kieuToc": "toc_bac_dai"},
+            {"id": "hardy", "ten": "Hardy", "gioiTinh": "nam"},
+            {"id": "mascot_pi", "ten": "Pi"},
+        ],
+        "chuong": [
+            {
+                "id": "chuong_1",
+                "canh": [
+                    {
+                        "id": "c1",
+                        "tieuDeNho": "Cambridge",
+                        "namMoc": "1915",  # SAI: buc thu gui nam 1913
+                        "loiThoai": "Bức thư gửi Hardy ở Cambridge chứa hơn 100 công thức.",
+                        "mocThoiGian": [{"nam": "1916", "moTa": "Được bầu làm hội viên Hội Hoàng gia Anh"}],  # SAI: 1918
+                        "nhanVat": [{"id": "ramanujan"}],
+                    },
+                    {
+                        "id": "c2",
+                        "mocDiaDiem": "Trinity College • 1912",  # SAI moc dia diem: 1913
+                        "loiThoai": "x",
+                        "luotThoai": [
+                            {"nhanVatId": "hardy", "noiDung": "Littlewood nhận bức thư 9 trang ở Cambridge.", "loiDocTts": "cu"},
+                        ],
+                        "congThucLatex": [
+                            {"latex": "1729 = 12^3 + 1^3 = 10^3 + 8^3"},  # SAI: 9^3
+                            {"latex": "2 + 2 = 5"},  # sai so hoc thuan so -> canh bao
+                        ],
+                        "nhanVat": [{"id": "hardy"}],
+                    },
+                ],
+            }
+        ],
+    }
+
+
+class TestLichSuChinhXacV42(unittest.TestCase):
+    """v4.2: Ho so ngoai hinh lich su + Historical Anime Likeness + Cong Kiem Dinh Su Hoc & Toan Hoc."""
+
+    def test_nghien_cuu_xuat_ho_so_ngoai_hinh_va_su_kien_xac_minh(self) -> None:
+        from scripts.pipeline.san_tim_chu_de import _chuan_hoa_tu_lieu_nghien_cuu
+
+        raw = _tu_lieu_mau_v42()
+        tl = _chuan_hoa_tu_lieu_nghien_cuu(
+            raw=raw, slug="tap_thu_v42", chu_de="Ramanujan", wiki_list=[],
+            nguon_grounding=[{"url": "https://example.org/nguon-grounding"}],
+        )
+        hs = tl["nhanVatThat"][0]["hoSoNgoaiHinhLichSu"]
+        for khoa in ("tenChinhXac", "quocTichSacToc", "doTuoiTrongTap", "dacDiemGuongMatThat", "trangPhucChuanThoiDai", "dieuCamSaiThoiDai"):
+            self.assertIn(khoa, hs)
+        self.assertEqual(hs["tenChinhXac"]["quocTe"], "Srinivasa Ramanujan")
+        self.assertEqual(hs["theKy"], 20)
+        self.assertIn("generic spiky anime hair", hs["dieuCamSaiThoiDai"])
+        # Nhan vat khong co ho so van duoc dung ho so toi thieu tu ten that
+        hs_hardy = tl["nhanVatThat"][1]["hoSoNgoaiHinhLichSu"]
+        self.assertEqual(hs_hardy["tenChinhXac"]["quocTe"], "G. H. Hardy")
+        self.assertEqual(tl["boiCanhThoiDai"]["theKySo"], 20)
+        self.assertEqual(tl["danhSachSuKienXacMinh"][0]["nam"], "1913")
+        self.assertTrue(tl["danhSachSuKienXacMinh"][0]["nguon"].startswith("https://"))
+
+        # Truoc the ky 20 -> tu them dieu cam hoodie/zipper & vat cam boi canh hien dai
+        from scripts.pipeline.kiem_dinh_su_hoc import chuan_hoa_boi_canh_thoi_dai, chuan_hoa_ho_so_ngoai_hinh
+
+        hs_co = chuan_hoa_ho_so_ngoai_hinh({"quocTichSacToc": "Pháp thế kỷ 19"}, ten_mac_dinh="Évariste Galois")
+        self.assertIn("zippers", hs_co["dieuCamSaiThoiDai"])
+        bc_co = chuan_hoa_boi_canh_thoi_dai({"theKy": "Thế kỷ 3 TCN", "quocGia": "Hy Lạp cổ đại"})
+        self.assertIn("fluorescent tube lights", bc_co["vatCamHienDai"])
+        self.assertIn("printed books", bc_co["vatCamHienDai"])
+
+        # Prompt bien kich nhung luat cung + ho so ngoai hinh
+        from scripts.pipeline.tao_kich_ban_10p import LUAT_CUNG_CHINH_XAC_LICH_SU, dinh_dang_tu_lieu_nghien_cuu
+
+        khoi = dinh_dang_tu_lieu_nghien_cuu(tl)
+        self.assertIn(LUAT_CUNG_CHINH_XAC_LICH_SU, khoi)
+        self.assertIn("CAM gan nham dinh ly", khoi)
+        self.assertIn("Ho so ngoai hinh", khoi)
+        self.assertIn("DA XAC MINH", khoi)
+
+    def test_a_prompt_nhan_vat_historical_likeness(self) -> None:
+        from scripts.pipeline.tao_nhan_vat_ai import (
+            STYLE_BIBLE_NHAN_VAT_ANIME,
+            sinh_nhan_vat_cho_tap,
+            tao_prompt_luoi_2x2,
+        )
+
+        for kw in ("Historical Anime Likeness", "Vinland Saga", "Orb: On the Movements of the Earth", "Dr. Stone",
+                   "NO generic spiky anime hair", "NO anachronistic clothes", "2x2"):
+            self.assertIn(kw, STYLE_BIBLE_NHAN_VAT_ANIME)
+        self.assertNotIn("Naruto", STYLE_BIBLE_NHAN_VAT_ANIME)
+
+        tl = _tu_lieu_mau_v42()
+        kb = _kich_ban_cai_sai_v42()
+        kb["chuong"][0]["canh"][0]["luotThoai"] = [{"nhanVatId": "ramanujan", "noiDung": "Xin chào giáo sư."}]
+
+        class TrinhGia:
+            def __init__(self) -> None:
+                self.prompts: list[str] = []
+
+            def goi_tao_anh_tho(self, prompt: str) -> tuple[None, None, str]:
+                self.prompts.append(prompt)
+                return None, None, "offline"
+
+        trinh = TrinhGia()
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            kq, tk = sinh_nhan_vat_cho_tap(
+                "tap_thu_v42", kb, thu_muc_public=Path(tmp), trinh_tao=trinh, tu_lieu=tl  # type: ignore[arg-type]
+            )
+        self.assertNotIn("anhNhanVatAi", kq)  # that bai -> fallback SVG
+        self.assertTrue(any(ct.get("coHoSoLichSu") for ct in tk["chiTiet"]))
+        p = next(x for x in trinh.prompts if "Srinivasa Ramanujan" in x)
+        hs = tl["nhanVatThat"][0]["hoSoNgoaiHinhLichSu"]
+        self.assertIn("REAL HISTORICAL PERSON: Srinivasa Ramanujan", p)
+        for gia_tri in (hs["doTuoiTrongTap"], hs["dacDiemGuongMatThat"], hs["trangPhucChuanThoiDai"], hs["quocTichSacToc"]):
+            self.assertIn(gia_tri, p)
+        self.assertIn("STRICTLY FORBIDDEN", p)
+        self.assertIn("hoodies", p)
+        self.assertNotIn("long silver-white hair", p)  # ma SVG mau thuan bi ho so that ghi de
+        for tu in ("2x2", "TOP-LEFT", "BOTTOM-RIGHT", "RIGHT", "#00FF00", "NO text"):
+            self.assertIn(tu, p)
+
+        # Khong co ho so -> giu hanh vi cu (ma SVG -> mo ta)
+        p_cu = tao_prompt_luoi_2x2({"id": "x", "ten": "A", "kieuToc": "toc_bac_dai"})
+        self.assertIn("long silver-white hair", p_cu)
+        self.assertNotIn("REAL HISTORICAL PERSON", p_cu)
+
+    def test_b_prompt_boi_canh_dung_the_ky_va_kien_truc(self) -> None:
+        import scripts.pipeline.tao_boi_canh_ai as tbc
+
+        thoi_dai = _tu_lieu_mau_v42()["boiCanhThoiDai"]
+        p = tbc.tao_prompt_boi_canh(boi_canh="thu_vien_co_dien", thoi_tiet="nang_dep", thoi_dai=thoi_dai)
+        self.assertIn("Historically accurate period: Đầu thế kỷ 20 (1913-1919), Anh (Cambridge)", p)
+        self.assertIn("Gothic Trinity College stone courts", p)
+        self.assertIn("gas lamps and oil lamps", p)
+        self.assertIn("STRICTLY NO anachronistic objects: fluorescent tube lights, plastic boards", p)
+        self.assertIn(tbc.STYLE_BIBLE_BOI_CANH, p)
+        p_cc = tbc.tao_prompt_boi_canh(
+            boi_canh="x", loai_khung_hinh="can_canh_vat_the", dao_cu_chinh="ban_do_co", thoi_dai=thoi_dai
+        )
+        self.assertIn("Gothic Trinity College", p_cc)
+        # Khong co thoi dai -> prompt giu nguyen nhu cu (cache anh khong bi vo)
+        self.assertEqual(
+            tbc.tao_prompt_boi_canh(boi_canh="thu_vien_co_dien"),
+            tbc.tao_prompt_boi_canh(boi_canh="thu_vien_co_dien", thoi_dai={}),
+        )
+
+        # sinh_boi_canh_cho_tap tu doc du_lieu['boiCanhThoiDai'] va truyen vao prompt
+        goc_prompt = tbc.tao_prompt_boi_canh
+        da_thay: list[Any] = []
+
+        def _bat(*args: Any, **kwargs: Any) -> str:
+            da_thay.append(kwargs.get("thoi_dai"))
+            return goc_prompt(*args, **kwargs)
+
+        du = {"boiCanhThoiDai": thoi_dai, "chuong": [{"id": "c", "canh": [{"id": "k1", "boiCanh": "thu_vien_co_dien"}]}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tbc, "tao_prompt_boi_canh", _bat), redirect_stdout(io.StringIO()):
+            tbc.sinh_boi_canh_cho_tap(
+                "tap_thu_v42", du, thu_muc_du_lieu=Path(tmp) / "dl", thu_muc_public=Path(tmp) / "pub",
+                che_do_offline=True, api_keys=[],
+            )
+        self.assertTrue(da_thay)
+        self.assertEqual(da_thay[0], thoi_dai)
+
+    def test_c_cong_kiem_dinh_tu_va_checkpoint_va_fallback(self) -> None:
+        from scripts.pipeline.kiem_dinh_su_hoc import (
+            TEN_BAO_CAO_KIEM_DINH,
+            TEN_CHECKPOINT_KIEM_DINH,
+            kiem_dinh_su_hoc_kich_ban,
+        )
+
+        tl = _tu_lieu_mau_v42()
+
+        class GeminiKiemDinhGia:
+            def __init__(self) -> None:
+                self.so_lan = 0
+                self.prompts: list[str] = []
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> Any:
+                self.so_lan += 1
+                self.prompts.append(prompt)
+                return {
+                    "loiPhatHien": [
+                        {
+                            "truc": "su_kien_vai_tro",
+                            "duongDan": "chuong[0].canh[1].luotThoai[0].noiDung",
+                            "giaTriSai": "Littlewood",
+                            "giaTriDung": "Hardy",
+                            "lyDo": "Người nhận thư là Hardy",
+                            "nguon": "https://en.wikipedia.org/wiki/Srinivasa_Ramanujan",
+                        },
+                        {"truc": "su_kien_vai_tro", "duongDan": "chuong[9].canh[0].loiThoai", "giaTriSai": "", "giaTriDung": "x"},
+                        {"truc": "su_kien_vai_tro", "duongDan": "danhSachNhanVat[0].id", "giaTriSai": "", "giaTriDung": "gia"},
+                    ],
+                    "nhanXet": "Đã soát.",
+                }
+
+        class GeminiMatMang:
+            def __init__(self) -> None:
+                self.so_lan = 0
+
+            def tao_json(self, prompt: str, **kwargs: Any) -> Any:
+                self.so_lan += 1
+                raise OSError("Mat mang (gia lap)")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            goc = Path(tmp)
+            g = GeminiKiemDinhGia()
+            with redirect_stdout(io.StringIO()) as out:
+                kb, bc = kiem_dinh_su_hoc_kich_ban(_kich_ban_cai_sai_v42(), tl, slug="tap_v42", thu_muc_du_lieu=goc, client=g)
+            self.assertIn("DA SUA", out.getvalue())
+            c1, c2 = kb["chuong"][0]["canh"]
+            self.assertEqual(c1["namMoc"], "1913")
+            self.assertEqual(c1["mocThoiGian"][0]["nam"], "1918")
+            self.assertEqual(c2["mocDiaDiem"], "Trinity College • 1913")
+            self.assertEqual(c2["congThucLatex"][0]["latex"], "1729 = 12^3 + 1^3 = 10^3 + 9^3")
+            self.assertEqual(c2["luotThoai"][0]["noiDung"], "Hardy nhận bức thư 9 trang ở Cambridge.")
+            self.assertNotIn("loiDocTts", c2["luotThoai"][0])  # loi doc cu bi xoa de TTS sinh lai
+            self.assertEqual(c2["congThucLatex"][1]["latex"], "2 + 2 = 5")  # chi canh bao, khong tu doan
+            self.assertTrue(any("không bằng nhau" in m["lyDo"] for m in bc["canhBao"]))
+            self.assertEqual(bc["soLoiDaSua"], 5)
+            self.assertEqual(bc["theoTruc"]["moc_thoi_gian_tuoi_tac"]["daSua"], 3)
+            self.assertEqual(bc["theoTruc"]["chinh_xac_toan_hoc"]["daSua"], 1)
+            self.assertEqual(bc["theoTruc"]["su_kien_vai_tro"]["daSua"], 1)
+            self.assertEqual(len(bc["boQua"]), 2)  # duong dan sai + truong id cam va
+            self.assertEqual(bc["nguonAi"], "api")
+            self.assertEqual(g.so_lan, 1)
+            # Ho so ngoai hinh duoc gan cho nhan vat that, mascot duoc mien
+            ds_nv = {nv["id"]: nv for nv in kb["danhSachNhanVat"]}
+            self.assertEqual(ds_nv["ramanujan"]["tenThat"], "Srinivasa Ramanujan")
+            self.assertIn("hoSoNgoaiHinhLichSu", ds_nv["ramanujan"])
+            self.assertNotIn("hoSoNgoaiHinhLichSu", ds_nv["mascot_pi"])
+            self.assertEqual(kb["boiCanhThoiDai"]["quocGia"], "Anh (Cambridge) và Ấn Độ (Madras)")
+            # Bao cao + checkpoint
+            base = goc / "tap_v42"
+            bao_cao_file = json.loads((base / TEN_BAO_CAO_KIEM_DINH).read_text(encoding="utf-8"))
+            self.assertEqual(bao_cao_file["soLoiDaSua"], 5)
+            ck = json.loads((base / TEN_CHECKPOINT_KIEM_DINH).read_text(encoding="utf-8"))
+            self.assertEqual(len(ck["loiPhatHien"]), 3)
+            # Kich ban goc khong bi sua tai cho
+            self.assertEqual(_kich_ban_cai_sai_v42()["chuong"][0]["canh"][0]["namMoc"], "1915")
+
+            # Lan 2: dung Checkpoint -> 0 luot goi API, ket qua giong het
+            mat_mang = GeminiMatMang()
+            with redirect_stdout(io.StringIO()):
+                kb2, bc2 = kiem_dinh_su_hoc_kich_ban(_kich_ban_cai_sai_v42(), tl, slug="tap_v42", thu_muc_du_lieu=goc, client=mat_mang)
+            self.assertEqual(mat_mang.so_lan, 0)
+            self.assertEqual(bc2["nguonAi"], "checkpoint")
+            self.assertEqual(kb2, kb)
+
+            # Lan 3: bo cache + mat mang -> chi canh bao, lop tat dinh van va, khong sap
+            with redirect_stdout(io.StringIO()):
+                kb3, bc3 = kiem_dinh_su_hoc_kich_ban(
+                    _kich_ban_cai_sai_v42(), tl, slug="tap_v42", thu_muc_du_lieu=goc, client=mat_mang, bo_cache=True
+                )
+            self.assertEqual(mat_mang.so_lan, 1)
+            self.assertEqual(bc3["trangThai"], "canh_bao_khong_kiem_dinh_duoc_ai")
+            self.assertIn("OSError", bc3["loiAi"])
+            self.assertEqual(bc3["soLoiDaSua"], 4)
+            self.assertEqual(kb3["chuong"][0]["canh"][0]["namMoc"], "1913")
+            self.assertIn("Littlewood", kb3["chuong"][0]["canh"][1]["luotThoai"][0]["noiDung"])
+
+            # Thieu tu lieu -> bo qua an toan, giu nguyen kich ban
+            with redirect_stdout(io.StringIO()):
+                kb4, bc4 = kiem_dinh_su_hoc_kich_ban(_kich_ban_cai_sai_v42(), None, slug="tap_v42b", thu_muc_du_lieu=goc)
+            self.assertEqual(bc4["trangThai"], "bo_qua_thieu_tu_lieu")
+            self.assertEqual(kb4["chuong"][0]["canh"][0]["namMoc"], "1915")
+
+    def test_kiem_dinh_tat_dinh_khong_va_nham(self) -> None:
+        from scripts.pipeline.kiem_dinh_su_hoc import kiem_dinh_tat_dinh, kiem_tra_so_hoc_latex, trich_nam
+
+        tl = _tu_lieu_mau_v42()
+        tl["kienThucToanCotLoi"].append({"tenKienThuc": "Pythagoras", "congThucLatex": "a^2 + b^2 = c^2"})
+        tl["boiCanhThoiDai"] = {"theKy": "Thế kỷ 19", "quocGia": "Pháp"}
+        tl["timeline_su_kien"].append({"nam": "1918", "suKien": "Hardy đi taxi số hiệu thú vị tới thăm Ramanujan"})
+        kb = {
+            "danhSachNhanVat": [{"id": "ramanujan", "ten": "Ramanujan", "moTaNgoaiHinh": "mặc áo hoodie khóa kéo"}],
+            "chuong": [{"canh": [
+                {"namMoc": "1913", "tieuDeNho": "Taxi số 1729", "congThucLatex": [{"latex": "a^n + b^n = c^n"}, {"latex": "a + 0 = a"}]},
+            ]}],
+        }
+        va, canh_bao = kiem_dinh_tat_dinh(kb, tl)
+        self.assertEqual(va, [])  # Fermat lech 3 ky tu so voi Pythagoras -> KHONG bi "sua" nham; bien so taxi khong bi doi
+        self.assertTrue(any(m["truc"] == "tao_hinh_boi_canh" for m in canh_bao))
+        self.assertEqual(kiem_tra_so_hoc_latex("1729 = 12^3 + 1^3 = 10^3 + 9^3"), "")
+        self.assertNotEqual(kiem_tra_so_hoc_latex("12 \\times 12 = 145"), "")
+        self.assertEqual(kiem_tra_so_hoc_latex("x^2 = 4"), "")
+        self.assertEqual(trich_nam("1/26^3, 12^3 và năm 1729"), [1729])
+
+
 def main() -> int:
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     runner = unittest.TextTestRunner(verbosity=2)

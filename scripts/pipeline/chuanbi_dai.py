@@ -27,6 +27,7 @@ from scripts.pipeline.chuan_hoa_doc_toan import (
     tao_phu_de_hien_thi,
 )
 from scripts.pipeline.gemini_client import GeminiClient, tai_env
+from scripts.pipeline.kiem_dinh_su_hoc import dong_bo_ho_so_tu_lieu
 from scripts.pipeline.tao_boi_canh_ai import (
     SO_LUONG_BOI_CANH_TOI_DA_MAC_DINH,
     sinh_boi_canh_cho_tap,
@@ -1897,6 +1898,18 @@ def chuan_bi_audio_va_du_lieu_render(
 
     # Tu dong nap tu_dien_phat_am tu du_lieu/<slug>/tu_lieu_nghien_cuu.json (+ tu dien mac dinh)
     file_tu_lieu = base_du_lieu / "tu_lieu_nghien_cuu.json"
+    # v4.2: gan hoSoNgoaiHinhLichSu + boiCanhThoiDai tu tu lieu (phong thu cho kich ban viet truoc v4.2)
+    tu_lieu_ho_so: dict[str, Any] | None = None
+    if file_tu_lieu.exists():
+        try:
+            tl_doc = json.loads(file_tu_lieu.read_text(encoding="utf-8"))
+            tu_lieu_ho_so = tl_doc if isinstance(tl_doc, dict) else None
+        except (OSError, json.JSONDecodeError):
+            tu_lieu_ho_so = None
+    if tu_lieu_ho_so:
+        du_lieu_nhap, tk_ho_so = dong_bo_ho_so_tu_lieu(du_lieu_nhap, tu_lieu_ho_so)
+        if tk_ho_so["daGanHoSo"]:
+            print(f"[HoSoLichSu v4.2] Da gan ho so ngoai hinh lich su cho: {', '.join(tk_ho_so['daGanHoSo'])}.")
     tu_dien_dung = tai_tu_dien_phat_am(
         duong_dan_tu_lieu=file_tu_lieu if file_tu_lieu.exists() else None,
         tu_dien_bo_sung=tu_dien_phat_am,
@@ -2333,6 +2346,7 @@ def chuan_bi_audio_va_du_lieu_render(
                         bo_cache=bo_cache,
                         so_toi_da=so_nhan_vat_ai_toi_da,
                         http_caller=image_http_caller,
+                        tu_lieu=tu_lieu_ho_so,
                     )
             except Exception as err:  # khong bao gio lam vo pipeline: Remotion tu roi ve SVG
                 du_lieu_render.pop("anhNhanVatAi", None)

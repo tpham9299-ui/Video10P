@@ -468,6 +468,32 @@ def _lam_sach_ma_file(chuoi: str) -> str:
     return sach or "boi_canh"
 
 
+def tao_khoi_thoi_dai_boi_canh(thoi_dai: dict[str, Any] | None) -> str:
+    """
+    v4.2: Khoi prompt "dung thoi dai" tu boiCanhThoiDai cua tu_lieu_nghien_cuu.json:
+    the ky + quoc gia + kien truc + anh sang thoi dai + danh sach do vat hien dai bi CAM.
+    """
+    if not isinstance(thoi_dai, dict) or not thoi_dai:
+        return ""
+    phan: list[str] = []
+    the_ky = re.sub(r"\s+", " ", str(thoi_dai.get("theKy") or "")).strip()
+    quoc_gia = re.sub(r"\s+", " ", str(thoi_dai.get("quocGia") or "")).strip()
+    if the_ky or quoc_gia:
+        phan.append(
+            "Historically accurate period: " + ", ".join(x for x in (the_ky, quoc_gia) if x)
+        )
+    kien_truc = re.sub(r"\s+", " ", str(thoi_dai.get("kienTrucDacTrung") or "")).strip()
+    if kien_truc:
+        phan.append(f"Period architecture and materials: {kien_truc[:360]}")
+    anh_sang = re.sub(r"\s+", " ", str(thoi_dai.get("anhSangThoiDai") or "")).strip()
+    if anh_sang:
+        phan.append(f"Period-accurate light sources: {anh_sang[:260]}")
+    cam = [str(x).strip() for x in (thoi_dai.get("vatCamHienDai") or []) if str(x).strip()]
+    if cam:
+        phan.append("STRICTLY NO anachronistic objects: " + ", ".join(cam[:16]))
+    return ". ".join(phan) + "." if phan else ""
+
+
 def tao_prompt_boi_canh(
     boi_canh: str,
     thoi_tiet: str = "nang_dep",
@@ -475,11 +501,14 @@ def tao_prompt_boi_canh(
     loai_khung_hinh: str = "boi_canh",
     dao_cu_chinh: str = "",
     boi_canh_lich_su: str = "",
+    thoi_dai: dict[str, Any] | None = None,
 ) -> str:
     """
     Xay dung prompt sinh anh minh hoa khoa chat STYLE_BIBLE_BOI_CANH hoac
     STYLE_BIBLE_CAN_CANH_VAT_THE de dam bao dong nhat tuyet doi toan tap.
+    v4.2: thoi_dai (boiCanhThoiDai) -> the ky, quoc gia, kien truc, anh sang dung thoi dai + cam do vat hien dai.
     """
+    khoi_thoi_dai = tao_khoi_thoi_dai_boi_canh(thoi_dai)
     thoi_tiet_sach = str(thoi_tiet or "nang_dep").strip().lower()
     mo_ta_tt = MO_TA_THOI_TIET_EN.get(thoi_tiet_sach, MO_TA_THOI_TIET_EN["nang_dep"])
     lich_su_sach = re.sub(r"\s+", " ", str(boi_canh_lich_su or "").strip())
@@ -498,6 +527,8 @@ def tao_prompt_boi_canh(
         phan.append(f"Lighting and mood: {mo_ta_tt}.")
         if lich_su_sach:
             phan.append(f"Historical era tone: {lich_su_sach}.")
+        if khoi_thoi_dai:
+            phan.append(khoi_thoi_dai)
         if bo_sung_sach:
             phan.append(f"Visual details: {bo_sung_sach}.")
         phan.append(f"Art direction: {STYLE_BIBLE_CAN_CANH_VAT_THE}")
@@ -508,6 +539,8 @@ def tao_prompt_boi_canh(
     phan = [f"Setting: {mo_ta_bc}.", f"Atmosphere and lighting: {mo_ta_tt}."]
     if lich_su_sach:
         phan.append(f"Historical era tone: {lich_su_sach}.")
+    if khoi_thoi_dai:
+        phan.append(khoi_thoi_dai)
     if bo_sung_sach:
         phan.append(f"Environmental details: {bo_sung_sach}.")
     phan.append(f"Art direction: {STYLE_BIBLE_BOI_CANH}")
@@ -1078,6 +1111,7 @@ class TrinhTaoBoiCanhAI:
         dao_cu_chinh: str = "",
         boi_canh_lich_su: str = "",
         thu_muc_public: Path | None = None,
+        thoi_dai: dict[str, Any] | None = None,
         cache_hien_tai: dict[str, Any] | None = None,
         bo_cache: bool = False,
         kich_thuoc: tuple[int, int] = KICH_THUOC_MAC_DINH,
@@ -1096,6 +1130,7 @@ class TrinhTaoBoiCanhAI:
             loai_khung_hinh=loai_khung_hinh,
             dao_cu_chinh=dao_cu_chinh,
             boi_canh_lich_su=boi_canh_lich_su,
+            thoi_dai=thoi_dai,
         )
         hash_mo_ta = bam_mo_ta_boi_canh(prompt, loai_khung_hinh=loai_khung_hinh, kich_thuoc=kich_thuoc)
 
@@ -1501,13 +1536,18 @@ def sinh_boi_canh_cho_tap(
     http_caller: Callable[[str, dict[str, Any], str, int], tuple[int, str]] | None = None,
     sleep_fn: Callable[[float], None] | None = None,
     http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
+    thoi_dai: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Sinh toi da 14-20 boi canh doc ban cho ca tap, luu public/boi_canh/<slug>/<ma>.jpg,
+    v4.2: thoi_dai (hoac du_lieu['boiCanhThoiDai']) -> prompt dung the ky / kien truc / anh sang, cam do vat hien dai.
     cache theo hash mo ta tai du_lieu/<slug>/cache_boi_canh.json, va gan anhBoiCanh +
     anhSangMoiTruong vao tung canh cua du_lieu.
     """
     ket_qua_du_lieu = copy.deepcopy(du_lieu)
+    thoi_dai_dung = thoi_dai if isinstance(thoi_dai, dict) and thoi_dai else ket_qua_du_lieu.get("boiCanhThoiDai")
+    if not isinstance(thoi_dai_dung, dict):
+        thoi_dai_dung = None
     ke_hoach, canh_to_ma = lap_ke_hoach_boi_canh_tap(
         ket_qua_du_lieu,
         so_luong_toi_da=so_luong_toi_da,
@@ -1575,6 +1615,7 @@ def sinh_boi_canh_cho_tap(
             dao_cu_chinh=muc["daoCuChinh"],
             boi_canh_lich_su=muc["boiCanhLichSu"],
             thu_muc_public=thu_muc_public,
+            thoi_dai=thoi_dai_dung,
             cache_hien_tai=cache_cu,
             bo_cache=bo_cache,
             kich_thuoc=kich_thuoc,

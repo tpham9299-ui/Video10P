@@ -25,6 +25,14 @@ from scripts.pipeline.bo_nho_hoc_hoi import (
 )
 from scripts.pipeline.chuan_hoa_doc_toan import chuan_hoa_tu_dien_phat_am
 from scripts.pipeline.gemini_client import GeminiClient
+from scripts.pipeline.kiem_dinh_su_hoc import (
+    KHOA_HO_SO,
+    KHOA_SU_KIEN,
+    KHOA_THOI_DAI,
+    chuan_hoa_boi_canh_thoi_dai,
+    chuan_hoa_ho_so_ngoai_hinh,
+    chuan_hoa_su_kien_xac_minh,
+)
 from scripts.pipeline.tao_kich_ban_10p import (
     DO_TUOI_NHAN_VAT,
     LOAI_BOI_CANH,
@@ -249,19 +257,25 @@ def _chuan_hoa_tu_lieu_nghien_cuu(
             if nam or sk:
                 nien_dai.append({"nam": nam or "...", "suKien": sk})
 
-    nhan_vat: list[dict[str, str]] = []
+    nhan_vat: list[dict[str, Any]] = []
     for item in raw.get("nhanVatThat") or []:
         if isinstance(item, dict):
             ten = str(item.get("ten") or "").strip()
             if ten:
-                nhan_vat.append(
-                    {
-                        "ten": ten,
-                        "vaiTro": str(item.get("vaiTro") or "").strip(),
-                        "nienDai": str(item.get("nienDai") or "").strip(),
-                        "tinhCachDoiThuong": str(item.get("tinhCachDoiThuong") or "").strip(),
-                    }
+                muc_nv: dict[str, Any] = {
+                    "ten": ten,
+                    "vaiTro": str(item.get("vaiTro") or "").strip(),
+                    "nienDai": str(item.get("nienDai") or "").strip(),
+                    "tinhCachDoiThuong": str(item.get("tinhCachDoiThuong") or "").strip(),
+                }
+                # v4.2: ho so ngoai hinh lich su da xac minh (ten chuan, sac toc, tuoi trong tap, guong mat,
+                # trang phuc chuan thoi dai, dieu cam sai thoi dai) -> prompt chan dung AI "Historical Anime Likeness"
+                ho_so = chuan_hoa_ho_so_ngoai_hinh(
+                    item.get(KHOA_HO_SO) or item, ten_mac_dinh=ten, nien_dai=muc_nv["nienDai"]
                 )
+                if ho_so is not None:
+                    muc_nv[KHOA_HO_SO] = ho_so
+                nhan_vat.append(muc_nv)
 
     giai_thoai: list[dict[str, str]] = []
     for item in raw.get("giaiThoaiDoiThuong") or []:
@@ -386,6 +400,22 @@ def _chuan_hoa_tu_lieu_nghien_cuu(
     for u in raw.get("nguonThamKhao") or []:
         _them_url(u)
 
+    # v4.2: boi canh thoi dai (the ky, quoc gia, kien truc, anh sang) + su kien da xac minh kem nguon
+    nien_dai_gop = " ".join(nv["nienDai"] for nv in nhan_vat if nv.get("nienDai")) or " ".join(
+        m["nam"] for m in timeline_su_kien[:2]
+    )
+    boi_canh_thoi_dai = chuan_hoa_boi_canh_thoi_dai(
+        raw.get(KHOA_THOI_DAI) or raw.get("boi_canh_thoi_dai"), nien_dai_goi_y=nien_dai_gop
+    )
+    su_kien_xac_minh = chuan_hoa_su_kien_xac_minh(raw.get(KHOA_SU_KIEN) or raw.get("danh_sach_su_kien_xac_minh"))
+    url_grounding = [
+        str(g.get("url") or g.get("uri") or "").strip() for g in nguon_grounding if isinstance(g, dict)
+    ]
+    url_grounding = [u for u in url_grounding if u]
+    for sk in su_kien_xac_minh:
+        if not sk["nguon"] and url_grounding:
+            sk["nguon"] = url_grounding[0]
+
     return {
         "slug": slug,
         "tieuDe": str(raw.get("tieuDe") or chu_de).strip(),
@@ -397,6 +427,8 @@ def _chuan_hoa_tu_lieu_nghien_cuu(
         "tu_dien_phat_am": tu_dien_phat_am,
         "goi_y_boi_canh_va_dao_cu": goi_y_boi_canh_va_dao_cu,
         "nhanVatThat": nhan_vat,
+        KHOA_THOI_DAI: boi_canh_thoi_dai,
+        KHOA_SU_KIEN: su_kien_xac_minh,
         "giaiThoaiDoiThuong": giai_thoai,
         "kienThucToanCotLoi": kien_thuc_toan,
         "ungDungHienDai": ung_dung,
@@ -480,7 +512,10 @@ YÊU CẦU BẮT BUỘC:
 6. Chọn 3 đến 4 GIAI THOẠI ĐỜI THƯỜNG / DÍ DỎM CÓ THẬT (hoặc giai thoại được ghi nhận rõ ràng là giai thoại truyền miệng, ghi chú minh bạch).
 7. Trình bày 2 đến 3 KIẾN THỨC / CHỨNG MINH TOÁN CỐT LÕI kèm công thức LaTeX chuẩn KaTeX (thoát \\ thành \\\\ trong JSON, không bọc dấu $).
 8. Nêu 2 đến 4 ứng dụng thực tế trong thế giới hiện đại và liệt kê URL nguồn tham khảo uy tín đã đối chiếu.
-9. BẮT BUỘC 100% mọi chuỗi tiếng Việt trong JSON phải viết CÓ DẤU ĐẦY ĐỦ, đúng chính tả; TUYỆT ĐỐI CẤM viết tiếng Việt không dấu.
+9. HỒ SƠ NGOẠI HÌNH LỊCH SỬ (v4.2): với MỖI nhân vật lịch sử có thật trong `nhanVatThat`, bắt buộc kèm `hoSoNgoaiHinhLichSu` ĐÃ XÁC MINH qua chân dung/ảnh/tranh lịch sử: `tenChinhXac` {{"quocTe", "tiengViet"}}, `quocTichSacToc` (vd: "Anh thế kỷ 20", "Ấn Độ đầu thế kỷ 20", "Hy Lạp cổ đại"), `doTuoiTrongTap` (tuổi thật ở mốc chính của tập, vd "27–33 tuổi"), `dacDiemGuongMatThat` (TIẾNG ANH, dáng mặt, kiểu tóc thật, râu hay cạo nhẵn, kính tròn hay không kính, dấu ấn đặc thù có thật), `trangPhucChuanThoiDai` (TIẾNG ANH, trang phục, chất liệu, phụ kiện đúng thế kỷ & địa phương), `dieuCamSaiThoiDai` (TIẾNG ANH, mảng yếu tố cấm: tóc nhọn sặc sỡ kiểu shonen, hoodie, khóa kéo, kính hiện đại...). Không chắc chi tiết nào thì ghi trung tính, TUYỆT ĐỐI không bịa.
+10. `boiCanhThoiDai`: {{"theKy", "quocGia", "kienTrucDacTrung" (TIẾNG ANH), "anhSangThoiDai" (TIẾNG ANH, vd: candlelight & oil lamps), "vatCamHienDai" (TIẾNG ANH)}} của mốc chính trong tập.
+11. `danhSachSuKienXacMinh` gồm 5 đến 10 mục {{"nam", "diaDiem", "suKien", "nhanVat", "dinhLyCongThuc", "congThucLatex", "nguon" (URL đã đối chiếu)}} — đúng tác giả của từng định lý, KHÔNG gán nhầm.
+12. BẮT BUỘC 100% mọi chuỗi tiếng Việt trong JSON phải viết CÓ DẤU ĐẦY ĐỦ, đúng chính tả; TUYỆT ĐỐI CẤM viết tiếng Việt không dấu.
 
 Trả về DUY NHẤT JSON hợp lệ đúng cấu trúc:
 {{
@@ -518,8 +553,26 @@ Trả về DUY NHẤT JSON hợp lệ đúng cấu trúc:
       "ten": "Leonhard Euler",
       "vaiTro": "Nhà Toán học Thụy Sĩ kiệt xuất",
       "nienDai": "1707-1783",
-      "tinhCachDoiThuong": "Làm việc siêu nhanh ngay cả khi con cái chơi đùa quanh bàn."
+      "tinhCachDoiThuong": "Làm việc siêu nhanh ngay cả khi con cái chơi đùa quanh bàn.",
+      "hoSoNgoaiHinhLichSu": {{
+        "tenChinhXac": {{"quocTe": "Leonhard Euler", "tiengViet": "Leonhard Euler (Lê-ô-na Ơ-le)"}},
+        "quocTichSacToc": "Thụy Sĩ, châu Âu thế kỷ 18",
+        "doTuoiTrongTap": "29 tuổi (năm 1736)",
+        "dacDiemGuongMatThat": "Swiss European man, rounded face, large nose, clean-shaven, heavy-lidded eyes, short powdered wig in a tied queue, no glasses",
+        "trangPhucChuanThoiDai": "18th-century wool justaucorps coat, long waistcoat, white linen cravat, dark breeches",
+        "dieuCamSaiThoiDai": ["generic spiky anime hair", "modern eyeglasses", "hoodies", "zippers"]
+      }}
     }}
+  ],
+  "boiCanhThoiDai": {{
+    "theKy": "Thế kỷ 18 (1736)",
+    "quocGia": "Phổ (Königsberg) và Nga (Sankt-Peterburg)",
+    "kienTrucDacTrung": "Baroque Prussian riverside town, brick gabled houses, wooden and stone bridges over the Pregel river",
+    "anhSangThoiDai": "natural daylight, candlelight and oil lamps indoors",
+    "vatCamHienDai": ["electric lights", "power lines", "cars"]
+  }},
+  "danhSachSuKienXacMinh": [
+    {{"nam": "1736", "diaDiem": "Sankt-Peterburg", "suKien": "Euler trình bày lời giải bài toán 7 cây cầu Königsberg", "nhanVat": "Leonhard Euler", "dinhLyCongThuc": "Định lý bậc của đồ thị", "congThucLatex": "\\\\sum_{{v \\\\in V}} \\\\deg(v) = 2|E|", "nguon": "https://en.wikipedia.org/wiki/Seven_Bridges_of_K%C3%B6nigsberg"}}
   ],
   "giaiThoaiDoiThuong": [
     {{
@@ -553,7 +606,7 @@ Trả về DUY NHẤT JSON hợp lệ đúng cấu trúc:
             "Kiểm chứng sự kiện qua Google Search và trả về DUY NHẤT JSON hợp lệ với 100% tiếng Việt có dấu đầy đủ."
         ),
         nhiet_do=0.35,
-        max_output_tokens=6144,
+        max_output_tokens=8192,
         bat_tim_kiem_web=True,
         tra_ve_nguon=True,
     )

@@ -26,6 +26,7 @@ GOC_DU_AN = Path(__file__).resolve().parents[2]
 if str(GOC_DU_AN) not in sys.path:
     sys.path.insert(0, str(GOC_DU_AN))
 
+from scripts.pipeline.kiem_dinh_su_hoc import KHOA_HO_SO, dong_bo_ho_so_tu_lieu  # noqa: E402
 from scripts.pipeline.tao_boi_canh_ai import (  # noqa: E402
     GEMINI_GENERATE_ENDPOINT_TEMPLATE,
     IMAGEN_PREDICT_ENDPOINT_TEMPLATE,
@@ -39,19 +40,23 @@ from scripts.pipeline.tao_boi_canh_ai import (  # noqa: E402
 # ---------------------------------------------------------------------------
 
 STYLE_BIBLE_NHAN_VAT_ANIME = (
-    "High-budget Japanese Shonen Anime Key Visual / Cel-Shaded Production Art (inspired by Naruto Shippuden "
-    "& modern One Piece anime aesthetics, Wano / Egghead era quality). "
-    "LINEART: crisp dynamic black ink lineart with varied line weight, thick-to-thin tapered strokes like a "
-    "Japanese key animator drawing by hand, darker contour on the outer silhouette; absolutely NOT flat "
-    "vector art, NOT western cartoon, NOT 3D render, NOT chibi. "
-    "FACE & PRESENCE: sharp expressive shonen anime facial structure with a defined jawline and cheekbones, "
-    "detailed stylized anime eyes with layered iris and intense bright catchlights, bold eyebrows, "
-    "dynamic layered spiky / flowing hair silhouette with separated locks. "
-    "SHADING: dramatic 2-tone hard cel-shading shadows (no soft airbrush, no gradient smear) plus crisp "
-    "warm/cool rim highlights painted INSIDE the hair and clothes edges. "
-    "COSTUME: historically accurate outfit for the character's own era (ancient Greece, Renaissance, "
-    "18th-20th century...) stylized the anime way, with bold dramatic fabric folds, deep saturated vivid "
-    "colors and clear material contrast. "
+    "Historical Anime Likeness: a faithful historical portrait likeness of a REAL historical person rendered in "
+    "refined high-budget Japanese anime cel-shaded production art (image quality inspired by Vinland Saga, "
+    "Orb: On the Movements of the Earth and Dr. Stone). "
+    "LINEART: crisp sharp black ink lineart with elegant thick-to-thin tapered strokes like a Japanese key "
+    "animator drawing by hand, darker contour on the outer silhouette; absolutely NOT flat vector art, NOT "
+    "western cartoon, NOT 3D render, NOT chibi. "
+    "LIKENESS FIRST: the face must stay recognisable as the real person from historical portraits and "
+    "photographs - true ethnicity and skin tone, true age at the time of the episode, real face shape, nose, "
+    "brows and jaw, the real hairstyle and hair color, real facial hair (or clean-shaven) and real glasses "
+    "(or none); grounded, mature anime proportions with realistic eyes (no oversized sparkly eyes). "
+    "NO generic spiky anime hair, NO neon hair colors, NO generic teenage anime protagonist face, NO overly "
+    "cartoonish or childish distortion unless the historical figure was actually a child in that scene. "
+    "SHADING: 2-tone hard cel-shading shadows (no soft airbrush, no gradient smear) with cinematic warm key "
+    "light and subtle cool rim highlights painted INSIDE the hair and clothes edges. "
+    "COSTUME: strictly period-accurate clothing, fabrics and accessories of the person's own century and "
+    "country with natural fabric folds; NO anachronistic clothes (no hoodies, no zippers, no modern glasses "
+    "for anyone before the 20th century). "
     "STRICT LAYOUT: exactly four equal panels arranged in a 2x2 grid that together fill the whole square "
     "image, NO frames, NO borders, NO dividing lines, NO gutters, NO text, NO labels, NO captions, "
     "NO numbers, NO watermark, NO drop shadow and NO cast shadow on the background, "
@@ -59,11 +64,11 @@ STYLE_BIBLE_NHAN_VAT_ANIME = (
     "the black ink contour touches the flat background directly. "
     "Every panel shows the SAME single character, half-body bust framed from the waist up, the head "
     "fully inside the panel with clear empty space above the hair, body turned in a three-quarter view "
-    "facing to the RIGHT of the image, identical hairstyle, identical outfit and identical colors in all "
-    "four panels, the waist touching the bottom edge of each panel. "
+    "facing to the RIGHT of the image, identical face, identical hairstyle, identical outfit and identical "
+    "colors in all four panels, the waist touching the bottom edge of each panel. "
     "Panel order is mandatory: TOP-LEFT = calm confident neutral expression; TOP-RIGHT = witty warm smile; "
     "BOTTOM-LEFT = serious focused thinking expression with furrowed brows; BOTTOM-RIGHT = astonished "
-    "eureka expression with wide sparkling eyes. "
+    "eureka expression with wide eyes. "
 )
 
 BIEU_CAM_LUOI_2X2: tuple[str, ...] = ("binh_thuong", "vui_ve", "suy_tu", "bat_ngo")
@@ -200,29 +205,72 @@ def _ma_sang_mo_ta(ma: Any, bang: dict[str, str]) -> str:
     return bang.get(chuoi, chuoi.replace("_", " "))
 
 
+def _ho_so_ngoai_hinh(nv: dict[str, Any], ho_so: dict[str, Any] | None = None) -> dict[str, Any]:
+    if isinstance(ho_so, dict) and ho_so:
+        return ho_so
+    hs = nv.get(KHOA_HO_SO)
+    return hs if isinstance(hs, dict) else {}
+
+
+def tao_khoi_ho_so_lich_su(ho_so: dict[str, Any], ten_du_phong: str = "") -> str:
+    """Khoi prompt "Historical Anime Likeness" tu hoSoNgoaiHinhLichSu (ten that, sac toc, tuoi, guong mat, trang phuc, cam)."""
+    if not isinstance(ho_so, dict) or not ho_so:
+        return ""
+    ten = ho_so.get("tenChinhXac")
+    ten_qt = str((ten.get("quocTe") if isinstance(ten, dict) else ten) or ten_du_phong or "").strip()
+    phan: list[str] = []
+    if ten_qt:
+        phan.append(
+            f"REAL HISTORICAL PERSON: {ten_qt} - a faithful portrait likeness of {ten_qt} as documented in historical "
+            "portraits and photographs"
+        )
+    for khoa, nhan in (
+        ("quocTichSacToc", "Nationality / ethnicity / era"),
+        ("doTuoiTrongTap", "Exact age in this episode"),
+        ("dacDiemGuongMatThat", "Real facial features, hairstyle, facial hair and glasses"),
+        ("trangPhucChuanThoiDai", "Period-accurate costume"),
+    ):
+        gia_tri = re.sub(r"\s+", " ", str(ho_so.get(khoa) or "")).strip()
+        if gia_tri:
+            phan.append(f"{nhan}: {gia_tri[:420]}")
+    cam = [str(x).strip() for x in (ho_so.get("dieuCamSaiThoiDai") or []) if str(x).strip()]
+    if cam:
+        phan.append("STRICTLY FORBIDDEN (anachronisms / off-model): " + "; ".join(cam[:16]))
+    return ". ".join(phan) + ". " if phan else ""
+
+
 def tao_prompt_luoi_2x2(
     nhan_vat: dict[str, Any],
     mau_phong: dict[str, Any] | None = None,
     boi_canh_lich_su: str = "",
+    ho_so: dict[str, Any] | None = None,
 ) -> str:
-    """Prompt sinh luoi 2x2 dong nhat cho 1 nhan vat (du lieu dong tu danhSachNhanVat, khong hardcode)."""
+    """Prompt sinh luoi 2x2 dong nhat cho 1 nhan vat (du lieu dong tu danhSachNhanVat, khong hardcode).
+    v4.2: co hoSoNgoaiHinhLichSu -> nhung ten that + sac toc + tuoi + guong mat + trang phuc chuan + dieu cam;
+    ho so thang ma SVG (toc/trang phuc/tuoi/rau) de khong mau thuan."""
     nv = nhan_vat if isinstance(nhan_vat, dict) else {}
+    hs = _ho_so_ngoai_hinh(nv, ho_so)
     phong = mau_phong or chon_mau_phong_chroma(nv)
     gioi_tinh = str(nv.get("gioiTinh") or "").strip().lower()
     gioi = "woman" if gioi_tinh in ("nu", "female", "f") else ("man" if gioi_tinh in ("nam", "male", "m") else "person")
     tuoi = MO_TA_DO_TUOI_EN.get(str(nv.get("doTuoi") or "").strip(), "an adult")
 
     chi_tiet: list[str] = []
-    ten = str(nv.get("ten") or "").strip()
-    if ten:
-        chi_tiet.append(f"an anime-stylized historical portrayal inspired by {ten}")
-    chi_tiet.append(f"{tuoi} {gioi}")
-    for ma, bang in (
-        (nv.get("trangPhuc"), MO_TA_TRANG_PHUC_EN),
-        (nv.get("kieuToc"), MO_TA_KIEU_TOC_EN),
-        (nv.get("coRau"), MO_TA_RAU_EN),
-        (nv.get("phuKien"), MO_TA_PHU_KIEN_EN),
-    ):
+    ten = str(nv.get("tenThat") or nv.get("ten") or "").strip()
+    if hs:
+        chi_tiet.append(f"a {gioi}")
+        bang_ma: tuple[tuple[Any, dict[str, str]], ...] = ((nv.get("phuKien"), MO_TA_PHU_KIEN_EN),)
+    else:
+        if ten:
+            chi_tiet.append(f"an anime-stylized historical portrayal inspired by {ten}")
+        chi_tiet.append(f"{tuoi} {gioi}")
+        bang_ma = (
+            (nv.get("trangPhuc"), MO_TA_TRANG_PHUC_EN),
+            (nv.get("kieuToc"), MO_TA_KIEU_TOC_EN),
+            (nv.get("coRau"), MO_TA_RAU_EN),
+            (nv.get("phuKien"), MO_TA_PHU_KIEN_EN),
+        )
+    for ma, bang in bang_ma:
         mo_ta = _ma_sang_mo_ta(ma, bang)
         if mo_ta:
             chi_tiet.append(mo_ta)
@@ -244,6 +292,7 @@ def tao_prompt_luoi_2x2(
     )
     return (
         STYLE_BIBLE_NHAN_VAT_ANIME
+        + tao_khoi_ho_so_lich_su(hs, ten_du_phong=ten)
         + "Character: " + "; ".join(chi_tiet) + ". "
         + f"BACKGROUND: one perfectly flat uniform solid {ten_phong} {phong_hex} color filling every panel "
         "edge to edge, no gradient, no texture, no floor, no vignette, no glow. "
@@ -253,7 +302,7 @@ def tao_prompt_luoi_2x2(
 
 
 def bam_prompt_nhan_vat(prompt: str) -> str:
-    return hashlib.sha256(f"nhan_vat_2x2|v4.2|{prompt}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"nhan_vat_2x2|v4.2-likeness|{prompt}".encode("utf-8")).hexdigest()[:24]
 
 
 # ---------------------------------------------------------------------------
@@ -883,13 +932,17 @@ def sinh_nhan_vat_cho_tap(
     http_get_caller: Callable[[str, int], tuple[int, str]] | None = None,
     che_do_offline: bool = False,
     trinh_tao: TrinhTaoBoiCanhAI | None = None,
+    tu_lieu: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Sinh bo anh chan dung AI cho toi da 3 nhan vat noi nhieu nhat, luu public/nhan_vat/<slug>/<id>/*.png,
+    v4.2: tu_lieu (tu_lieu_nghien_cuu.json) -> gan hoSoNgoaiHinhLichSu cho nhan vat khop ten truoc khi dung prompt.
     Checkpoint = du 5 PNG + meta.json cung hash prompt -> bo qua goi API. Gan du_lieu['anhNhanVatAi'].
     Nhan vat that bai KHONG duoc ghi vao anhNhanVatAi -> Remotion tu roi ve SVG an toan.
     """
     ket_qua_du_lieu = copy.deepcopy(du_lieu)
+    if isinstance(tu_lieu, dict) and tu_lieu:
+        ket_qua_du_lieu, _tk_ho_so = dong_bo_ho_so_tu_lieu(ket_qua_du_lieu, tu_lieu)
     public_root = thu_muc_public or (GOC_DU_AN / "public")
     ds_chon = chon_nhan_vat_chinh(ket_qua_du_lieu, so_toi_da=so_toi_da)
     boi_canh_ls = str(ket_qua_du_lieu.get("boiCanhLichSu") or ket_qua_du_lieu.get("chuDe") or "")
@@ -908,7 +961,12 @@ def sinh_nhan_vat_cho_tap(
         hash_prompt = bam_prompt_nhan_vat(prompt)
         thu_muc = public_root / "nhan_vat" / slug / nv_id
         file_meta = thu_muc / TEN_TEP_META
-        ban_ghi: dict[str, Any] = {"id": nv_id_goc, "mauPhong": phong["hex"], "hashPrompt": hash_prompt}
+        ban_ghi: dict[str, Any] = {
+            "id": nv_id_goc,
+            "mauPhong": phong["hex"],
+            "hashPrompt": hash_prompt,
+            "coHoSoLichSu": isinstance(nv.get(KHOA_HO_SO), dict),
+        }
 
         if not bo_cache and _du_bo_anh(thu_muc):
             meta_cu: dict[str, Any] = {}

@@ -899,7 +899,21 @@ SYSTEM_BIEN_KICH = (
     "(2) ĐẠO DIỄN STORYBOARD ANIME: khớp boiCanh/doTuoi/tuThe/daoCu/vatTheXungQuanh 1-1 theo từng tình tiết, "
     "gắn thẻ máy quay gocMayAnime, nguoiNoi/nguoiNghe, hoSoGiong và khoangLangTruocMs cho nhịp kịch tính, "
     "dàn dựng đa dạng gocQuay điện ảnh và bieuCamTheoMoc theo diễn biến cảm xúc. "
+    "LUẬT SỬ HỌC v4.2: mọi mốc năm, địa danh, công trình, định lý và công thức PHẢI bám sát 100% tư liệu nghiên cứu, "
+    "CẤM bịa sự kiện, CẤM gán nhầm định lý giữa các nhà toán học, CẤM tạo nhân vật lịch sử giả. "
     "Trả về DUY NHẤT JSON hợp lệ, không giải thích thừa."
+)
+
+# v4.2: Luat cung chinh xac lich su & Toan hoc (nhung vao MOI prompt co tu lieu nghien cuu)
+LUAT_CUNG_CHINH_XAC_LICH_SU = (
+    "=== LUAT CUNG v4.2: CHINH XAC SU HOC & TOAN HOC TUYET DOI ===\n"
+    "- Moi moc nam, dia danh, ten cong trinh, phat bieu lich su va cong thuc Toan hoc (`congThucLatex`) PHAI bam sat 100% "
+    "tu lieu duoi day (timeline_su_kien, danhSachSuKienXacMinh, kienThucToanCotLoi).\n"
+    "- CAM tu bia su kien lich su; CAM gan nham dinh ly/cong thuc giua cac nha toan hoc; CAM tao nhan vat lich su gia "
+    "(chi `mascot_pi` duoc dung lam vai dan/dong hanh hu cau da dinh nghia ro).\n"
+    "- Moi moc thoi gian tren the dia diem (`tieuDeNho` + `namMoc`, `mocThoiGian[]`) va `baoChiCo.ngayPhatHanh` cua "
+    "CanhBaoChiCo PHAI khop tuyet doi nam co that trong tu lieu.\n"
+    "- Tuoi, kieu toc/rau/kinh va trang phuc nhan vat PHAI khop `hoSoNgoaiHinhLichSu` (dung the ky, khong do vat hien dai)."
 )
 
 
@@ -1631,6 +1645,15 @@ def chuan_hoa_danh_sach_nhan_vat(raw_list: Any) -> list[dict[str, Any]]:
                     muc_nv_info["hoSoGiong"] = hsg_nv
             if str(item.get("vaiTroKichTinh") or "").strip():
                 muc_nv_info["vaiTroKichTinh"] = cat_gon_theo_tu(str(item["vaiTroKichTinh"]).strip(), 80)
+            # v4.2: ten that + ho so ngoai hinh lich su (gan tu tu lieu boi Cong Kiem Dinh Su Hoc)
+            if str(item.get("tenThat") or "").strip():
+                muc_nv_info["tenThat"] = str(item["tenThat"]).strip()[:120]
+            if str(item.get("nienDai") or "").strip():
+                muc_nv_info["nienDai"] = str(item["nienDai"]).strip()[:60]
+            if str(item.get("moTaNgoaiHinh") or "").strip():
+                muc_nv_info["moTaNgoaiHinh"] = str(item["moTaNgoaiHinh"]).strip()[:400]
+            if isinstance(item.get("hoSoNgoaiHinhLichSu"), dict):
+                muc_nv_info["hoSoNgoaiHinhLichSu"] = item["hoSoNgoaiHinhLichSu"]
             ket_qua.append(muc_nv_info)
 
     if not ket_qua:
@@ -2733,7 +2756,7 @@ def dinh_dang_tu_lieu_nghien_cuu(tu_lieu: dict[str, Any] | None) -> str:
     if not isinstance(tu_lieu, dict) or not tu_lieu:
         return ""
 
-    dong: list[str] = ["=== TU LIEU NGHIEN CUU DA KIEM CHUNG (BAT BUOC BAM SAT) ==="]
+    dong: list[str] = [LUAT_CUNG_CHINH_XAC_LICH_SU, "=== TU LIEU NGHIEN CUU DA KIEM CHUNG (BAT BUOC BAM SAT) ==="]
     if tu_lieu.get("tomTat1Cau"):
         dong.append(f"- Tom tat cot loi: {tu_lieu['tomTat1Cau']}")
 
@@ -2772,6 +2795,30 @@ def dinh_dang_tu_lieu_nghien_cuu(tu_lieu: dict[str, Any] | None) -> str:
                 dong.append(
                     f"  * {nv.get('ten', '')} ({nv.get('nienDai', '')}) - {nv.get('vaiTro', '')}: "
                     f"{nv.get('tinhCachDoiThuong', '')}"
+                )
+                hs = nv.get("hoSoNgoaiHinhLichSu")
+                if isinstance(hs, dict):
+                    dong.append(
+                        f"    -> Ho so ngoai hinh: {hs.get('quocTichSacToc', '')} | tuoi trong tap: {hs.get('doTuoiTrongTap', '')} | "
+                        f"guong mat: {hs.get('dacDiemGuongMatThat', '')} | trang phuc: {hs.get('trangPhucChuanThoiDai', '')}"
+                    )
+
+    thoi_dai = tu_lieu.get("boiCanhThoiDai")
+    if isinstance(thoi_dai, dict) and thoi_dai:
+        dong.append(
+            f"- Boi canh thoi dai: {thoi_dai.get('theKy', '')} | {thoi_dai.get('quocGia', '')} | kien truc: "
+            f"{thoi_dai.get('kienTrucDacTrung', '')} | anh sang: {thoi_dai.get('anhSangThoiDai', '')} | "
+            f"CAM: {', '.join(thoi_dai.get('vatCamHienDai') or [])}"
+        )
+
+    su_kien_xm = tu_lieu.get("danhSachSuKienXacMinh") or []
+    if su_kien_xm:
+        dong.append("- Su kien & dinh ly DA XAC MINH (nguon Google Search Grounding):")
+        for sk in su_kien_xm[:10]:
+            if isinstance(sk, dict):
+                dong.append(
+                    f"  * {sk.get('nam', '')} @ {sk.get('diaDiem', '')}: {sk.get('suKien', '')} "
+                    f"[{sk.get('nhanVat', '')}] {sk.get('dinhLyCongThuc', '')} `{sk.get('congThucLatex', '')}`"
                 )
 
     giai_thoai = tu_lieu.get("giaiThoaiDoiThuong") or []
@@ -6455,6 +6502,19 @@ def bien_kich_3_tang(
         print(
             f"[Bien kich][OK] Tong thoi luong uoc tinh {uoc_luong_giay:.1f}s "
             f"(>= {THOI_LUONG_MUC_TIEU_TOI_THIEU_GIAY:.0f}s / 10 phut)."
+        )
+
+    # v4.2: Cong Kiem Dinh Su Hoc & Toan Hoc (1 luot AI + Checkpoint) TRUOC khi sinh anh / TTS
+    if isinstance(tu_lieu_dung, dict) and tu_lieu_dung:
+        from scripts.pipeline.kiem_dinh_su_hoc import kiem_dinh_su_hoc_kich_ban
+
+        kich_ban_sach, _bao_cao_su_hoc = kiem_dinh_su_hoc_kich_ban(
+            kich_ban_sach,
+            tu_lieu_dung,
+            slug=slug,
+            thu_muc_du_lieu=goc_du_lieu,
+            client=gemini,
+            bo_cache=bo_cache,
         )
 
     file_json = base_dir / "nhap_kich_ban.json"
