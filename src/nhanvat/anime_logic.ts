@@ -236,3 +236,65 @@ export function tinhHuongNhinDongTu(
   const r = bamTatDinh(nhip * 31 + (Math.abs(seed) % 97));
   return { dx: Number(((r - 0.5) * 4).toFixed(2)), dy: 0 };
 }
+
+// ---------------------------------------------------------------------------
+// PHAN 2B: Manga-Webtoon cinematic (3 diem sang mat, rim light theo cu may, khung qua vai <= 25%)
+// ---------------------------------------------------------------------------
+
+export type DiemSangMat = {
+  /** Vi tri theo ban kinh mong mat (-1..1), goc tam mong mat */
+  x: number;
+  y: number;
+  /** Ban kinh theo ban kinh ngang mong mat */
+  rx: number;
+  ry: number;
+  doMo: number;
+};
+
+/**
+ * 3 diem sang (catchlights) BAT DOI XUNG: 1 vet lon oval tren-trai, 1 cham nho duoi-phai,
+ * 1 hat li ti giua-phai -> than thai lap lanh tu nhien (khong doi xung guong).
+ */
+export const DIEM_SANG_MAT_ANIME: readonly DiemSangMat[] = [
+  { x: -0.4, y: -0.42, rx: 0.36, ry: 0.28, doMo: 1 },
+  { x: 0.42, y: 0.46, rx: 0.15, ry: 0.15, doMo: 0.95 },
+  { x: 0.5, y: -0.12, rx: 0.08, ry: 0.08, doMo: 0.85 },
+] as const;
+
+/** Mau vien sang (rim light) theo cu may: vang am mac dinh, lam lanh cho noi tam/can mat, vang ruc cho Eureka */
+export function chonMauRimTheoCuMay(goc: GocMayAnime | undefined | null): { mau: string; cuongDo: number } {
+  switch (goc) {
+    case 'inner_monologue':
+      return { mau: '#9FCBFF', cuongDo: 0.85 };
+    case 'eye_cut_in':
+      return { mau: '#B8E1FF', cuongDo: 0.9 };
+    case 'dramatic_zoom_speedlines':
+      return { mau: '#FFE38A', cuongDo: 1 };
+    case 'over_the_shoulder':
+      return { mau: '#FFD99A', cuongDo: 1 };
+    case 'chibi_reaction':
+      return { mau: '#FFFFFF', cuongDo: 0.6 };
+    default:
+      return { mau: '#FFD9A0', cuongDo: 0.85 };
+  }
+}
+
+/** Nua be ngang lon nhat cua than ban than (vai + vat ao) trong he toa do nhan vat */
+export const NUA_RONG_THAN_ANIME = 200;
+
+export type KhungQuaVai = { x: number; y: number; tiLe: number; chiemTiLe: number };
+
+/**
+ * over_the_shoulder: nguoi nghe sau vai dat sat mep khung, chiem <= 25% be ngang man hinh,
+ * khong che khuat nguoi doi dien. benNghe = mep man hinh nguoi nghe dung.
+ */
+export function tinhKhungQuaVai(benNghe: 'trai' | 'phai', rongKhung = 1920): KhungQuaVai {
+  const tiLe = 1.42;
+  const nuaRong = NUA_RONG_THAN_ANIME * tiLe;
+  const gioiHan = rongKhung * 0.25;
+  // Mep trong cua than cham dung gioi han 25%
+  const xTrai = Math.round(gioiHan - nuaRong - 6);
+  const x = benNghe === 'trai' ? xTrai : rongKhung - xTrai;
+  const mepTrong = benNghe === 'trai' ? x + nuaRong : rongKhung - (x - nuaRong);
+  return { x, y: 700, tiLe, chiemTiLe: Number((mepTrong / rongKhung).toFixed(4)) };
+}

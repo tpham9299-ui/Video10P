@@ -193,8 +193,12 @@ export {
 } from './src/xuong/buoc_chan.ts';
 export {
   DANH_SACH_HUONG_MAT_ANIME,
+  DIEM_SANG_MAT_ANIME,
+  NUA_RONG_THAN_ANIME,
   THOI_LUONG_NHUN_CHIBI_GIAY,
   chonHuongMatTheoCuMay,
+  chonMauRimTheoCuMay,
+  tinhKhungQuaVai,
   laCheDoChibi,
   tinhChopMatAnime,
   tinhChuyenDongLimited,
@@ -208,8 +212,10 @@ export {
   DANH_SACH_CU_MAY_ANIME,
   chonNguoiTrongKhungSRS,
   coHienBongBongAnime,
+  khoaTruc180,
   laCanhDungKhungAnime,
   laCuMayAnimeNghiemTuc,
+  layViTriTheoTruc180,
   layDoDaiChuyenCanhAnime,
   tinhChuyenCanhAnime,
   tinhCuMayAnime,
@@ -217,6 +223,7 @@ export {
 } from './src/vfx/dao_dien_camera.ts';
 export { DANH_SACH_GOC_MAY_ANIME } from './src/kieu_dai.ts';
 export { taoNoiDungTheDiaDiem, tinhPhuDeAnime } from './src/canh/phu_de_logic.ts';
+export { HE_SO_PARALLAX_TIEN_CANH, tinhLechParallax } from './src/boicanh/parallax_logic.ts';
 `;
 
   await esbuildBuild({
@@ -2821,6 +2828,124 @@ console.log(
 }
 console.log(
   '[OK] Anime v4.0 Phan 2/2: 3 goc mat, khoa nhep mieng noi_tam/dan_chuyen, mat Anime chop 6f, Limited Animation on twos, Chibi spring 1.5-2s, 8 cu may Anime, SRS theo nhip thoai, an bong bong canh nghiem tuc, Phu de Phim Anime, 3 chuyen canh 8-10f, Thumbnail Poster Anime pass 100%.',
+);
+
+// 5o. Kiem dinh ANIME v4.0 PHAN 2B: Cinematic Manga-Webtoon (3 lop cel + screentone/hatching + rim light),
+// mat almond 3 diem sang bat doi xung, quy tac 180 do, qua vai <= 25%, 8 cu may, chuyen canh tach ChuyenCanh.tsx,
+// parallax da tang lech toc do, phu de phim & Poster Thumbnail A/B
+{
+  const A = MODULE_TEST;
+  const docSrc = (...p) => fs.readFileSync(path.join(gocDuAn, 'src', ...p), 'utf8');
+
+  // Quy tac 180 do: A (x nho) luon nua trai nhin phai, B luon nua phai nhin trai - bat ke ai noi, moi frame
+  const dsNv = [
+    { id: 'joan', x: 1300 },
+    { id: 'alan', x: 600 },
+  ];
+  const t1 = A.khoaTruc180(dsNv, 'joan', 'alan');
+  const t2 = A.khoaTruc180(dsNv, 'alan', 'joan');
+  if (t1.benTrai !== 'alan' || t1.benPhai !== 'joan' || JSON.stringify(t1) !== JSON.stringify(t2)) {
+    baoLoi(`Quy tac 180 do sai: truc phai co dinh alan=trai, joan=phai bat ke nguoi noi (nhan ${JSON.stringify(t1)} / ${JSON.stringify(t2)})`);
+  }
+  const vA = A.layViTriTheoTruc180(t1, 'alan');
+  const vB = A.layViTriTheoTruc180(t1, 'joan');
+  if (vA.ben !== 'trai' || vA.huong !== 'phai' || vB.ben !== 'phai' || vB.huong !== 'trai') {
+    baoLoi('layViTriTheoTruc180: vai trai phai nhin sang phai, vai phai nhin sang trai');
+  }
+  const tBang = A.khoaTruc180([{ id: 'b', x: 900 }, { id: 'a', x: 900 }], 'b', 'a');
+  if (tBang.benTrai !== 'a' || tBang.benPhai !== 'b') {
+    baoLoi('khoaTruc180 phai on dinh tat dinh khi 2 vai cung x (so sanh id)');
+  }
+  // CanhAnime phai dung truc 180 cho SRS / dutch / qua vai, khong tinh lai theo nguoi noi tung frame
+  const srcCanhAnime = docSrc('canh', 'CanhAnime.tsx');
+  if (!srcCanhAnime.includes('khoaTruc180') || !srcCanhAnime.includes('layViTriTheoTruc180') || !srcCanhAnime.includes('tinhKhungQuaVai')) {
+    baoLoi('CanhAnime.tsx phai khoa truc 180 do (khoaTruc180/layViTriTheoTruc180) va dung tinhKhungQuaVai');
+  }
+
+  // over_the_shoulder: nguoi nghe sau vai <= 25% be ngang, sat mep dung ben
+  for (const ben of ['trai', 'phai']) {
+    const k = A.tinhKhungQuaVai(ben);
+    const nua = A.NUA_RONG_THAN_ANIME * k.tiLe;
+    const mepTrong = ben === 'trai' ? k.x + nua : 1920 - (k.x - nua);
+    if (k.chiemTiLe > 0.25 || mepTrong / 1920 > 0.25 || (ben === 'trai' ? k.x > 480 : k.x < 1440)) {
+      baoLoi(`tinhKhungQuaVai(${ben}) vuot 25% man hinh (chiem ${k.chiemTiLe})`);
+    }
+  }
+  if (A.chonHuongMatTheoCuMay('over_the_shoulder', 'tien_canh') !== 'bong_lung_sau_vai') {
+    baoLoi('over_the_shoulder: nguoi nghe tien canh phai la bong_lung_sau_vai');
+  }
+
+  // Mat almond: 3 diem sang BAT DOI XUNG (khong doi xung guong qua tam)
+  const ds = A.DIEM_SANG_MAT_ANIME;
+  const doiXung = ds.some((a, i) => ds.some((b, j) => i !== j && Math.abs(a.x + b.x) < 0.02 && Math.abs(a.y + b.y) < 0.02 && Math.abs(a.rx - b.rx) < 0.02));
+  if (ds.length !== 3 || doiXung || new Set(ds.map((d) => d.rx)).size !== 3) {
+    baoLoi('DIEM_SANG_MAT_ANIME phai co dung 3 catchlights kich thuoc khac nhau, bat doi xung');
+  }
+  // Rim light theo cu may: lam lanh cho noi tam, vang cho Eureka
+  if (A.chonMauRimTheoCuMay('inner_monologue').mau === A.chonMauRimTheoCuMay('dramatic_zoom_speedlines').mau) {
+    baoLoi('chonMauRimTheoCuMay phai doi tong rim theo cu may (noi tam lanh vs Eureka am)');
+  }
+
+  // NhanVatAnime: 3 lop cel (multiply) + rim + screentone/hatching <pattern> + mat 3 tang + bong_lung_sau_vai
+  const srcNv = docSrc('nhanvat', 'NhanVatAnime.tsx');
+  const canCo = ['<pattern', '-ht', '-hc', "mixBlendMode: 'multiply'", 'LopLiem', 'BaLopCel', 'DIEM_SANG_MAT_ANIME', 'bong_lung_sau_vai', 'nghieng_3_4', 'chinh_dien', 'hair highlight band', 'bong co', 'irisGiua', 'taoChiThon'];
+  const thieu = canCo.filter((k) => !srcNv.includes(k));
+  if (thieu.length > 0) {
+    baoLoi(`NhanVatAnime.tsx thieu thanh phan Manga-Webtoon: ${thieu.join(', ')}`);
+  }
+
+  // Dutch 4-6 do + zoom phu kin; dramatic zoom spring; noi tam vien toi; chibi pop-art
+  for (let f = 0; f < 200; f += 7) {
+    const du = A.tinhCuMayAnime('dutch_angle', f, 200, 3);
+    if (Math.abs(du.rot) < 4 || Math.abs(du.rot) > 6 || du.zoom < A.tinhZoomPhuKinKhiXoay(Math.abs(du.rot))) {
+      baoLoi(`dutch_angle frame ${f}: rot=${du.rot} zoom=${du.zoom} khong phu kin`);
+      break;
+    }
+  }
+
+  // Chuyen canh tach rieng src/vfx/ChuyenCanh.tsx, VideoDai dung lai
+  const pathChuyenCanh = path.join(gocDuAn, 'src', 'vfx', 'ChuyenCanh.tsx');
+  if (!fs.existsSync(pathChuyenCanh)) {
+    baoLoi('Thieu src/vfx/ChuyenCanh.tsx (3 chuyen canh Anime)');
+  } else {
+    const srcCc = fs.readFileSync(pathChuyenCanh, 'utf8');
+    if (!['anime_flash_cut', 'whip_pan_toc_do', 'iris_dong_mo', 'ChuyenCanhAnimeKhung'].every((k) => srcCc.includes(k))) {
+      baoLoi('ChuyenCanh.tsx phai cai dat du 3 chuyen canh Anime');
+    }
+    if (!docSrc('VideoDai.tsx').includes("from './vfx/ChuyenCanh'")) {
+      baoLoi('VideoDai.tsx phai import ChuyenCanhAnimeKhung tu ./vfx/ChuyenCanh');
+    }
+  }
+
+  // Parallax da tang: 3 tang lech toc do tang dan (bui < la < khung toi), nguoc chieu panX
+  const H = A.HE_SO_PARALLAX_TIEN_CANH;
+  if (!(H.bui < H.la && H.la < H.khungToi) || A.tinhLechParallax(100, H.la) >= 0 || Math.abs(A.tinhLechParallax(999, 1)) > 180) {
+    baoLoi('Parallax tien canh phai co 3 tang lech toc do tang dan, nguoc chieu pan va gioi han bien do');
+  }
+
+  // Vignette + tia sang cheo + vung sang sau lung trong khung Anime
+  const srcKhung = docSrc('vfx', 'KhungAnime.tsx');
+  if (!['VignetteDienAnh', 'TiaSangCheoDienAnh', 'VungSangSauLung'].every((k) => srcKhung.includes(k) && srcCanhAnime.includes(k))) {
+    baoLoi('Khung Anime phai co VignetteDienAnh, TiaSangCheoDienAnh, VungSangSauLung va CanhAnime phai dung');
+  }
+
+  // Phu de phim: nhan ten + vet mau, in nghieng noi tam, an bong bong o 4 cu may nghiem tuc
+  const srcPd = docSrc('canh', 'PhuDeAnime.tsx');
+  if (!srcPd.includes('mauNhanDien') || !srcPd.includes('italic') || !srcPd.includes('paintOrder')) {
+    baoLoi('PhuDeAnime.tsx phai co nhan ten mau nhan dien, in nghieng noi tam va vien chu paint-order');
+  }
+  for (const g of ['over_the_shoulder', 'shot_reverse_shot', 'dutch_angle', 'inner_monologue']) {
+    if (A.coHienBongBongAnime(g)) baoLoi(`Cu may nghiem tuc ${g} khong duoc hien bong bong thoai`);
+  }
+
+  // Poster Thumbnail A/B: A bi an/kich tinh, B tuong phan/hai huoc, khong hardcode ten tap
+  const srcThumb = docSrc('Thumbnail.tsx');
+  if (!srcThumb.includes('BI AN / KICH TINH') || !srcThumb.includes('TUONG PHAN / HAI HUOC') || !srcThumb.includes('VfxHaiAnime')) {
+    baoLoi('Thumbnail.tsx phai co bien the A (Bi an/Kich tinh) va B (Tuong phan/Hai huoc) Poster Anime');
+  }
+}
+console.log(
+  '[OK] Anime v4.0 Phan 2B Manga-Webtoon: 3 lop cel multiply + screentone/hatching + rim light, mat 3 diem sang bat doi xung, quy tac 180 do, qua vai <= 25%, dutch 4-6 do phu kin, ChuyenCanh.tsx, parallax 3 tang, vignette/tia sang, phu de phim & Poster A/B pass 100%.',
 );
 
 // 6. Quet quy tac cam blur va Math.random() trong src/

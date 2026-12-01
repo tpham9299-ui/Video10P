@@ -321,3 +321,44 @@ export function laCanhDungKhungAnime(
   if (canh.mayQuay?.gocQuay === 'chia_doi_man_hinh') return false;
   return true;
 }
+
+// ============================================================================
+// QUY TAC 180 DO: khoa truc khong gian doi thoai 2 nguoi.
+// Vai A (dung trai theo x trong kich ban) LUON o nua trai nhin sang PHAI,
+// Vai B LUON o nua phai nhin sang TRAI, bat ke ai dang noi hay cat qua lai.
+// ============================================================================
+
+export type TrucDoiThoai180 = {
+  /** id nhan vat giu nua trai khung (nhin sang phai) */
+  benTrai: string | null;
+  /** id nhan vat giu nua phai khung (nhin sang trai) */
+  benPhai: string | null;
+};
+
+type NvTruc = { id: string; x: number };
+
+/**
+ * Khoa truc 180 do tu vi tri x goc cua 2 vai trong kich ban (tat dinh, khong phu thuoc frame).
+ * Chi xet nguoi noi + nguoi nghe; hoa x -> so sanh id de on dinh.
+ */
+export function khoaTruc180(
+  dsNv: readonly NvTruc[],
+  idNoi: string | null | undefined,
+  idNghe: string | null | undefined,
+): TrucDoiThoai180 {
+  const a = dsNv.find((nv) => nv.id === idNoi) ?? dsNv[0];
+  const b = dsNv.find((nv) => nv.id === idNghe && nv.id !== a?.id) ?? dsNv.find((nv) => nv.id !== a?.id);
+  if (!a) return { benTrai: null, benPhai: null };
+  if (!b) return { benTrai: a.x <= 960 ? a.id : null, benPhai: a.x <= 960 ? null : a.id };
+  const aTrai = a.x !== b.x ? a.x < b.x : a.id < b.id;
+  return aTrai ? { benTrai: a.id, benPhai: b.id } : { benTrai: b.id, benPhai: a.id };
+}
+
+/** Ben man hinh & huong nhin cua 1 nhan vat theo truc 180 do da khoa */
+export function layViTriTheoTruc180(
+  truc: TrucDoiThoai180,
+  id: string,
+): { ben: 'trai' | 'phai'; huong: 'trai' | 'phai' } {
+  const ben: 'trai' | 'phai' = truc.benPhai === id ? 'phai' : 'trai';
+  return { ben, huong: ben === 'trai' ? 'phai' : 'trai' };
+}

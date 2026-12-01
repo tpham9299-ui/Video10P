@@ -164,7 +164,7 @@ export const DaiCatCanMat: React.FC<{
             const y = yTren - xeo + r * (cao + xeo * 2);
             const x = ((bamTatDinh(i * 7 + pha * 5) * 2400) % 2400) - 240;
             const dai = 180 + r * 420;
-            return <rect key={`vet-${i}`} x={x} y={y} width={dai} height={2 + (i % 3)} fill="#FFFFFF" fillOpacity={0.35} />;
+            return <rect key={`vet-${i}`} x={x} y={y} width={dai} height={2 + (i % 3)} fill="#FFFFFF" fillOpacity={0.16} />;
           })}
         </g>
         <polygon points={diem} fill="none" stroke="#0A0A0A" strokeWidth={16} />
@@ -355,5 +355,85 @@ export const BongBongAnime: React.FC<{ noiDung: string; x: number; y: number; do
         }}
       />
     </div>
+  );
+};
+
+// ============================================================================
+// PHAN 2B: LOP ANH SANG DIEN ANH (vector + gradient, KHONG lam mo, tat dinh)
+// ============================================================================
+
+/** Vignette phu toi 4 goc toan khung (radialGradient ellipse theo ti le khung) */
+export const VignetteDienAnh: React.FC<{ maId: string; doDam?: number; mau?: string }> = ({ maId, doDam = 0.78, mau = '#04050B' }) => (
+  <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 19 }}>
+    <defs>
+      <radialGradient id={maId} cx="50%" cy="48%" r="72%">
+        <stop offset="0%" stopColor={mau} stopOpacity={0} />
+        <stop offset="58%" stopColor={mau} stopOpacity={0.06 * doDam} />
+        <stop offset="80%" stopColor={mau} stopOpacity={0.42 * doDam} />
+        <stop offset="100%" stopColor={mau} stopOpacity={0.86 * doDam} />
+      </radialGradient>
+    </defs>
+    <rect x={0} y={0} width={W} height={H} fill={`url(#${maId})`} />
+  </svg>
+);
+
+/** Vung sang ven sau lung nhan vat (backlight pool) - hoa tron screen tren nen */
+export const VungSangSauLung: React.FC<{ x: number; y: number; r: number; mau?: string; doMo?: number; maId: string }> = ({
+  x,
+  y,
+  r,
+  mau = '#FFE2B0',
+  doMo = 0.32,
+  maId,
+}) => (
+  <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', mixBlendMode: 'screen' }}>
+    <defs>
+      <radialGradient id={maId} cx={x} cy={y} r={r} gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor={mau} stopOpacity={doMo} />
+        <stop offset="45%" stopColor={mau} stopOpacity={doMo * 0.45} />
+        <stop offset="100%" stopColor={mau} stopOpacity={0} />
+      </radialGradient>
+    </defs>
+    <rect x={0} y={0} width={W} height={H} fill={`url(#${maId})`} />
+  </svg>
+);
+
+/** Tia sang / luong nang cheo tu goc tren trai, dung dua cham theo frame (screen) */
+export const TiaSangCheoDienAnh: React.FC<{ frame: number; maId: string; doMo?: number; mau?: string }> = ({
+  frame,
+  maId,
+  doMo = 1,
+  mau = '#FFF1C9',
+}) => {
+  const lac = Math.sin(frame * 0.021) * 26;
+  const nhip = 0.82 + 0.18 * Math.sin(frame * 0.047 + 1.2);
+  const TIA = [
+    { x0: 120, rong: 150, dai: 1500, mo: 0.2 },
+    { x0: 380, rong: 70, dai: 1300, mo: 0.15 },
+    { x0: 560, rong: 210, dai: 1650, mo: 0.11 },
+    { x0: 900, rong: 60, dai: 1200, mo: 0.09 },
+  ];
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', mixBlendMode: 'screen', zIndex: 15 }}>
+      <defs>
+        <linearGradient id={maId} x1="0" y1="0" x2="0.55" y2="1">
+          <stop offset="0%" stopColor={mau} stopOpacity={1} />
+          <stop offset="70%" stopColor={mau} stopOpacity={0.25} />
+          <stop offset="100%" stopColor={mau} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      {TIA.map((t, i) => {
+        const x = t.x0 + lac * (1 + i * 0.3);
+        const xd = x + t.dai * 0.62;
+        return (
+          <polygon
+            key={`tsc-${i}`}
+            points={`${(x - 40).toFixed(1)},-20 ${(x + t.rong).toFixed(1)},-20 ${(xd + t.rong * 2.2).toFixed(1)},${t.dai} ${(xd - 40).toFixed(1)},${t.dai}`}
+            fill={`url(#${maId})`}
+            opacity={t.mo * nhip * doMo}
+          />
+        );
+      })}
+    </svg>
   );
 };

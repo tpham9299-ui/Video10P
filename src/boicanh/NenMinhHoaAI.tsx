@@ -335,13 +335,14 @@ export const NenMinhHoaAI: React.FC<NenMinhHoaAIProps> = ({
         )}
       </svg>
 
-      {/* Anime v4.0: lop tien canh Parallax (tia nang + la roi gan ong kinh) truot nhanh hon nen theo may quay */}
+      {/* Anime v4.0: lop tien canh Parallax DA TANG (bui cham / la roi vua / khung toi nhanh) truot lech toc do theo may quay */}
       <LopTienCanhParallax
         frame={frame}
         panX={cam.panX}
         laTrongNha={khongKhi.laTrongNha}
         coNang={khongKhi.coLuongNangXien}
         laKhungTranhDacTa={laKhungTranhDacTa}
+        coKhungToi={!laKhungTranhDacTa && Math.abs(cam.panX) > 40}
         maId={`tc-${idPrefix}`}
       />
     </div>

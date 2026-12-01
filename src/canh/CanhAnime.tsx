@@ -15,7 +15,9 @@ import { CameraParallaxContext } from '../vfx/MayQuayDong';
 import { NhanVatAnime } from '../nhanvat/NhanVatAnime';
 import {
   chonHuongMatTheoCuMay,
+  chonMauRimTheoCuMay,
   chonTuTheTayAnime,
+  tinhKhungQuaVai,
   tinhKhauHinhMiengAnime,
   tinhNhunChibi,
   type HuongMatAnime,
@@ -29,6 +31,8 @@ import {
 } from '../nhanvat/dien_xuat';
 import {
   chonNguoiTrongKhungSRS,
+  khoaTruc180,
+  layViTriTheoTruc180,
   tinhCuMayAnime,
 } from '../vfx/dao_dien_camera';
 import {
@@ -37,8 +41,11 @@ import {
   LopToiKichTinh,
   NenPopArtPastel,
   TheMocDiaDiem,
+  TiaSangCheoDienAnh,
   TiaSangLapLanh,
   VachTocDoToaTam,
+  VignetteDienAnh,
+  VungSangSauLung,
   VfxHaiAnime,
   VienToiNoiTam,
   type LoaiVfxHaiAnime,
@@ -116,8 +123,10 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
     null;
   const nvNoi = dsNv.find((nv) => nv.id === idNoi) ?? dsNv[0];
   const nvNghe = dsNv.find((nv) => nv.id === idNghe);
-  // Nguoi noi dung ben phai khung neu x lon hon nguoi nghe (mac dinh: ben phai)
-  const noiBenPhai = nvNoi && nvNghe ? nvNoi.x >= nvNghe.x : true;
+  // QUY TAC 180 DO: khoa truc khong gian 1 lan cho ca canh (vai trai nhin phai, vai phai nhin trai)
+  const truc = khoaTruc180(dsNv, idNoi, idNghe);
+  const noiBenPhai = nvNoi ? layViTriTheoTruc180(truc, nvNoi.id).ben === 'phai' : true;
+  const rim = chonMauRimTheoCuMay(goc);
 
   const khauHinh = (nv: NhanVatTrongCanh) =>
     tinhKhauHinhMiengAnime({
@@ -156,12 +165,16 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       coRau={v.nv.coRau}
       mauAo={v.nv.mauAo}
       maId={v.maId}
+      mauRim={rim.mau}
+      cuongDoRim={rim.cuongDo}
     />
   );
 
   // ---- Bo cuc nhan vat theo 8 cu may ----
   const lopNhanVat: React.ReactNode[] = [];
   let lopManHinh: React.ReactNode = null;
+  /** Vung sang ven sau lung nhan vat chinh (gan nhan vat vao khong gian nen) */
+  let tamSang: { x: number; y: number; r: number } | null = null;
 
   if (goc === 'establishing_pan') {
     dsNv.slice(0, 3).forEach((nv, i) => {
@@ -183,14 +196,15 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       );
     });
   } else if (goc === 'over_the_shoulder' && nvNoi) {
-    const xNoi = noiBenPhai ? 1250 : 670;
+    const xNoi = noiBenPhai ? 1220 : 700;
+    tamSang = { x: xNoi, y: 400, r: 520 };
     lopNhanVat.push(
       veNv({
         nv: nvNoi,
         thongTin: banDoNhanVat[nvNoi.id],
         x: xNoi,
-        y: 420,
-        tiLe: 0.98,
+        y: 410,
+        tiLe: 1.12,
         huongMat: chonHuongMatTheoCuMay(goc, 'noi'),
         huong: noiBenPhai ? 'trai' : 'phai',
         khung: 'ban_than',
@@ -199,18 +213,20 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       }),
     );
     if (nvNghe) {
+      // Nguoi nghe sau vai sat mep, chiem <= 25% be ngang, toi dam + rim light (khong che nguoi noi)
+      const kqv = tinhKhungQuaVai(noiBenPhai ? 'trai' : 'phai');
       lopNhanVat.push(
         veNv({
           nv: nvNghe,
           thongTin: banDoNhanVat[nvNghe.id],
-          x: noiBenPhai ? 330 : 1590,
-          y: 690,
-          tiLe: 1.7,
+          x: kqv.x,
+          y: kqv.y,
+          tiLe: kqv.tiLe,
           huongMat: chonHuongMatTheoCuMay(goc, 'tien_canh'),
           huong: noiBenPhai ? 'phai' : 'trai',
           khung: 'ban_than',
           tuTheTay: 'tha_long',
-          doToi: 0.5,
+          doToi: 0.58,
           maId: `${canh.id}-ots-nghe`,
         }),
       );
@@ -218,17 +234,17 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
   } else if ((goc === 'shot_reverse_shot' || goc === 'dutch_angle') && nvNoi) {
     const chon = chonNguoiTrongKhungSRS(frame, thoiLuong, canh.luotThoai, idNoi, idNghe);
     const nvKhung = dsNv.find((nv) => nv.id === chon.nhanVatId) ?? nvNoi;
-    const doiPhuong = dsNv.find((nv) => nv.id !== nvKhung.id);
-    const benTrai = doiPhuong ? nvKhung.x < doiPhuong.x : nvKhung.huong === 'phai';
+    const benTrai = layViTriTheoTruc180(truc, nvKhung.id).ben === 'trai';
+    tamSang = { x: benTrai ? 800 : 1120, y: 380, r: 600 };
     // Punch-in nhe 1.04 -> 1.0 moi lan cat sang nguoi khac
     const punch = 1 + 0.04 * (1 - kepGiaTri(springTatDinh(frame - chon.batDauCat, 16, 280, 0.6, fps), 0, 1));
     lopNhanVat.push(
       veNv({
         nv: nvKhung,
         thongTin: banDoNhanVat[nvKhung.id],
-        x: benTrai ? 760 : 1160,
-        y: 430,
-        tiLe: 1.28 * punch,
+        x: benTrai ? 800 : 1120,
+        y: 400,
+        tiLe: 1.5 * punch,
         huongMat: chonHuongMatTheoCuMay(goc, chon.laPhanUng ? 'nghe' : 'noi'),
         huong: benTrai ? 'phai' : 'trai',
         khung: 'ban_than',
@@ -278,13 +294,14 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       </>
     );
   } else if (goc === 'dramatic_zoom_speedlines' && nvNoi) {
+    tamSang = { x: 560, y: 420, r: 560 };
     lopNhanVat.push(
       veNv({
         nv: nvNoi,
         thongTin: banDoNhanVat[nvNoi.id],
         x: 560,
-        y: 470,
-        tiLe: 1.18,
+        y: 440,
+        tiLe: 1.34,
         huongMat: 'chinh_dien',
         huong: 'phai',
         khung: 'ban_than',
@@ -293,13 +310,14 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
       }),
     );
   } else if (goc === 'inner_monologue' && nvNoi) {
+    tamSang = { x: 1160, y: 400, r: 520 };
     lopNhanVat.push(
       veNv({
         nv: nvNoi,
         thongTin: banDoNhanVat[nvNoi.id],
-        x: 1150,
-        y: 440,
-        tiLe: 1.24,
+        x: 1160,
+        y: 420,
+        tiLe: 1.42,
         huongMat: 'nghieng_3_4',
         huong: 'trai',
         khung: 'ban_than',
@@ -412,17 +430,29 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
               />
             </CameraParallaxContext.Provider>
           </div>
-          {/* Nen SVG: van bo sung lop tien canh Parallax cho cu may establishing (nen AI da tu co trong NenMinhHoaAI) */}
-          {goc === 'establishing_pan' && !canh.anhBoiCanh && (
+          {/* Nen SVG: bo sung lop tien canh Parallax (nen AI da tu co trong NenMinhHoaAI) */}
+          {!canh.anhBoiCanh && goc !== 'eye_cut_in' && goc !== 'dramatic_zoom_speedlines' && (
             <LopTienCanhParallax
               frame={frame}
               panX={cam.panX}
               laTrongNha={BOI_CANH_TRONG_NHA.has(canh.boiCanh)}
               coNang={canh.thoiTiet === 'nang_dep' || canh.thoiTiet === 'hoang_hon'}
+              coKhungToi={goc === 'establishing_pan'}
               maId={`${canh.id}-tc`}
             />
           )}
           <LopToiKichTinh doToi={cam.doToiNen} />
+          {/* Vung sang ven sau lung: tach nhan vat khoi nen bang tuong phan sang-toi (radialGradient, khong lam mo) */}
+          {tamSang && (
+            <VungSangSauLung
+              x={tamSang.x}
+              y={tamSang.y}
+              r={tamSang.r}
+              mau={goc === 'inner_monologue' ? '#7FA8E8' : goc === 'dramatic_zoom_speedlines' ? '#FFD86B' : '#FFE2B0'}
+              doMo={goc === 'dramatic_zoom_speedlines' ? 0.55 : 0.32}
+              maId={`${canh.id}-vs`}
+            />
+          )}
           {goc === 'dramatic_zoom_speedlines' && (
             <VachTocDoToaTam frame={frame} cuongDo={cam.cuongDoVachTocDo} cx={960} cy={500} banKinhTrong={300} mau="#FDE68A" />
           )}
@@ -466,7 +496,12 @@ export const CanhAnime: React.FC<Props> = ({ canh, bangMau, banDoNhanVat, tenHoi
         </>
       )}
 
+      {/* Tia sang cheo dien anh + vignette 4 goc toan khung */}
+      {goc !== 'chibi_reaction' && goc !== 'inner_monologue' && goc !== 'eye_cut_in' && (
+        <TiaSangCheoDienAnh frame={frame} maId={`${canh.id}-tsc`} doMo={goc === 'dramatic_zoom_speedlines' ? 0.5 : 1} />
+      )}
       {lopManHinh}
+      {goc !== 'chibi_reaction' && <VignetteDienAnh maId={`${canh.id}-vgn`} doDam={goc === 'establishing_pan' ? 0.6 : 0.78} />}
       {cam.hienVienToiNoiTam && <VienToiNoiTam doDiu={cam.doDiuTongMau} maId={`${canh.id}-vien-nt`} />}
       {cam.hienTheDiaDiem && theDiaDiem && <TheMocDiaDiem noiDung={theDiaDiem} tenHoi={tenHoi} doMo={cam.doMoTheDiaDiem} mauNhan={bangMau.nhanManh} />}
     </div>

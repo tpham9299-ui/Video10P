@@ -5,9 +5,11 @@ import { tinhPhuDeAnime } from './phu_de_logic';
 import { kepGiaTri } from '../xuong/duong_cong';
 
 /**
- * PHU DE PHIM ANIME v4.0: nam gon day man hinh, vach mau nhan dien + the ten nhan vat tinh gon
- * kieu phu de anime Nhat, chu sac net vien cung (paint-order stroke, KHONG lam mo),
- * in nghieng tinh te cho doc thoai noi tam. Dai toi gradient day giup doc ro tren moi nen.
+ * PHU DE PHIM ANIME DIEN ANH v4.0: dan day man hinh (thay bong bong o canh nghiem tuc).
+ * - Nhan ten gon: the nghieng mau nhan dien nhan vat + vet mau doc ben trai khoi chu.
+ * - Chu trang dam vien toi sac (paint-order stroke) + bong cung lech xuong (KHONG lam mo).
+ * - Doc thoai noi tam: in nghieng, ngoac kep, tong lam nhat.
+ * Dai gradient toi day giup doc ro tren moi nen.
  */
 export const PhuDeAnime: React.FC<{
   canh: Canh;
@@ -26,61 +28,75 @@ export const PhuDeAnime: React.FC<{
           left: 0,
           right: 0,
           bottom: 0,
-          height: 250,
-          background: 'linear-gradient(180deg, rgba(6,7,14,0) 0%, rgba(6,7,14,0.38) 55%, rgba(6,7,14,0.62) 100%)',
+          height: 260,
+          background: 'linear-gradient(180deg, rgba(6,7,14,0) 0%, rgba(6,7,14,0.42) 55%, rgba(6,7,14,0.7) 100%)',
         }}
       />
       <div
         style={{
           position: 'absolute',
-          left: 200,
-          right: 200,
-          bottom: 52,
+          left: 180,
+          right: 180,
+          bottom: 50,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 8,
+          gap: 10,
           opacity: doMo,
-          transform: `translateY(${((1 - doMo) * 8).toFixed(1)}px)`,
+          transform: `translateY(${((1 - doMo) * 10).toFixed(1)}px)`,
           fontFamily: '"Segoe UI", Arial, sans-serif',
         }}
       >
         {pd.ten && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 34, height: 6, backgroundColor: pd.mauNhanDien, borderRadius: 3, boxShadow: '0 0 0 2px rgba(8,8,12,0.85)' }} />
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 10,
+              backgroundColor: pd.inNghieng ? 'rgba(10,14,30,0.85)' : pd.mauNhanDien,
+              border: '3px solid #08080C',
+              boxShadow: '4px 4px 0 #08080C',
+              padding: '3px 18px 3px 12px',
+              transform: 'skewX(-12deg)',
+            }}
+          >
+            <div style={{ width: 8, height: 22, backgroundColor: pd.inNghieng ? pd.mauNhanDien : '#FFFFFF', transform: 'skewX(12deg)' }} />
             <div
               style={{
-                color: '#FFFFFF',
-                fontSize: 24,
-                fontWeight: 800,
+                color: pd.inNghieng ? '#DCE6FF' : '#FFFFFF',
+                fontSize: 23,
+                fontWeight: 900,
                 letterSpacing: 3,
                 textTransform: 'uppercase',
-                WebkitTextStroke: '4px rgba(8,8,12,0.9)',
+                WebkitTextStroke: '3px rgba(8,8,12,0.9)',
                 paintOrder: 'stroke fill',
+                transform: 'skewX(12deg)',
               }}
             >
               {pd.ten}
               {pd.inNghieng ? ' (suy nghĩ)' : ''}
             </div>
-            <div style={{ width: 34, height: 6, backgroundColor: pd.mauNhanDien, borderRadius: 3, boxShadow: '0 0 0 2px rgba(8,8,12,0.85)' }} />
           </div>
         )}
-        <div
-          style={{
-            color: pd.inNghieng ? '#E6ECFF' : '#FFFFFF',
-            fontSize: 40,
-            fontWeight: pd.inNghieng ? 600 : 700,
-            fontStyle: pd.inNghieng ? 'italic' : 'normal',
-            lineHeight: 1.3,
-            textAlign: 'center',
-            maxWidth: 1480,
-            letterSpacing: 0.3,
-            WebkitTextStroke: '7px rgba(8, 8, 12, 0.94)',
-            paintOrder: 'stroke fill',
-            textShadow: '0 3px 0 rgba(8, 8, 12, 0.9)',
-          }}
-        >
-          {pd.inNghieng ? `“${pd.noiDung}”` : pd.noiDung}
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: 16, maxWidth: 1500 }}>
+          {/* Vet mau nhan vat dang noi */}
+          {pd.ten && <div style={{ width: 7, borderRadius: 3, backgroundColor: pd.mauNhanDien, boxShadow: '0 0 0 3px rgba(8,8,12,0.9)', flexShrink: 0 }} />}
+          <div
+            style={{
+              color: pd.inNghieng ? '#E6ECFF' : '#FFFFFF',
+              fontSize: 42,
+              fontWeight: pd.inNghieng ? 600 : 800,
+              fontStyle: pd.inNghieng ? 'italic' : 'normal',
+              lineHeight: 1.28,
+              textAlign: 'center',
+              letterSpacing: 0.3,
+              WebkitTextStroke: '8px rgba(6, 6, 10, 0.95)',
+              paintOrder: 'stroke fill',
+              textShadow: '0 4px 0 rgba(6, 6, 10, 0.95), 3px 5px 0 rgba(6, 6, 10, 0.6)',
+            }}
+          >
+            {pd.inNghieng ? `“${pd.noiDung}”` : pd.noiDung}
+          </div>
         </div>
       </div>
     </div>
